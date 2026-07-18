@@ -8,7 +8,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 const ROW_ALIGNMENT_BYTES: usize = 64;
-const PIXEL_BYTES: usize = 16; // RGBA f32 = 16 bytes per pixel
 
 /// 全局单调递增的 image_id。
 static IMAGE_ID_GEN: AtomicU64 = AtomicU64::new(1);
@@ -26,7 +25,7 @@ pub struct ImageF32 {
     width: u32,
     height: u32,
     stride_pixels: u32, // pixels per row(含行 padding)
-    stride_bytes: u32,  // stride_pixels * channels * 4
+    stride_bytes: u32,  // stride_pixels * sizeof(f32) (bytes per row including padding)
     channels: u8,
     color_space: ColorSpaceTag,
     icc: Option<IccProfile>,
@@ -59,9 +58,10 @@ impl ImageF32 {
             }
         }
 
-        let row_data_bytes = (width as usize) * (channels as usize) * PIXEL_BYTES;
+        let pixel_size = std::mem::size_of::<f32>();
+        let row_data_bytes = (width as usize) * (channels as usize) * pixel_size;
         let stride_bytes = row_data_bytes.div_ceil(ROW_ALIGNMENT_BYTES) * ROW_ALIGNMENT_BYTES;
-        let stride_pixels = stride_bytes / PIXEL_BYTES;
+        let stride_pixels = stride_bytes / pixel_size;
         let total = stride_pixels * height as usize;
 
         let pixels = AlignedVec::<f32>::with_capacity_zeroed(total, ROW_ALIGNMENT_BYTES)?;
@@ -135,19 +135,206 @@ impl ImageF32 {
     }
 }
 
+// --- Serde ---
+// AlignedVec<f32> does not implement Serialize/Deserialize, so we implement
+// Serialize/Deserialize manually for ImageF32, serializing pixels as &[f32].
+impl Serialize for ImageF32 {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        let mut state = serializer.serialize_struct("ImageF32", 11)?;
+        state.serialize_field("width", &self.width)?;
+        state.serialize_field("height", &self.height)?;
+        state.serialize_field("stride_pixels", &self.stride_pixels)?;
+        state.serialize_field("stride_bytes", &self.stride_bytes)?;
+        state.serialize_field("channels", &self.channels)?;
+        state.serialize_field("color_space", &self.color_space)?;
+        state.serialize_field("icc", &self.icc)?;
+        state.serialize_field("orientation", &self.orientation)?;
+        state.serialize_field("premultiplied", &self.premultiplied)?;
+        state.serialize_field("image_id", &self.image_id)?;
+        state.serialize_field("pixels", self.pixels.as_slice())?;
+        state.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for ImageF32 {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        enum Field {
+            Width, Height, StridePixels, StrideBytes, Channels,
+            ColorSpace, Icc, Orientation, Premultiplied, ImageId,
+            Pixels,
+        }
+
+        impl<'de> serde::Deserialize<'de> for Field {
+            fn deserialize<D: serde::Deserializer<'de>>(
+                deserializer: D,
+            ) -> Result<Field, D::Error> {
+                struct FieldVisitor;
+                impl<'de> serde::de::Visitor<'de> for FieldVisitor {
+                    type Value = Field;
+                    fn expecting(
+                        &self, f: &mut std::fmt::Formatter,
+                    ) -> std::fmt::Result {
+                        f.write_str("`ImageF32` field identifier")
+                    }
+                    fn visit_str<E: serde::de::Error>(
+                        self, value: &str,
+                    ) -> Result<Field, E> {
+                        match value {
+                            "width" => Ok(Field::Width),
+                            "height" => Ok(Field::Height),
+                            "stride_pixels" => Ok(Field::StridePixels),
+                            "stride_bytes" => Ok(Field::StrideBytes),
+                            "channels" => Ok(Field::Channels),
+                            "color_space" => Ok(Field::ColorSpace),
+                            "icc" => Ok(Field::Icc),
+                            "orientation" => Ok(Field::Orientation),
+                            "premultiplied" => Ok(Field::Premultiplied),
+                            "image_id" => Ok(Field::ImageId),
+                            "pixels" => Ok(Field::Pixels),
+                            _ => Err(serde::de::Error::unknown_field(
+                                value, FIELDS,
+                            )),
+                        }
+                    }
+                }
+                deserializer.deserialize_identifier(FieldVisitor)
+            }
+        }
+
+        const FIELDS: &[&str] = &[
+            "width", "height", "stride_pixels", "stride_bytes", "channels",
+            "color_space", "icc", "orientation", "premultiplied", "image_id",
+            "pixels",
+        ];
+
+        struct ImageF32Visitor;
+
+        impl<'de> serde::de::Visitor<'de> for ImageF32Visitor {
+            type Value = ImageF32;
+
+            fn expecting(
+                &self, f: &mut std::fmt::Formatter,
+            ) -> std::fmt::Result {
+                f.write_str("struct ImageF32")
+            }
+
+            fn visit_map<V: serde::de::MapAccess<'de>>(
+                self, mut map: V,
+            ) -> Result<ImageF32, V::Error> {
+                use serde::de::Error as SerdeError;
+
+                let mut width = None;
+                let mut height = None;
+                let mut stride_pixels = None;
+                let mut stride_bytes = None;
+                let mut channels = None;
+                let mut color_space = None;
+                let mut icc: Option<Option<IccProfile>> = None;
+                let mut orientation = None;
+                let mut premultiplied = None;
+                let mut image_id = None;
+                let mut pixels = None::<Vec<f32>>;
+
+                while let Some(key) = map.next_key()? {
+                    match key {
+                        Field::Width => { width = Some(map.next_value()?); }
+                        Field::Height => { height = Some(map.next_value()?); }
+                        Field::StridePixels => {
+                            stride_pixels = Some(map.next_value()?);
+                        }
+                        Field::StrideBytes => {
+                            stride_bytes = Some(map.next_value()?);
+                        }
+                        Field::Channels => { channels = Some(map.next_value()?); }
+                        Field::ColorSpace => {
+                            color_space = Some(map.next_value()?);
+                        }
+                        Field::Icc => { icc = Some(map.next_value()?); }
+                        Field::Orientation => {
+                            orientation = Some(map.next_value()?);
+                        }
+                        Field::Premultiplied => {
+                            premultiplied = Some(map.next_value()?);
+                        }
+                        Field::ImageId => { image_id = Some(map.next_value()?); }
+                        Field::Pixels => { pixels = Some(map.next_value()?); }
+                    }
+                }
+
+                let width = width.ok_or_else(|| {
+                    SerdeError::missing_field("width")
+                })?;
+                let height = height.ok_or_else(|| {
+                    SerdeError::missing_field("height")
+                })?;
+                let stride_pixels = stride_pixels.ok_or_else(|| {
+                    SerdeError::missing_field("stride_pixels")
+                })?;
+                let stride_bytes = stride_bytes.ok_or_else(|| {
+                    SerdeError::missing_field("stride_bytes")
+                })?;
+                let channels = channels.ok_or_else(|| {
+                    SerdeError::missing_field("channels")
+                })?;
+                let color_space = color_space.ok_or_else(|| {
+                    SerdeError::missing_field("color_space")
+                })?;
+                let icc = icc.unwrap_or(None);
+                let orientation = orientation.unwrap_or_default();
+                let premultiplied = premultiplied.unwrap_or_default();
+                let image_id = image_id.ok_or_else(|| {
+                    SerdeError::missing_field("image_id")
+                })?;
+                let pixels_vec = pixels.ok_or_else(|| {
+                    SerdeError::missing_field("pixels")
+                })?;
+
+                // Reconstruct AlignedVec with 64-byte alignment
+                let mut aligned_pixels =
+                    AlignedVec::<f32>::with_capacity_zeroed(
+                        pixels_vec.len(),
+                        ROW_ALIGNMENT_BYTES,
+                    )
+                    .map_err(SerdeError::custom)?;
+                aligned_pixels.as_slice_mut().copy_from_slice(&pixels_vec);
+
+                Ok(ImageF32 {
+                    width,
+                    height,
+                    stride_pixels,
+                    stride_bytes,
+                    channels,
+                    color_space,
+                    icc,
+                    orientation,
+                    premultiplied,
+                    image_id,
+                    pixels: aligned_pixels,
+                })
+            }
+        }
+
+        deserializer.deserialize_struct("ImageF32", FIELDS, ImageF32Visitor)
+    }
+}
+
 pub type SharedImage = Arc<ImageF32>;
 
 /// Copy-on-Write:如果 Arc 强引用计数 == 1,复用底层缓冲区;
-/// 否则克隆一份新像素数据(深拷贝)。
-pub fn cow_clone_for_write(this: &SharedImage) -> SharedImage {
+/// 否则克隆一份新像素数据(深拷贝),保留所有元数据。
+pub fn cow_clone_for_write(this: &SharedImage) -> ImageResult<SharedImage> {
     if Arc::strong_count(this) == 1 {
-        Arc::clone(this)
-    } else {
-        let mut copy = ImageF32::new(this.width, this.height, this.channels, this.color_space)
-            .expect("cow_clone_for_write: failed to create image copy");
-        copy.as_slice_mut().copy_from_slice(this.as_slice());
-        Arc::new(copy)
+        return Ok(Arc::clone(this));
     }
+    let mut new_img = ImageF32::with_color_space_and_icc(
+        this.width, this.height, this.channels, this.color_space,
+        this.icc.clone(),
+    )?;
+    new_img.as_slice_mut().copy_from_slice(this.as_slice());
+    new_img.set_orientation(this.orientation);
+    new_img.set_premultiplied_alpha(this.premultiplied);
+    Ok(Arc::new(new_img))
 }
 
 #[cfg(test)]

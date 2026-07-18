@@ -1,4 +1,4 @@
-use imgcore_buffer::{ColorSpaceTag, ImageF32, IccProfile, SharedImage, cow_clone_for_write};
+use imgcore_buffer::{ColorSpaceTag, ImageF32, IccProfile, Orientation, PremultipliedAlpha, SharedImage, cow_clone_for_write};
 use std::sync::Arc;
 
 #[test]
@@ -48,7 +48,7 @@ fn arc_shared_image_zero_copy_read() {
 fn cow_clone_for_write_single_owner_reuses() {
     let img = ImageF32::new(10, 10, 4, ColorSpaceTag::LinearRgb).unwrap();
     let s: SharedImage = Arc::new(img);
-    let cloned = cow_clone_for_write(&s);
+    let cloned = cow_clone_for_write(&s).unwrap();
     // 应该复用原图像(零拷贝),image_id 不变
     assert_eq!(cloned.image_id(), s.image_id(), "single owner 应复用原图像");
 }
@@ -58,9 +58,38 @@ fn cow_clone_for_write_multi_owner_clones() {
     let img = ImageF32::new(10, 10, 4, ColorSpaceTag::LinearRgb).unwrap();
     let s: SharedImage = Arc::new(img);
     let _s2 = Arc::clone(&s);
-    let cloned = cow_clone_for_write(&s);
+    let cloned = cow_clone_for_write(&s).unwrap();
     assert_eq!(Arc::strong_count(&cloned), 1);
     assert_ne!(cloned.image_id(), s.image_id(), "应产生新 image_id");
+}
+
+#[test]
+fn cow_clone_for_write_preserves_metadata() {
+    let mut img = ImageF32::new(10, 10, 4, ColorSpaceTag::Srgb).unwrap();
+    img.set_orientation(Orientation::Rotate90);
+    img.set_premultiplied_alpha(PremultipliedAlpha::Premultiplied);
+    let icc = IccProfile::from_bytes(ColorSpaceTag::Srgb, vec![0u8; 16]);
+    img.set_icc_profile(icc);
+    let s: SharedImage = Arc::new(img);
+    let _s2 = Arc::clone(&s); // force deep copy path
+    let cloned = cow_clone_for_write(&s).unwrap();
+    assert_eq!(cloned.orientation(), Orientation::Rotate90);
+    assert_eq!(cloned.premultiplied_alpha(), PremultipliedAlpha::Premultiplied);
+    assert!(cloned.icc_profile().is_some());
+}
+
+#[test]
+fn image_serde_round_trip() {
+    let mut img = ImageF32::new(4, 3, 4, ColorSpaceTag::LinearRgb).unwrap();
+    img.pixel_mut(2, 1).copy_from_slice(&[0.1, 0.2, 0.3, 0.4]);
+    let json = serde_json::to_string(&img).unwrap();
+    let deserialized: ImageF32 = serde_json::from_str(&json).unwrap();
+    assert_eq!(deserialized.width(), 4);
+    assert_eq!(deserialized.height(), 3);
+    assert_eq!(deserialized.channels(), 4);
+    assert_eq!(deserialized.color_space(), ColorSpaceTag::LinearRgb);
+    assert_eq!(deserialized.pixel(2, 1), &[0.1, 0.2, 0.3, 0.4]);
+    assert_eq!(deserialized.image_id(), img.image_id());
 }
 
 #[test]
