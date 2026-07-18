@@ -1,15 +1,17 @@
-#![doc = "imgcore-buffer:图像数据结构(Interleaved RGBA f32 + Arc Copy-on-Write + ICC + 元数据)"]
+//! imgcore-buffer:图像数据结构
+#![deny(unsafe_op_in_unsafe_fn)]
+#![warn(missing_docs)]
 
-pub fn placeholder() -> &'static str {
-    "imgcore-buffer"
-}
+pub mod aligned;
+pub mod color_space;
+pub mod errors;
+pub mod icc;
+pub mod image;
+pub mod orientation;
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn placeholder_smoke() {
-        assert_eq!(placeholder(), "imgcore-buffer");
-    }
-}
+pub use aligned::AlignedVec;
+pub use color_space::ColorSpaceTag;
+pub use errors::{ImageError, ImageResult};
+pub use icc::IccProfile;
+pub use image::ImageF32;
+pub use orientation::{Orientation, PremultipliedAlpha};
