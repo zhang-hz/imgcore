@@ -13,5 +13,5 @@ pub use aligned::AlignedVec;
 pub use color_space::ColorSpaceTag;
 pub use errors::{ImageError, ImageResult};
 pub use icc::IccProfile;
-pub use image::ImageF32;
+pub use image::{cow_clone_for_write, ImageF32, SharedImage};
 pub use orientation::{Orientation, PremultipliedAlpha};
