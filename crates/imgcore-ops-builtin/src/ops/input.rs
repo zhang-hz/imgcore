@@ -66,6 +66,7 @@ impl ImageOp for ImageInput {
         self
     }
 
+    /// 处理图像：返回内存中的图像（若存在），否则返回 `OpError::NotImplemented`。
     fn process(
         &self,
         _ctx: &mut OpContext,

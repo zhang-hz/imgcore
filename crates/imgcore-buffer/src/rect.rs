@@ -3,9 +3,13 @@ use serde::{Deserialize, Serialize};
 /// A 2D rectangle represented by its top-left corner and dimensions.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Rect {
+    /// 矩形左上角 X 坐标(以像素为单位)。
     pub x: u32,
+    /// 矩形左上角 Y 坐标(以像素为单位)。
     pub y: u32,
+    /// 矩形宽度(以像素为单位)。
     pub width: u32,
+    /// 矩形高度(以像素为单位)。
     pub height: u32,
 }
 

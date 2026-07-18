@@ -43,6 +43,8 @@ impl ImageOp for ColorSpace {
     }
     fn as_any(&self) -> &dyn Any { self }
 
+    /// 处理图像：当前 SP1 阶段为 pass-through，直接返回输入图像。
+    /// 真实转换（基于 lcms2）将在 SP2 中实现。
     fn process(&self, _ctx: &mut OpContext, inputs: &[SharedImage]) -> Result<Vec<SharedImage>, OpError> {
         // SP1: pass-through — real conversion via lcms2 will be in SP2.
         inputs.first()

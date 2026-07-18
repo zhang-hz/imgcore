@@ -3,6 +3,9 @@ use petgraph::visit::Dfs;
 use crate::graph::{Graph, NodeId};
 use crate::node::NodeDescriptor;
 
+/// Mark `root` and all nodes reachable from it as dirty (needs re-evaluation).
+///
+/// Uses a DFS traversal to find downstream nodes and clears their cached outputs.
 pub fn invalidate_downstream(graph: &mut Graph, root: NodeId) {
     if let Some(idx) = graph
         .inner

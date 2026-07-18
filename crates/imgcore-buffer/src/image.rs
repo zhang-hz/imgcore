@@ -12,14 +12,20 @@ const ROW_ALIGNMENT_BYTES: usize = 64;
 /// 全局单调递增的 image_id。
 static IMAGE_ID_GEN: AtomicU64 = AtomicU64::new(1);
 
+/// 唯一的图像标识符,由全局单调递增的计数器生成。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct ImageId(pub u64);
 
 impl ImageId {
+    /// 生成一个新的唯一 `ImageId`(全局单调递增)。
     pub fn fresh() -> Self { Self(IMAGE_ID_GEN.fetch_add(1, Ordering::Relaxed)) }
 }
 
+/// 32 位浮点像素图像数据,支持行对齐和多种色彩空间。
+///
+/// 内部使用 `AlignedVec<f32>` 存储像素,每行末尾填充至对齐边界。
+/// 包含完整的元数据:尺寸、通道数、色彩空间、ICC profile、EXIF 方向和预乘 Alpha 状态。
 #[derive(Debug, Clone)]
 pub struct ImageF32 {
     width: u32,
@@ -36,10 +42,26 @@ pub struct ImageF32 {
 }
 
 impl ImageF32 {
+    /// 创建一个指定尺寸、通道数和色彩空间的零填充图像。
+    ///
+    /// 像素数据按 64 字节行对齐,所有像素初始化为 0.0。
+    ///
+    /// # Errors
+    /// 如果 `width` 或 `height` 为 0,返回 `ImageError::ZeroDimension`。
+    /// 如果 `channels` 不是 1、3 或 4,返回 `ImageError::ColorspaceError`。
     pub fn new(width: u32, height: u32, channels: u8, color_space: ColorSpaceTag) -> ImageResult<Self> {
         Self::with_color_space_and_icc(width, height, channels, color_space, None)
     }
 
+    /// 创建指定尺寸、通道数、色彩空间和 ICC profile 的零填充图像。
+    ///
+    /// 如果提供的 ICC profile 非空且其 `tag` 与 `color_space` 不一致(且不为 `Custom`),
+    /// 则返回错误。
+    ///
+    /// # Errors
+    /// 如果 `width` 或 `height` 为 0,返回 `ImageError::ZeroDimension`。
+    /// 如果 `channels` 不是 1、3 或 4,返回 `ImageError::ColorspaceError`。
+    /// 如果 ICC tag 与色彩空间不一致,返回 `ImageError::ColorspaceError`。
     pub fn with_color_space_and_icc(
         width: u32, height: u32, channels: u8,
         color_space: ColorSpaceTag, icc: Option<IccProfile>,
@@ -76,6 +98,13 @@ impl ImageF32 {
         })
     }
 
+    /// 从已有的 `AlignedVec<f32>` 创建图像,替换内部像素缓冲区。
+    ///
+    /// 调用此方法前需要确保 `pixels` 的长度与计算出的步幅一致(包含行填充)。
+    ///
+    /// # Errors
+    /// 如果 `pixels.len()` 与 `stride_pixels * height` 不匹配,
+    /// 返回 `ImageError::PixelDataLengthMismatch`。
     pub fn from_aligned(
         width: u32, height: u32, channels: u8,
         pixels: AlignedVec<f32>, color_space: ColorSpaceTag,
@@ -95,29 +124,51 @@ impl ImageF32 {
     }
 
     // --- Getter ---
+    /// 返回图像宽度(像素)。
     pub fn width(&self) -> u32 { self.width }
+    /// 返回图像高度(像素)。
     pub fn height(&self) -> u32 { self.height }
+    /// 返回图像通道数(1、3 或 4)。
     pub fn channels(&self) -> u8 { self.channels }
+    /// 返回像素总数(width * height)。
     pub fn pixel_count(&self) -> usize { (self.width as usize) * (self.height as usize) }
+    /// 返回每行的像素步幅(含行填充)。
     pub fn stride_pixels(&self) -> u32 { self.stride_pixels }
+    /// 返回每行的字节步幅(含行填充)。
     pub fn stride_bytes(&self) -> u32 { self.stride_bytes }
+    /// 返回色彩空间标签。
     pub fn color_space(&self) -> ColorSpaceTag { self.color_space }
+    /// 返回 ICC profile 的引用(如果有)。
     pub fn icc_profile(&self) -> Option<&IccProfile> { self.icc.as_ref() }
+    /// 返回 EXIF 方向。
     pub fn orientation(&self) -> Orientation { self.orientation }
+    /// 返回预乘 Alpha 状态。
     pub fn premultiplied_alpha(&self) -> PremultipliedAlpha { self.premultiplied }
+    /// 返回图像的唯一标识符。
     pub fn image_id(&self) -> ImageId { self.image_id }
+    /// 返回底层像素缓冲区中元素的总数(stride_pixels * height)。
     pub fn len(&self) -> usize { self.pixels.len() }
+    /// 如果图像没有像素数据,返回 `true`。
     pub fn is_empty(&self) -> bool { self.pixels.is_empty() }
 
     // --- Mutator ---
+    /// 设置 EXIF 方向。
     pub fn set_orientation(&mut self, o: Orientation) { self.orientation = o; }
+    /// 设置预乘 Alpha 状态。
     pub fn set_premultiplied_alpha(&mut self, p: PremultipliedAlpha) { self.premultiplied = p; }
+    /// 设置 ICC profile。
     pub fn set_icc_profile(&mut self, icc: IccProfile) { self.icc = Some(icc); }
 
     // --- Pixel access ---
+    /// 将底层像素缓冲区作为不可变切片返回。
     pub fn as_slice(&self) -> &[f32] { self.pixels.as_slice() }
+    /// 将底层像素缓冲区作为可变切片返回。
     pub fn as_slice_mut(&mut self) -> &mut [f32] { self.pixels.as_slice_mut() }
 
+    /// 返回指定像素位置 (x, y) 的通道切片引用。
+    ///
+    /// # Panics
+    /// 如果坐标超出图像范围或计算出的索引越界,会 panic。
     pub fn pixel(&self, x: u32, y: u32) -> &[f32] {
         let x = x as usize; let y = y as usize;
         let stride = self.stride_pixels as usize;
@@ -126,6 +177,10 @@ impl ImageF32 {
         &self.pixels.as_slice()[start..start + ch]
     }
 
+    /// 返回指定像素位置 (x, y) 的可变通道切片引用。
+    ///
+    /// # Panics
+    /// 如果坐标超出图像范围或计算出的索引越界,会 panic。
     pub fn pixel_mut(&mut self, x: u32, y: u32) -> &mut [f32] {
         let x = x as usize; let y = y as usize;
         let stride = self.stride_pixels as usize;
@@ -319,6 +374,7 @@ impl<'de> Deserialize<'de> for ImageF32 {
     }
 }
 
+/// 线程安全的共享图像所有权类型(引用计数)。
 pub type SharedImage = Arc<ImageF32>;
 
 /// Copy-on-Write:如果 Arc 强引用计数 == 1,复用底层缓冲区;

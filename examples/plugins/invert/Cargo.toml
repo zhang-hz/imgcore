@@ -1,0 +1,12 @@
+[package]
+name = "imgcore-plugin-example-invert"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+imgcore-plugin = { path = "../../../crates/imgcore-plugin" }
+serde_json = "1"

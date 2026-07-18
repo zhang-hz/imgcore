@@ -60,6 +60,7 @@ impl ImageOp for FileOutput {
         true
     }
 
+    /// 处理图像：当前尚未实现写盘逻辑，返回 `OpError::NotImplemented`。
     fn process(
         &self,
         _ctx: &mut OpContext,

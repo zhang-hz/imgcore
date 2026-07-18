@@ -1,7 +1,10 @@
 use imgcore_buffer::{ColorSpaceTag, ImageF32};
 use std::sync::Arc;
 
-/// Build a gradient test image.
+/// Build a horizontal-vertical gradient test image (RGBA, f32).
+///
+/// The red channel varies horizontally, green varies vertically, blue is the
+/// inverse of green, and alpha is 1.0.
 pub fn gradient(w: u32, h: u32) -> Arc<ImageF32> {
     let mut img = ImageF32::new(w, h, 4, ColorSpaceTag::LinearRgb).expect("valid test fixture dimensions");
     for y in 0..h {
@@ -14,7 +17,10 @@ pub fn gradient(w: u32, h: u32) -> Arc<ImageF32> {
     Arc::new(img)
 }
 
-/// Build a SMPTE-style color bars image (7 vertical bars).
+/// Build a SMPTE-style color bars test image (7 vertical bars, RGBA, f32).
+///
+/// The bars are, from left to right: white, yellow, cyan, green, magenta,
+/// red, and blue. Alpha is 1.0 everywhere.
 pub fn color_bars(w: u32, h: u32) -> Arc<ImageF32> {
     let mut img = ImageF32::new(w, h, 4, ColorSpaceTag::LinearRgb).expect("valid test fixture dimensions");
     let colors: [(f32, f32, f32); 7] = [
@@ -37,7 +43,9 @@ pub fn color_bars(w: u32, h: u32) -> Arc<ImageF32> {
     Arc::new(img)
 }
 
-/// Create a solid color image.
+/// Create a solid-color RGBA f32 test image.
+///
+/// Every pixel is filled with the given `(r, g, b, a)` values.
 pub fn solid(r: f32, g: f32, b: f32, a: f32, w: u32, h: u32) -> Arc<ImageF32> {
     let mut img = ImageF32::new(w, h, 4, ColorSpaceTag::LinearRgb).expect("valid test fixture dimensions");
     for y in 0..h {

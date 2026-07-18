@@ -43,6 +43,9 @@ impl ImageOp for WhiteBalance {
     }
     fn as_any(&self) -> &dyn Any { self }
 
+    /// 处理图像：基于色温与色调参数调整白平衡。
+    ///
+    /// 当前实现使用简化的逐通道乘数近似，Alpha 通道保持不变。
     fn process(&self, _ctx: &mut OpContext, inputs: &[SharedImage]) -> Result<Vec<SharedImage>, OpError> {
         let img = inputs.first().ok_or_else(|| OpError::InvalidInput("no input".into()))?;
         let mut output = (**img).clone();

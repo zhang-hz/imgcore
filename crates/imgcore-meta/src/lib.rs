@@ -1,3 +1,9 @@
+//! imgcore-meta: metadata types for image assets (EXIF, IPTC, XMP, maker notes).
+//!
+//! This crate defines the data structures used to represent and manipulate
+//! image metadata, including EXIF tags, IPTC fields, XMP XML, maker-note
+//! data, edit history records, and user tags.
+
 pub mod bag;
 pub mod edit_record;
 pub mod exif;

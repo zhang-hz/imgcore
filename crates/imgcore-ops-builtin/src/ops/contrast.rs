@@ -44,6 +44,9 @@ impl ImageOp for Contrast {
     }
     fn as_any(&self) -> &dyn Any { self }
 
+    /// 处理图像：应用对比度与饱和度调节。
+    ///
+    /// 对比度基于中点缩放实现；饱和度采用亮度加权混合（仅作用于 RGB 通道）。
     fn process(&self, _ctx: &mut OpContext, inputs: &[SharedImage]) -> Result<Vec<SharedImage>, OpError> {
         let img = inputs.first().ok_or_else(|| OpError::InvalidInput("no input".into()))?;
         let mut output = (**img).clone();

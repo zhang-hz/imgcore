@@ -58,6 +58,9 @@ impl ImageOp for ToneCurve {
     }
     fn as_any(&self) -> &dyn Any { self }
 
+    /// 处理图像：对 R/G/B 通道分别应用 1D LUT 线性插值曲线。
+    ///
+    /// Alpha 通道保持不变。
     fn process(&self, _ctx: &mut OpContext, inputs: &[SharedImage]) -> Result<Vec<SharedImage>, OpError> {
         let img = inputs.first().ok_or_else(|| OpError::InvalidInput("no input".into()))?;
         let mut output = (**img).clone();

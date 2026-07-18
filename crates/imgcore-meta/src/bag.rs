@@ -14,12 +14,19 @@ pub enum MetaError {
 /// A bag of all metadata associated with an image asset.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MetaDataBag {
+    /// EXIF metadata tags.
     pub exif: ExifData,
+    /// IPTC metadata fields.
     pub iptc: IptcData,
+    /// XMP metadata as raw XML.
     pub xmp: XmpData,
+    /// Camera maker-note data.
     pub makernote: MakerNoteData,
+    /// History of edit operations applied to the image.
     pub edit_history: Vec<EditRecord>,
+    /// User-defined tags (set of unique strings).
     pub user_tags: BTreeSet<String>,
+    /// Rating value (-1 = unrated, 0..=5 = rated).
     pub rating: i8,
 }
 

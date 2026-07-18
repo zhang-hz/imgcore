@@ -2,10 +2,15 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 #![warn(missing_docs)]
 
+/// Schema 错误类型。
 pub mod types;
+/// JSON Schema 校验工具。
 pub mod validate;
+/// 从 Rust 类型生成 JSON Schema。
 pub mod generate;
+/// 自定义 UI 小部件类型与特质。
 pub mod widgets;
+/// 10 个内置算子的 JSON Schema 定义。
 pub mod builtin_schemas;
 
 pub use types::SchemaError;

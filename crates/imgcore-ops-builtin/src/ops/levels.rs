@@ -44,6 +44,9 @@ impl ImageOp for Levels {
     }
     fn as_any(&self) -> &dyn Any { self }
 
+    /// 处理图像：应用黑场/白场映射与 Gamma 校正。
+    ///
+    /// `v' = ((v - black) / (white - black))^{gamma}`，结果截断至 `[0.0, 1.0]`。
     fn process(&self, _ctx: &mut OpContext, inputs: &[SharedImage]) -> Result<Vec<SharedImage>, OpError> {
         let img = inputs.first().ok_or_else(|| OpError::InvalidInput("no input".into()))?;
         let mut output = (**img).clone();

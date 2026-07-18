@@ -48,6 +48,9 @@ impl ImageOp for CropRotateFlip {
     }
     fn as_any(&self) -> &dyn Any { self }
 
+    /// 处理图像：执行裁剪与水平/垂直翻转。
+    ///
+    /// 若裁剪尺寸与输入一致且无翻转，直接克隆原图以避免不必要的数据拷贝。
     fn process(&self, _ctx: &mut OpContext, inputs: &[SharedImage]) -> Result<Vec<SharedImage>, OpError> {
         let img = inputs.first().ok_or_else(|| OpError::InvalidInput("no input".into()))?;
 

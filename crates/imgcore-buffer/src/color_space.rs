@@ -1,19 +1,29 @@
 use serde::{Deserialize, Serialize};
 
+/// 色彩空间标签枚举,标识图像使用的色彩空间标准。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ColorSpaceTag {
+    /// 线性 RGB 色彩空间(无伽马校正)。
     LinearRgb,
+    /// sRGB 色彩空间(标准 RGB,带伽马校正)。
     Srgb,
+    /// Display P3 广色域色彩空间(Apple 标准)。
     DisplayP3,
+    /// ProPhoto RGB 宽色域色彩空间(ROMM RGB)。
     ProPhotoRgb,
+    /// ITU-R BT.2020 超高清电视/广色域色彩空间。
     Rec2020,
+    /// ITU-R BT.709 高清电视色彩空间。
     Rec709,
+    /// CIE L*a*b* 感知均匀色彩空间。
     Lab,
+    /// 自定义/未知色彩空间,由 ICC profile 定义。
     Custom,
 }
 
 impl ColorSpaceTag {
+    /// 返回色彩空间的字符串标识(蛇形命名,如 `"linear_rgb"`)。
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::LinearRgb => "linear_rgb",
@@ -27,6 +37,9 @@ impl ColorSpaceTag {
         }
     }
 
+    /// 判断该色彩空间是否为线性空间(无伽马校正)。
+    ///
+    /// 返回 `true` 的色彩空间包括: `LinearRgb`、`Lab` 和 `Custom`。
     pub fn is_linear(&self) -> bool {
         matches!(self, Self::LinearRgb | Self::Lab | Self::Custom)
     }
@@ -51,12 +64,17 @@ impl ColorSpaceTag {
     }
 }
 
+/// 通过 `as_str()` 格式化色彩空间标签。
 impl std::fmt::Display for ColorSpaceTag {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())
     }
 }
 
+/// 从字符串解析色彩空间标签(与 `as_str()` 的输出对应)。
+///
+/// # Errors
+/// 如果字符串不匹配任何已知色彩空间,返回 `ImageError::ColorspaceError`。
 impl std::str::FromStr for ColorSpaceTag {
     type Err = crate::errors::ImageError;
     fn from_str(s: &str) -> crate::errors::ImageResult<Self> {

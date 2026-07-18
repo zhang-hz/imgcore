@@ -2,8 +2,13 @@ use std::path::{Path, PathBuf};
 use std::io::Write;
 use tempfile::TempDir;
 
+/// A mock plugin created in a temporary directory for testing.
+///
+/// Writes a `manifest.json` with the given name and default test values.
 pub struct MockPlugin {
+    /// Temporary directory containing the mock plugin files.
     pub dir: TempDir,
+    /// Path to the generated `manifest.json`.
     pub manifest_path: PathBuf,
 }
 
@@ -21,5 +26,6 @@ impl MockPlugin {
         Self { dir, manifest_path }
     }
 
+    /// Return the path to the temporary directory containing the mock plugin.
     pub fn path(&self) -> &Path { self.dir.path() }
 }

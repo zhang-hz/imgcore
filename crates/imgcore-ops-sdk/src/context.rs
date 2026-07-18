@@ -5,16 +5,30 @@ use serde::{Deserialize, Serialize};
 
 use crate::errors::OpError;
 
-/// Alias for results that use [`OpError`].
+/// 算子上下文相关操作的结果类型，包装了 [`OpError`]。
 pub type OpContextResult<T> = Result<T, OpError>;
 
+/// 矩形区域定义，表示图像上的感兴趣区域（ROI）。
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct Rect { pub x: u32, pub y: u32, pub width: u32, pub height: u32 }
+pub struct Rect {
+    /// 矩形左上角的 x 坐标。
+    pub x: u32,
+    /// 矩形左上角的 y 坐标。
+    pub y: u32,
+    /// 矩形宽度。
+    pub width: u32,
+    /// 矩形高度。
+    pub height: u32,
+}
 
+/// 算子执行上下文，包含线程池、感兴趣区域和取消令牌。
 #[derive(Clone)]
 pub struct OpContext {
+    /// 算子使用的线程池，用于并行计算。
     pub thread_pool: Arc<rayon::ThreadPool>,
+    /// 可选的感兴趣区域（ROI），为 `None` 表示处理整张图像。
     pub roi: Option<Rect>,
+    /// 取消令牌，用于传播用户中止或切换图等信号。
     pub cancel: CancelToken,
 }
 
@@ -28,6 +42,10 @@ impl std::fmt::Debug for OpContext {
 }
 
 impl OpContext {
+    /// 创建一个新的 `OpContext` 实例。
+    ///
+    /// 使用零线程的 rayon 线程池初始化；调用者应按需配置并发数。
+    /// 如果线程池构建失败，返回 [`OpError::InternalError`]。
     pub fn new() -> OpContextResult<Self> {
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(0)
@@ -54,15 +72,25 @@ pub struct CancelToken {
 }
 
 impl CancelToken {
+    /// 创建新的取消令牌，初始状态为未取消。
     pub fn new() -> Self {
         Self { flag: Arc::new(AtomicBool::new(false)) }
     }
+    /// 检查是否已收到取消信号。
+    ///
+    /// 使用 `Acquire` 内存序保证跨线程可见性。
     pub fn is_cancelled(&self) -> bool {
         self.flag.load(Ordering::Acquire)
     }
+    /// 发送取消信号，所有持有此令牌副本的线程都将检测到取消。
+    ///
+    /// 使用 `Release` 内存序保证跨线程可见性。
     pub fn cancel(&self) {
         self.flag.store(true, Ordering::Release);
     }
+    /// 重置取消信号为未取消状态，用于令牌复用场景。
+    ///
+    /// 使用 `Release` 内存序保证跨线程可见性。
     pub fn reset(&self) {
         self.flag.store(false, Ordering::Release);
     }

@@ -1,3 +1,10 @@
+//! imgcore-dag: DAG graph engine for image processing pipelines.
+//!
+//! This crate provides the core data-flow graph engine for the imgcore photo
+//! processing pipeline, including graph construction, topological ordering,
+//! execution, caching, cancellation, eventing, undo/redo, metrics, and
+//! serialisation.
+
 pub mod cache;
 pub mod cancel;
 pub mod errors;

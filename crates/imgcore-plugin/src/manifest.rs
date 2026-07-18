@@ -13,12 +13,15 @@ fn default_entry() -> String {
 pub enum ProvidesCapability {
     /// A graph node (operator) provided by the plugin.
     Node {
+        /// Unique identifier for the node type.
         id: String,
+        /// Human-readable display name for the node.
         display_name: String,
     },
     /// A custom widget provided by the plugin.
     #[serde(rename = "custom_widget")]
     CustomWidget {
+        /// Kind of custom widget provided.
         widget_kind: String,
     },
 }

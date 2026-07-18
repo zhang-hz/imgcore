@@ -39,6 +39,8 @@ impl ImageOp for MetadataNode {
     }
     fn as_any(&self) -> &dyn Any { self }
 
+    /// 处理图像：当前 SP1 阶段为 pass-through，直接返回输入图像。
+    /// 真实元数据编辑将在 SP2 中实现。
     fn process(&self, _ctx: &mut OpContext, inputs: &[SharedImage]) -> Result<Vec<SharedImage>, OpError> {
         // SP1: pass-through — metadata editing will be implemented in SP2.
         inputs.first()

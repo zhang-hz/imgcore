@@ -5,6 +5,9 @@ use crate::errors::{DagError, DagResult};
 use crate::graph::{Graph, NodeId};
 use crate::node::NodeDescriptor;
 
+/// Execute a single image operation with the given inputs.
+///
+/// Creates a fresh `OpContext` and delegates to `op.process()`.
 pub fn execute_node(
     op: &dyn ImageOp,
     inputs: Vec<SharedImage>,
@@ -13,6 +16,10 @@ pub fn execute_node(
     op.process(&mut ctx, &inputs)
 }
 
+/// Evaluate the entire graph in topological order.
+///
+/// Dirty nodes are re-evaluated and their outputs cached. Upstream inputs are
+/// collected from predecessor nodes' cached results.
 pub fn evaluate_graph(
     graph: &mut Graph,
 ) -> DagResult<()> {
@@ -48,6 +55,7 @@ pub fn evaluate_graph(
 }
 
 impl Graph {
+    /// Return the list of immediate predecessor `NodeId`s for a given node.
     pub fn predecessors(&self, id: NodeId) -> Vec<NodeId> {
         let Ok(idx) = self.idx(id) else { return Vec::new() };
         self.inner
