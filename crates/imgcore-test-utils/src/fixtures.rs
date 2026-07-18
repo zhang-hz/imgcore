@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 /// Build a gradient test image.
 pub fn gradient(w: u32, h: u32) -> Arc<ImageF32> {
-    let mut img = ImageF32::new(w, h, 4, ColorSpaceTag::LinearRgb).unwrap();
+    let mut img = ImageF32::new(w, h, 4, ColorSpaceTag::LinearRgb).expect("valid test fixture dimensions");
     for y in 0..h {
         for x in 0..w {
             let fx = x as f32 / w.max(1) as f32;
@@ -16,7 +16,7 @@ pub fn gradient(w: u32, h: u32) -> Arc<ImageF32> {
 
 /// Build a SMPTE-style color bars image (7 vertical bars).
 pub fn color_bars(w: u32, h: u32) -> Arc<ImageF32> {
-    let mut img = ImageF32::new(w, h, 4, ColorSpaceTag::LinearRgb).unwrap();
+    let mut img = ImageF32::new(w, h, 4, ColorSpaceTag::LinearRgb).expect("valid test fixture dimensions");
     let colors: [(f32, f32, f32); 7] = [
         (1.0, 1.0, 1.0), // white
         (1.0, 1.0, 0.0), // yellow
@@ -39,7 +39,7 @@ pub fn color_bars(w: u32, h: u32) -> Arc<ImageF32> {
 
 /// Create a solid color image.
 pub fn solid(r: f32, g: f32, b: f32, a: f32, w: u32, h: u32) -> Arc<ImageF32> {
-    let mut img = ImageF32::new(w, h, 4, ColorSpaceTag::LinearRgb).unwrap();
+    let mut img = ImageF32::new(w, h, 4, ColorSpaceTag::LinearRgb).expect("valid test fixture dimensions");
     for y in 0..h {
         for x in 0..w {
             img.pixel_mut(x, y).copy_from_slice(&[r, g, b, a]);
