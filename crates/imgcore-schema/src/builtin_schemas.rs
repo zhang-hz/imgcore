@@ -28,7 +28,11 @@ pub fn output_schema() -> Value {
         "type": "object",
         "properties": {
             "destination": { "type": "string", "default": "" },
-            "format": { "type": "string", "default": "png" }
+            "format": {
+                "type": "string",
+                "default": "png",
+                "enum": ["png", "jpeg", "tiff", "webp", "jpeg-xl", "avif", "heif"]
+            }
         }
     })
 }
@@ -74,11 +78,15 @@ pub fn tone_curve_schema() -> Value {
             },
             "curve_g": {
                 "type": "array",
-                "items": { "type": "number", "minimum": 0.0, "maximum": 1.0 }
+                "items": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+                "minItems": 2,
+                "maxItems": 256
             },
             "curve_b": {
                 "type": "array",
-                "items": { "type": "number", "minimum": 0.0, "maximum": 1.0 }
+                "items": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+                "minItems": 2,
+                "maxItems": 256
             }
         }
     })

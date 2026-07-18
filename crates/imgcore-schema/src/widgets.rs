@@ -26,19 +26,19 @@ pub enum WidgetKind {
 }
 
 /// Context provided to a widget for rendering (canvas data, etc.).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct WidgetContext {
     // Placeholder for canvas / interaction data.
 }
 
 /// Opaque handle returned by a widget after rendering.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct WidgetHandle {
     // Placeholder for render result.
 }
 
 /// Error type for widget rendering.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, thiserror::Error, Serialize, Deserialize)]
 pub enum WidgetError {
     #[error("render failed: {0}")]
     Render(String),
