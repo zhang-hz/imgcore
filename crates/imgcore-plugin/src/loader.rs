@@ -8,22 +8,16 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::Arc;
 
-/// Returns a placeholder `Arc<Library>` for deserialization.
-///
-/// `#[serde(skip)]` calls this during deserialization. A deserialized
-/// `LoadedPlugin` without a real library handle must not be used for FFI.
-fn no_library() -> Arc<Library> {
-    panic!("LoadedPlugin cannot be deserialized without a library handle")
-}
-
 /// A plugin that has been loaded from a dynamic library.
 #[derive(Serialize, Deserialize)]
 pub struct LoadedPlugin {
     /// Parsed manifest metadata.
     pub manifest: PluginManifest,
     /// Handle to the loaded dynamic library.
-    #[serde(skip, default = "no_library")]
-    pub library: Arc<Library>,
+    ///
+    /// `None` when deserialized — only the `load()` constructor produces `Some`.
+    #[serde(skip)]
+    pub library: Option<Arc<Library>>,
 }
 
 impl LoadedPlugin {
@@ -68,6 +62,9 @@ impl LoadedPlugin {
             });
         }
 
-        Ok(LoadedPlugin { manifest, library })
+        Ok(LoadedPlugin {
+            manifest,
+            library: Some(library),
+        })
     }
 }

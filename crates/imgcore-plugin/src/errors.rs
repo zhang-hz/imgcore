@@ -29,6 +29,9 @@ pub enum PluginError {
     /// An I/O error occurred.
     #[error("I/O error: {0}")]
     Io(String),
+    /// No library handle available (plugin was deserialized, not loaded).
+    #[error("plugin has no library handle")]
+    NoLibrary,
     /// Other miscellaneous error.
     #[error("{0}")]
     Other(String),
