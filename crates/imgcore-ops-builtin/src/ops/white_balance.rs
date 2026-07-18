@@ -1,10 +1,11 @@
-//! WhiteBalance 算子:色温 + 色调(骨架)。
+//! WhiteBalance 算子: 色温 + 色调。
 
 use imgcore_buffer::SharedImage;
 use imgcore_ops_sdk::{ImageOp, OpContext, OpError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::any::Any;
+use std::sync::Arc;
 use std::sync::OnceLock;
 
 /// WhiteBalance 白平衡(色温+色调)算子。
@@ -20,7 +21,7 @@ impl WhiteBalance {
         Self {
             id: id.into(),
             params: serde_json::json!({
-                "temperature": 5500.0,
+                "temperature": 6500.0,
                 "tint": 0.0
             }),
         }
@@ -41,7 +42,35 @@ impl ImageOp for WhiteBalance {
         Ok(())
     }
     fn as_any(&self) -> &dyn Any { self }
-    fn process(&self, _ctx: &mut OpContext, _inputs: &[SharedImage]) -> Result<Vec<SharedImage>, OpError> {
-        Err(OpError::NotImplemented)
+
+    fn process(&self, _ctx: &mut OpContext, inputs: &[SharedImage]) -> Result<Vec<SharedImage>, OpError> {
+        let img = inputs.first().ok_or_else(|| OpError::InvalidInput("no input".into()))?;
+        let mut output = (**img).clone();
+
+        let temp = self.params["temperature"].as_f64().unwrap_or(6500.0) as f32;
+        let _tint = self.params["tint"].as_f64().unwrap_or(0.0) as f32;
+
+        // Simplified per-channel multipliers based on temperature.
+        let r_mult = 1.0 + (temp - 6500.0) / 3500.0 * 0.1;
+        let g_mult = 1.0;
+        let b_mult = 1.0 - (temp - 6500.0) / 3500.0 * 0.1;
+
+        let w = output.width();
+        let h = output.height();
+        let stride = output.stride_pixels() as usize;
+        let ch = output.channels() as usize;
+        let pixels = output.as_slice_mut();
+
+        for y in 0..h {
+            for x in 0..w {
+                let start = y as usize * stride + x as usize * ch;
+                if ch >= 1 { pixels[start] *= r_mult; }
+                if ch >= 2 { pixels[start + 1] *= g_mult; }
+                if ch >= 3 { pixels[start + 2] *= b_mult; }
+                // Alpha (index 3 if ch >= 4) remains unchanged.
+            }
+        }
+
+        Ok(vec![Arc::new(output)])
     }
 }

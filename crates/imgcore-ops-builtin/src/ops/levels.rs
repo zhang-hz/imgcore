@@ -1,10 +1,11 @@
-//! Levels 算子:黑/白场 + Gamma 调节(骨架)。
+//! Levels 算子: 黑/白场 + Gamma 调节。
 
 use imgcore_buffer::SharedImage;
 use imgcore_ops_sdk::{ImageOp, OpContext, OpError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::any::Any;
+use std::sync::Arc;
 use std::sync::OnceLock;
 
 /// Levels 黑/白场 + Gamma 算子。
@@ -42,7 +43,38 @@ impl ImageOp for Levels {
         Ok(())
     }
     fn as_any(&self) -> &dyn Any { self }
-    fn process(&self, _ctx: &mut OpContext, _inputs: &[SharedImage]) -> Result<Vec<SharedImage>, OpError> {
-        Err(OpError::NotImplemented)
+
+    fn process(&self, _ctx: &mut OpContext, inputs: &[SharedImage]) -> Result<Vec<SharedImage>, OpError> {
+        let img = inputs.first().ok_or_else(|| OpError::InvalidInput("no input".into()))?;
+        let mut output = (**img).clone();
+
+        let black = self.params["black_point"].as_f64().unwrap_or(0.0) as f32;
+        let white = self.params["white_point"].as_f64().unwrap_or(1.0) as f32;
+        let gamma = self.params["gamma"].as_f64().unwrap_or(1.0) as f32;
+        let range = if (white - black).abs() > f32::EPSILON {
+            white - black
+        } else {
+            1.0
+        };
+
+        let w = output.width();
+        let h = output.height();
+        let stride = output.stride_pixels() as usize;
+        let ch = output.channels() as usize;
+        let rgb = ch.min(3);
+        let pixels = output.as_slice_mut();
+
+        for y in 0..h {
+            for x in 0..w {
+                let start = y as usize * stride + x as usize * ch;
+                for c in 0..rgb {
+                    let p = pixels[start + c];
+                    let v = ((p - black) / range).clamp(0.0, 1.0).powf(gamma);
+                    pixels[start + c] = v;
+                }
+            }
+        }
+
+        Ok(vec![Arc::new(output)])
     }
 }

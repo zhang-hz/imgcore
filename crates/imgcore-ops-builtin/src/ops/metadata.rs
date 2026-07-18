@@ -1,4 +1,4 @@
-//! MetadataNode 算子:元数据编辑(骨架)。
+//! MetadataNode 算子: 元数据编辑 (SP1 为 pass-through)。
 
 use imgcore_buffer::SharedImage;
 use imgcore_ops_sdk::{ImageOp, OpContext, OpError};
@@ -38,7 +38,11 @@ impl ImageOp for MetadataNode {
         Ok(())
     }
     fn as_any(&self) -> &dyn Any { self }
-    fn process(&self, _ctx: &mut OpContext, _inputs: &[SharedImage]) -> Result<Vec<SharedImage>, OpError> {
-        Err(OpError::NotImplemented)
+
+    fn process(&self, _ctx: &mut OpContext, inputs: &[SharedImage]) -> Result<Vec<SharedImage>, OpError> {
+        // SP1: pass-through — metadata editing will be implemented in SP2.
+        inputs.first()
+            .map(|img| vec![SharedImage::clone(img)])
+            .ok_or_else(|| OpError::InvalidInput("no input".into()))
     }
 }

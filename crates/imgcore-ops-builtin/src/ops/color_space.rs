@@ -1,4 +1,4 @@
-//! ColorSpace 算子:色彩空间转换(骨架)。
+//! ColorSpace 算子: 色彩空间转换 (SP1 为 pass-through)。
 
 use imgcore_buffer::SharedImage;
 use imgcore_ops_sdk::{ImageOp, OpContext, OpError};
@@ -42,7 +42,11 @@ impl ImageOp for ColorSpace {
         Ok(())
     }
     fn as_any(&self) -> &dyn Any { self }
-    fn process(&self, _ctx: &mut OpContext, _inputs: &[SharedImage]) -> Result<Vec<SharedImage>, OpError> {
-        Err(OpError::NotImplemented)
+
+    fn process(&self, _ctx: &mut OpContext, inputs: &[SharedImage]) -> Result<Vec<SharedImage>, OpError> {
+        // SP1: pass-through — real conversion via lcms2 will be in SP2.
+        inputs.first()
+            .map(|img| vec![SharedImage::clone(img)])
+            .ok_or_else(|| OpError::InvalidInput("no input".into()))
     }
 }

@@ -1,11 +1,26 @@
-//! ToneCurve 算子:色调曲线(骨架)。
+//! ToneCurve 算子: 色调曲线 (1D LUT 线性插值)。
 
 use imgcore_buffer::SharedImage;
 use imgcore_ops_sdk::{ImageOp, OpContext, OpError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::any::Any;
+use std::sync::Arc;
 use std::sync::OnceLock;
+
+/// 对单通道值 v (0-1) 应用 1D LUT 线性插值。
+fn apply_lut(v: f32, lut: &[f32]) -> f32 {
+    let v = v.clamp(0.0, 1.0);
+    if lut.is_empty() {
+        return v;
+    }
+    let last = (lut.len() - 1) as f32;
+    let idx = v * last;
+    let lo = idx.floor() as usize;
+    let hi = (lo + 1).min(lut.len() - 1);
+    let frac = idx - lo as f32;
+    lut[lo] + (lut[hi] - lut[lo]) * frac
+}
 
 /// ToneCurve 色调曲线算子。
 #[derive(Serialize, Deserialize)]
@@ -42,7 +57,40 @@ impl ImageOp for ToneCurve {
         Ok(())
     }
     fn as_any(&self) -> &dyn Any { self }
-    fn process(&self, _ctx: &mut OpContext, _inputs: &[SharedImage]) -> Result<Vec<SharedImage>, OpError> {
-        Err(OpError::NotImplemented)
+
+    fn process(&self, _ctx: &mut OpContext, inputs: &[SharedImage]) -> Result<Vec<SharedImage>, OpError> {
+        let img = inputs.first().ok_or_else(|| OpError::InvalidInput("no input".into()))?;
+        let mut output = (**img).clone();
+
+        let curve_r: Vec<f32> = self.params["curve_r"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|v| v.as_f64()).map(|v| v as f32).collect())
+            .unwrap_or_else(|| vec![0.0, 1.0]);
+        let curve_g: Vec<f32> = self.params["curve_g"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|v| v.as_f64()).map(|v| v as f32).collect())
+            .unwrap_or_else(|| vec![0.0, 1.0]);
+        let curve_b: Vec<f32> = self.params["curve_b"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|v| v.as_f64()).map(|v| v as f32).collect())
+            .unwrap_or_else(|| vec![0.0, 1.0]);
+
+        let w = output.width();
+        let h = output.height();
+        let stride = output.stride_pixels() as usize;
+        let ch = output.channels() as usize;
+        let pixels = output.as_slice_mut();
+
+        for y in 0..h {
+            for x in 0..w {
+                let start = y as usize * stride + x as usize * ch;
+                if ch >= 1 { pixels[start] = apply_lut(pixels[start], &curve_r); }
+                if ch >= 2 { pixels[start + 1] = apply_lut(pixels[start + 1], &curve_g); }
+                if ch >= 3 { pixels[start + 2] = apply_lut(pixels[start + 2], &curve_b); }
+                // Alpha (index 3 if ch >= 4) remains unchanged.
+            }
+        }
+
+        Ok(vec![Arc::new(output)])
     }
 }

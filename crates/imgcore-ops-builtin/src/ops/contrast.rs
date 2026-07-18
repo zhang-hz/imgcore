@@ -1,13 +1,14 @@
-//! Contrast 算子:对比度 / 饱和度 / 鲜艳度(骨架)。
+//! Contrast 算子: 对比度 / 饱和度。
 
 use imgcore_buffer::SharedImage;
 use imgcore_ops_sdk::{ImageOp, OpContext, OpError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::any::Any;
+use std::sync::Arc;
 use std::sync::OnceLock;
 
-/// Contrast 对比度/饱和度/鲜艳度算子。
+/// Contrast 对比度/饱和度算子。
 #[derive(Serialize, Deserialize)]
 pub struct Contrast {
     id: String,
@@ -21,8 +22,8 @@ impl Contrast {
             id: id.into(),
             params: serde_json::json!({
                 "contrast": 0.0,
-                "saturation": 1.0,
-                "vibrance": 1.0
+                "saturation": 0.0,
+                "vibrance": 0.0
             }),
         }
     }
@@ -42,7 +43,45 @@ impl ImageOp for Contrast {
         Ok(())
     }
     fn as_any(&self) -> &dyn Any { self }
-    fn process(&self, _ctx: &mut OpContext, _inputs: &[SharedImage]) -> Result<Vec<SharedImage>, OpError> {
-        Err(OpError::NotImplemented)
+
+    fn process(&self, _ctx: &mut OpContext, inputs: &[SharedImage]) -> Result<Vec<SharedImage>, OpError> {
+        let img = inputs.first().ok_or_else(|| OpError::InvalidInput("no input".into()))?;
+        let mut output = (**img).clone();
+
+        let contrast = self.params["contrast"].as_f64().unwrap_or(0.0) as f32;
+        let saturation = self.params["saturation"].as_f64().unwrap_or(0.0) as f32;
+
+        let w = output.width();
+        let h = output.height();
+        let stride = output.stride_pixels() as usize;
+        let ch = output.channels() as usize;
+        let rgb = ch.min(3);
+        let pixels = output.as_slice_mut();
+
+        // Apply contrast first, then saturation (only for RGB channels).
+        for y in 0..h {
+            for x in 0..w {
+                let start = y as usize * stride + x as usize * ch;
+
+                // --- Contrast: midpoint-based scaling ---
+                for c in 0..rgb {
+                    let p = pixels[start + c];
+                    pixels[start + c] = ((p - 0.5) * (1.0 + contrast) + 0.5).clamp(0.0, 1.0);
+                }
+
+                // --- Saturation: luminance-based blending ---
+                if rgb == 3 {
+                    let r = pixels[start];
+                    let g = pixels[start + 1];
+                    let b = pixels[start + 2];
+                    let luma = 0.299 * r + 0.587 * g + 0.114 * b;
+                    pixels[start] = luma + (r - luma) * (1.0 + saturation);
+                    pixels[start + 1] = luma + (g - luma) * (1.0 + saturation);
+                    pixels[start + 2] = luma + (b - luma) * (1.0 + saturation);
+                }
+            }
+        }
+
+        Ok(vec![Arc::new(output)])
     }
 }

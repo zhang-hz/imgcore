@@ -1,10 +1,11 @@
-//! Exposure 算子:曝光度调节(骨架)。
+//! Exposure 算子: 曝光度调节。
 
 use imgcore_buffer::SharedImage;
 use imgcore_ops_sdk::{ImageOp, OpContext, OpError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::any::Any;
+use std::sync::Arc;
 use std::sync::OnceLock;
 
 /// Exposure 曝光度算子。
@@ -38,7 +39,29 @@ impl ImageOp for Exposure {
         Ok(())
     }
     fn as_any(&self) -> &dyn Any { self }
-    fn process(&self, _ctx: &mut OpContext, _inputs: &[SharedImage]) -> Result<Vec<SharedImage>, OpError> {
-        Err(OpError::NotImplemented)
+
+    fn process(&self, _ctx: &mut OpContext, inputs: &[SharedImage]) -> Result<Vec<SharedImage>, OpError> {
+        let img = inputs.first().ok_or_else(|| OpError::InvalidInput("no input".into()))?;
+        let mut output = (**img).clone();
+
+        let ev = self.params["ev"].as_f64().unwrap_or(0.0) as f32;
+        let factor = 2f32.powf(ev);
+        let w = output.width();
+        let h = output.height();
+        let stride = output.stride_pixels() as usize;
+        let ch = output.channels() as usize;
+        let rgb = ch.min(3);
+        let pixels = output.as_slice_mut();
+
+        for y in 0..h {
+            for x in 0..w {
+                let start = y as usize * stride + x as usize * ch;
+                for c in 0..rgb {
+                    pixels[start + c] *= factor;
+                }
+            }
+        }
+
+        Ok(vec![Arc::new(output)])
     }
 }
