@@ -32,6 +32,10 @@ impl ColorSpaceTag {
     }
 
     /// 返回 lcms2 的色彩空间名称(`T_COLORSPACE` 字段对应字符串)。
+    ///
+    /// lcms2 的色彩空间签名使用空格填充的 4 字节格式（例如 `"RGB "`、`"Lab "`），
+    /// 因此返回值均包含尾部空格以符合此约定。
+    ///
     /// 当前映射只覆盖主流通用空间; Custom / Lab 由 ICC profile 自行决定。
     pub fn to_lcms2_name(&self) -> &'static str {
         match self {

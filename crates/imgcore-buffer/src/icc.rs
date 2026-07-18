@@ -1,8 +1,10 @@
 use crate::color_space::ColorSpaceTag;
 use crate::errors::{ImageError, ImageResult};
+use serde::{Deserialize, Serialize};
 
 /// ICC profile 句柄的占位(stub)。后续 task 实装 lcms2 包装。
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub struct IccProfile {
     pub tag: ColorSpaceTag,
     pub bytes: Vec<u8>,
