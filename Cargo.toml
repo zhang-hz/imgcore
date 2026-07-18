@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/imgcore-buffer",
     "crates/imgcore-dag",
+    "crates/imgcore-meta",
     "crates/imgcore-ops-builtin",
     "crates/imgcore-ops-sdk",
     "crates/imgcore-plugin",
