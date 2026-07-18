@@ -3,7 +3,6 @@ use imgcore_ops_sdk::{ImageOp, OpContext};
 
 use crate::errors::{DagError, DagResult};
 use crate::graph::{Graph, NodeId};
-use crate::node::NodeDescriptor;
 
 /// Execute a single image operation with the given inputs.
 ///
@@ -20,13 +19,13 @@ pub fn execute_node(
 ///
 /// Dirty nodes are re-evaluated and their outputs cached. Upstream inputs are
 /// collected from predecessor nodes' cached results.
-pub fn evaluate_graph(
-    graph: &mut Graph,
-) -> DagResult<()> {
+pub fn evaluate_graph(graph: &mut Graph) -> DagResult<()> {
     let ids: Vec<_> = crate::topology::topo_order(graph)?;
     for id in ids {
         let (op, inputs) = {
-            let desc = graph.nodes.get(&id)
+            let desc = graph
+                .nodes
+                .get(&id)
                 .ok_or(DagError::NodeNotFound { id: id.0 })?;
             if !desc.dirty {
                 if let Some(ref _cached) = desc.cached {
@@ -57,7 +56,9 @@ pub fn evaluate_graph(
 impl Graph {
     /// Return the list of immediate predecessor `NodeId`s for a given node.
     pub fn predecessors(&self, id: NodeId) -> Vec<NodeId> {
-        let Ok(idx) = self.idx(id) else { return Vec::new() };
+        let Ok(idx) = self.idx(id) else {
+            return Vec::new();
+        };
         self.inner
             .neighbors_directed(idx, petgraph::Direction::Incoming)
             .map(|i| self.inner[i])

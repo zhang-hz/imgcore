@@ -1,0 +1,11 @@
+name: Benchmarks
+on:
+  schedule:
+    - cron: "0 3 * * 0"
+jobs:
+  bench:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo bench

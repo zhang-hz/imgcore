@@ -15,7 +15,10 @@ impl FailInject {
     /// Create a `FailInject` that starts returning `true` after `threshold`
     /// calls to `maybe_fail()`.
     pub fn new(threshold: usize) -> Self {
-        Self { counter: Arc::new(AtomicUsize::new(0)), threshold }
+        Self {
+            counter: Arc::new(AtomicUsize::new(0)),
+            threshold,
+        }
     }
     /// Call this in the code being tested. Returns `true` when the call count
     /// has reached or exceeded the threshold.
@@ -24,5 +27,7 @@ impl FailInject {
         n >= self.threshold
     }
     /// Reset the call counter to zero.
-    pub fn reset(&self) { self.counter.store(0, Ordering::Relaxed); }
+    pub fn reset(&self) {
+        self.counter.store(0, Ordering::Relaxed);
+    }
 }

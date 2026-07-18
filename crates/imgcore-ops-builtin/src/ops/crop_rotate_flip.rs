@@ -39,25 +39,41 @@ impl CropRotateFlip {
 }
 
 impl ImageOp for CropRotateFlip {
-    fn id(&self) -> &str { &self.id }
-    fn schema(&self) -> &Value { Self::schema_static() }
-    fn params(&self) -> &Value { &self.params }
+    fn id(&self) -> &str {
+        &self.id
+    }
+    fn schema(&self) -> &Value {
+        Self::schema_static()
+    }
+    fn params(&self) -> &Value {
+        &self.params
+    }
     fn set_params(&mut self, params: Value) -> Result<(), imgcore_ops_sdk::SchemaError> {
         self.params = params;
         Ok(())
     }
-    fn as_any(&self) -> &dyn Any { self }
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
 
     /// 处理图像：执行裁剪与水平/垂直翻转。
     ///
     /// 若裁剪尺寸与输入一致且无翻转，直接克隆原图以避免不必要的数据拷贝。
-    fn process(&self, _ctx: &mut OpContext, inputs: &[SharedImage]) -> Result<Vec<SharedImage>, OpError> {
-        let img = inputs.first().ok_or_else(|| OpError::InvalidInput("no input".into()))?;
+    fn process(
+        &self,
+        _ctx: &mut OpContext,
+        inputs: &[SharedImage],
+    ) -> Result<Vec<SharedImage>, OpError> {
+        let img = inputs
+            .first()
+            .ok_or_else(|| OpError::InvalidInput("no input".into()))?;
 
         let crop_x = self.params["x"].as_u64().unwrap_or(0) as u32;
         let crop_y = self.params["y"].as_u64().unwrap_or(0) as u32;
         let mut crop_w = self.params["width"].as_u64().unwrap_or(img.width() as u64) as u32;
-        let mut crop_h = self.params["height"].as_u64().unwrap_or(img.height() as u64) as u32;
+        let mut crop_h = self.params["height"]
+            .as_u64()
+            .unwrap_or(img.height() as u64) as u32;
         let flip_h = self.params["flip_h"].as_bool().unwrap_or(false);
         let flip_v = self.params["flip_v"].as_bool().unwrap_or(false);
 

@@ -54,7 +54,11 @@ pub fn call_configure(plugin: &LoadedPlugin, config: &str) -> Result<(), PluginE
         .map_err(|e| PluginError::Other(format!("invalid config string: {e}")))?;
 
     let func: libloading::Symbol<extern "C" fn(*const std::ffi::c_char) -> i32> = unsafe {
-        match plugin.library.as_ref().and_then(|lib| lib.get(b"imgcore_plugin_configure\0").ok()) {
+        match plugin
+            .library
+            .as_ref()
+            .and_then(|lib| lib.get(b"imgcore_plugin_configure\0").ok())
+        {
             Some(sym) => sym,
             None => {
                 // configure is optional

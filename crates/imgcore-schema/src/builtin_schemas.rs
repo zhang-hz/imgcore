@@ -288,7 +288,8 @@ mod tests {
             assert!(
                 schema.is_object(),
                 "schema '{}' must be a JSON object, got {:?}",
-                name, schema
+                name,
+                schema
             );
             assert!(
                 schema.get("properties").is_some(),

@@ -19,9 +19,7 @@ pub extern "C" fn imgcore_plugin_abi_version() -> u32 {
 #[allow(clippy::manual_c_str_literals)]
 pub extern "C" fn imgcore_register_nodes(
     host: *const HostApiV1,
-    register: Option<
-        extern "C" fn(*mut std::ffi::c_void, *const PluginNodeDescriptor),
-    >,
+    register: Option<extern "C" fn(*mut std::ffi::c_void, *const PluginNodeDescriptor)>,
     ctx: *mut std::ffi::c_void,
 ) -> i32 {
     let Some(reg) = register else {
@@ -30,9 +28,13 @@ pub extern "C" fn imgcore_register_nodes(
     let _ = HOST.set(HostPtr(host));
     let desc = PluginNodeDescriptor {
         abi_version: 1,
-        id: CStr::from_bytes_with_nul(b"hue_shift.hue_rotate\0").unwrap().as_ptr(),
+        id: CStr::from_bytes_with_nul(b"hue_shift.hue_rotate\0")
+            .unwrap()
+            .as_ptr(),
         display_name: CStr::from_bytes_with_nul(b"Hue Rotate\0").unwrap().as_ptr(),
-        schema_json: CStr::from_bytes_with_nul(b"{\"type\":\"object\"}\0").unwrap().as_ptr(),
+        schema_json: CStr::from_bytes_with_nul(b"{\"type\":\"object\"}\0")
+            .unwrap()
+            .as_ptr(),
         context_size: 0,
         create: create_dummy,
         destroy: destroy_dummy,
@@ -61,10 +63,7 @@ extern "C" fn create_dummy(ctx_out: *mut *mut std::ffi::c_void) -> i32 {
 
 extern "C" fn destroy_dummy(_ctx: *mut std::ffi::c_void) {}
 
-extern "C" fn set_params_dummy(
-    _ctx: *mut std::ffi::c_void,
-    _json: *const std::ffi::c_char,
-) -> i32 {
+extern "C" fn set_params_dummy(_ctx: *mut std::ffi::c_void, _json: *const std::ffi::c_char) -> i32 {
     0
 }
 

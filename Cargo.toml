@@ -1,3 +1,11 @@
+[package]
+name = "imgcore"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+rust-version = "1.75"
+publish = false
+
 [workspace]
 resolver = "2"
 members = [
@@ -27,3 +35,20 @@ rayon = "1"
 opt-level = 3
 lto = "thin"
 codegen-units = 1
+
+[dev-dependencies]
+criterion = "0.5"
+imgcore-buffer = { path = "crates/imgcore-buffer" }
+imgcore-dag = { path = "crates/imgcore-dag" }
+imgcore-ops-builtin = { path = "crates/imgcore-ops-builtin" }
+imgcore-ops-sdk = { path = "crates/imgcore-ops-sdk" }
+
+[[bench]]
+name = "builtin_ops_bench"
+path = "benches/builtin_ops_bench.rs"
+harness = false
+
+[[bench]]
+name = "dag_bench"
+path = "benches/dag_bench.rs"
+harness = false

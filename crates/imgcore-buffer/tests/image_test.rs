@@ -1,4 +1,7 @@
-use imgcore_buffer::{ColorSpaceTag, ImageF32, IccProfile, Orientation, PremultipliedAlpha, SharedImage, cow_clone_for_write};
+use imgcore_buffer::{
+    cow_clone_for_write, ColorSpaceTag, IccProfile, ImageF32, Orientation, PremultipliedAlpha,
+    SharedImage,
+};
 use std::sync::Arc;
 
 #[test]
@@ -74,7 +77,10 @@ fn cow_clone_for_write_preserves_metadata() {
     let _s2 = Arc::clone(&s); // force deep copy path
     let cloned = cow_clone_for_write(&s).unwrap();
     assert_eq!(cloned.orientation(), Orientation::Rotate90);
-    assert_eq!(cloned.premultiplied_alpha(), PremultipliedAlpha::Premultiplied);
+    assert_eq!(
+        cloned.premultiplied_alpha(),
+        PremultipliedAlpha::Premultiplied
+    );
     assert!(cloned.icc_profile().is_some());
 }
 

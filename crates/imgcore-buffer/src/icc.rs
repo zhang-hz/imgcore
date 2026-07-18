@@ -15,7 +15,10 @@ pub struct IccProfile {
 impl IccProfile {
     /// 创建一个空的 ICC profile,默认关联 sRGB 色彩空间。
     pub fn empty() -> Self {
-        Self { tag: ColorSpaceTag::Srgb, bytes: Vec::new() }
+        Self {
+            tag: ColorSpaceTag::Srgb,
+            bytes: Vec::new(),
+        }
     }
 
     /// 从原始字节数据创建 ICC profile,并关联指定的色彩空间标签。
@@ -55,6 +58,9 @@ impl IccProfile {
             return Err(ImageError::IccError("ICC bytes empty".into()));
         }
         // 实际 lcms2 解析在 SP2 task 实现(T11 之后接 lcms2).
-        Ok(Self { tag: _tag, bytes: bytes.to_vec() })
+        Ok(Self {
+            tag: _tag,
+            bytes: bytes.to_vec(),
+        })
     }
 }

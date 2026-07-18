@@ -1,4 +1,4 @@
-use imgcore_schema::{validate, builtin_schemas};
+use imgcore_schema::{builtin_schemas, validate};
 use serde_json::json;
 
 // ---------------------------------------------------------------------------
@@ -47,7 +47,11 @@ fn tone_curve_schema_accepts_empty_object() {
 #[test]
 fn levels_schema_accepts_defaults() {
     let s = builtin_schemas::levels_schema();
-    assert!(validate(&s, &json!({"black_point": 0.0, "white_point": 1.0, "gamma": 1.0})).is_ok());
+    assert!(validate(
+        &s,
+        &json!({"black_point": 0.0, "white_point": 1.0, "gamma": 1.0})
+    )
+    .is_ok());
 }
 
 #[test]
@@ -79,7 +83,11 @@ fn white_balance_schema_rejects_out_of_range_temp() {
 #[test]
 fn contrast_schema_accepts_valid() {
     let s = builtin_schemas::contrast_sat_vibrance_schema();
-    assert!(validate(&s, &json!({"contrast": 0.5, "saturation": 1.2, "vibrance": 0.8})).is_ok());
+    assert!(validate(
+        &s,
+        &json!({"contrast": 0.5, "saturation": 1.2, "vibrance": 0.8})
+    )
+    .is_ok());
 }
 
 #[test]
@@ -149,5 +157,9 @@ fn input_schema_accepts_valid() {
 #[test]
 fn output_schema_accepts_valid() {
     let s = builtin_schemas::output_schema();
-    assert!(validate(&s, &json!({"destination": "/path/to/output.png", "format": "jpeg"})).is_ok());
+    assert!(validate(
+        &s,
+        &json!({"destination": "/path/to/output.png", "format": "jpeg"})
+    )
+    .is_ok());
 }

@@ -64,7 +64,9 @@ impl Debouncer {
     /// Attempt to fire the action. Returns `true` if the debounce interval has
     /// elapsed, and resets the timer.
     pub fn poke(&self) -> bool {
-        let Ok(mut t) = self.last.lock() else { return false };
+        let Ok(mut t) = self.last.lock() else {
+            return false;
+        };
         if t.elapsed() >= std::time::Duration::from_millis(self.debounce_ms) {
             *t = std::time::Instant::now();
             true
@@ -76,7 +78,9 @@ impl Debouncer {
     /// Check whether the debounce interval has elapsed (read-only, does not
     /// reset the timer).
     pub fn ready(&self) -> bool {
-        let Ok(t) = self.last.lock() else { return false };
+        let Ok(t) = self.last.lock() else {
+            return false;
+        };
         t.elapsed() >= std::time::Duration::from_millis(self.debounce_ms)
     }
 }

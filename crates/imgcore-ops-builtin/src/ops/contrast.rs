@@ -35,20 +35,34 @@ impl Contrast {
 }
 
 impl ImageOp for Contrast {
-    fn id(&self) -> &str { &self.id }
-    fn schema(&self) -> &Value { Self::schema_static() }
-    fn params(&self) -> &Value { &self.params }
+    fn id(&self) -> &str {
+        &self.id
+    }
+    fn schema(&self) -> &Value {
+        Self::schema_static()
+    }
+    fn params(&self) -> &Value {
+        &self.params
+    }
     fn set_params(&mut self, params: Value) -> Result<(), imgcore_ops_sdk::SchemaError> {
         self.params = params;
         Ok(())
     }
-    fn as_any(&self) -> &dyn Any { self }
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
 
     /// 处理图像：应用对比度与饱和度调节。
     ///
     /// 对比度基于中点缩放实现；饱和度采用亮度加权混合（仅作用于 RGB 通道）。
-    fn process(&self, _ctx: &mut OpContext, inputs: &[SharedImage]) -> Result<Vec<SharedImage>, OpError> {
-        let img = inputs.first().ok_or_else(|| OpError::InvalidInput("no input".into()))?;
+    fn process(
+        &self,
+        _ctx: &mut OpContext,
+        inputs: &[SharedImage],
+    ) -> Result<Vec<SharedImage>, OpError> {
+        let img = inputs
+            .first()
+            .ok_or_else(|| OpError::InvalidInput("no input".into()))?;
         let mut output = (**img).clone();
 
         let contrast = self.params["contrast"].as_f64().unwrap_or(0.0) as f32;

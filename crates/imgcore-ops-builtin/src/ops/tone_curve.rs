@@ -49,33 +49,62 @@ impl ToneCurve {
 }
 
 impl ImageOp for ToneCurve {
-    fn id(&self) -> &str { &self.id }
-    fn schema(&self) -> &Value { Self::schema_static() }
-    fn params(&self) -> &Value { &self.params }
+    fn id(&self) -> &str {
+        &self.id
+    }
+    fn schema(&self) -> &Value {
+        Self::schema_static()
+    }
+    fn params(&self) -> &Value {
+        &self.params
+    }
     fn set_params(&mut self, params: Value) -> Result<(), imgcore_ops_sdk::SchemaError> {
         self.params = params;
         Ok(())
     }
-    fn as_any(&self) -> &dyn Any { self }
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
 
     /// 处理图像：对 R/G/B 通道分别应用 1D LUT 线性插值曲线。
     ///
     /// Alpha 通道保持不变。
-    fn process(&self, _ctx: &mut OpContext, inputs: &[SharedImage]) -> Result<Vec<SharedImage>, OpError> {
-        let img = inputs.first().ok_or_else(|| OpError::InvalidInput("no input".into()))?;
+    fn process(
+        &self,
+        _ctx: &mut OpContext,
+        inputs: &[SharedImage],
+    ) -> Result<Vec<SharedImage>, OpError> {
+        let img = inputs
+            .first()
+            .ok_or_else(|| OpError::InvalidInput("no input".into()))?;
         let mut output = (**img).clone();
 
         let curve_r: Vec<f32> = self.params["curve_r"]
             .as_array()
-            .map(|a| a.iter().filter_map(|v| v.as_f64()).map(|v| v as f32).collect())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|v| v.as_f64())
+                    .map(|v| v as f32)
+                    .collect()
+            })
             .unwrap_or_else(|| vec![0.0, 1.0]);
         let curve_g: Vec<f32> = self.params["curve_g"]
             .as_array()
-            .map(|a| a.iter().filter_map(|v| v.as_f64()).map(|v| v as f32).collect())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|v| v.as_f64())
+                    .map(|v| v as f32)
+                    .collect()
+            })
             .unwrap_or_else(|| vec![0.0, 1.0]);
         let curve_b: Vec<f32> = self.params["curve_b"]
             .as_array()
-            .map(|a| a.iter().filter_map(|v| v.as_f64()).map(|v| v as f32).collect())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|v| v.as_f64())
+                    .map(|v| v as f32)
+                    .collect()
+            })
             .unwrap_or_else(|| vec![0.0, 1.0]);
 
         let w = output.width();
@@ -87,9 +116,15 @@ impl ImageOp for ToneCurve {
         for y in 0..h {
             for x in 0..w {
                 let start = y as usize * stride + x as usize * ch;
-                if ch >= 1 { pixels[start] = apply_lut(pixels[start], &curve_r); }
-                if ch >= 2 { pixels[start + 1] = apply_lut(pixels[start + 1], &curve_g); }
-                if ch >= 3 { pixels[start + 2] = apply_lut(pixels[start + 2], &curve_b); }
+                if ch >= 1 {
+                    pixels[start] = apply_lut(pixels[start], &curve_r);
+                }
+                if ch >= 2 {
+                    pixels[start + 1] = apply_lut(pixels[start + 1], &curve_g);
+                }
+                if ch >= 3 {
+                    pixels[start + 2] = apply_lut(pixels[start + 2], &curve_b);
+                }
                 // Alpha (index 3 if ch >= 4) remains unchanged.
             }
         }

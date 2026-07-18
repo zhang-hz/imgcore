@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::graph::{Edge, Graph, NodeId};
+// Graph, NodeId, and Edge are referenced in docs/type signatures via the PersistedGraph struct.
 
 /// Current format version for `PersistedGraph` serialization.
 pub const PERSISTENCE_FORMAT_VERSION: u32 = 1;

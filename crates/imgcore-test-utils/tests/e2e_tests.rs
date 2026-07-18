@@ -1,5 +1,5 @@
+use imgcore_buffer::{ColorSpaceTag, ImageF32};
 use imgcore_test_utils::{color_bars, gradient};
-use imgcore_buffer::{ImageF32, ColorSpaceTag};
 use std::sync::Arc;
 
 #[test]
@@ -65,7 +65,11 @@ fn e2e_cow_clone_preserves_data() {
 
 #[test]
 fn e2e_color_space_roundtrip() {
-    for cs in &[ColorSpaceTag::Srgb, ColorSpaceTag::LinearRgb, ColorSpaceTag::DisplayP3] {
+    for cs in &[
+        ColorSpaceTag::Srgb,
+        ColorSpaceTag::LinearRgb,
+        ColorSpaceTag::DisplayP3,
+    ] {
         let img = ImageF32::new(1, 1, 4, *cs).unwrap();
         assert_eq!(img.color_space(), *cs);
     }
@@ -74,7 +78,18 @@ fn e2e_color_space_roundtrip() {
 #[test]
 fn e2e_edit_record_chronology() {
     use imgcore_meta::EditRecord;
-    let e1 = EditRecord::new("test", serde_json::json!({"a": 1}), serde_json::json!({"a": 2}));
-    let e2 = EditRecord::new("test2", serde_json::json!({"b": 1}), serde_json::json!({"b": 2}));
-    assert!(e2.timestamp >= e1.timestamp, "timestamps should be monotonic");
+    let e1 = EditRecord::new(
+        "test",
+        serde_json::json!({"a": 1}),
+        serde_json::json!({"a": 2}),
+    );
+    let e2 = EditRecord::new(
+        "test2",
+        serde_json::json!({"b": 1}),
+        serde_json::json!({"b": 2}),
+    );
+    assert!(
+        e2.timestamp >= e1.timestamp,
+        "timestamps should be monotonic"
+    );
 }

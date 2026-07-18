@@ -22,7 +22,12 @@ impl PortMeta {
     /// * `channels` — 端口通道数。
     /// * `color_space` — 端口色彩空间。
     pub fn new(name: impl Into<String>, channels: u8, color_space: ColorSpaceTag) -> Self {
-        Self { name: name.into(), channels, color_space, optional: false }
+        Self {
+            name: name.into(),
+            channels,
+            color_space,
+            optional: false,
+        }
     }
 
     /// 设置端口是否为可选的，并返回自身（Builder 风格）。

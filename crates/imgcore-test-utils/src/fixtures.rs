@@ -6,12 +6,14 @@ use std::sync::Arc;
 /// The red channel varies horizontally, green varies vertically, blue is the
 /// inverse of green, and alpha is 1.0.
 pub fn gradient(w: u32, h: u32) -> Arc<ImageF32> {
-    let mut img = ImageF32::new(w, h, 4, ColorSpaceTag::LinearRgb).expect("valid test fixture dimensions");
+    let mut img =
+        ImageF32::new(w, h, 4, ColorSpaceTag::LinearRgb).expect("valid test fixture dimensions");
     for y in 0..h {
         for x in 0..w {
             let fx = x as f32 / w.max(1) as f32;
             let fy = y as f32 / h.max(1) as f32;
-            img.pixel_mut(x, y).copy_from_slice(&[fx, fy, 1.0 - fy, 1.0]);
+            img.pixel_mut(x, y)
+                .copy_from_slice(&[fx, fy, 1.0 - fy, 1.0]);
         }
     }
     Arc::new(img)
@@ -22,7 +24,8 @@ pub fn gradient(w: u32, h: u32) -> Arc<ImageF32> {
 /// The bars are, from left to right: white, yellow, cyan, green, magenta,
 /// red, and blue. Alpha is 1.0 everywhere.
 pub fn color_bars(w: u32, h: u32) -> Arc<ImageF32> {
-    let mut img = ImageF32::new(w, h, 4, ColorSpaceTag::LinearRgb).expect("valid test fixture dimensions");
+    let mut img =
+        ImageF32::new(w, h, 4, ColorSpaceTag::LinearRgb).expect("valid test fixture dimensions");
     let colors: [(f32, f32, f32); 7] = [
         (1.0, 1.0, 1.0), // white
         (1.0, 1.0, 0.0), // yellow
@@ -47,7 +50,8 @@ pub fn color_bars(w: u32, h: u32) -> Arc<ImageF32> {
 ///
 /// Every pixel is filled with the given `(r, g, b, a)` values.
 pub fn solid(r: f32, g: f32, b: f32, a: f32, w: u32, h: u32) -> Arc<ImageF32> {
-    let mut img = ImageF32::new(w, h, 4, ColorSpaceTag::LinearRgb).expect("valid test fixture dimensions");
+    let mut img =
+        ImageF32::new(w, h, 4, ColorSpaceTag::LinearRgb).expect("valid test fixture dimensions");
     for y in 0..h {
         for x in 0..w {
             img.pixel_mut(x, y).copy_from_slice(&[r, g, b, a]);

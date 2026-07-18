@@ -1,5 +1,5 @@
 use imgcore_buffer::{ColorSpaceTag, ImageF32};
-use imgcore_ops_sdk::{ImageOp, OpContext, MemoryInput, MemoryOutput};
+use imgcore_ops_sdk::{ImageOp, MemoryInput, MemoryOutput, OpContext};
 use std::sync::Arc;
 
 #[test]
@@ -19,7 +19,9 @@ fn memory_output_stores_last() {
     let shared = Arc::new(img);
     let output = MemoryOutput::new("test.output");
     let mut ctx = OpContext::new().unwrap();
-    let _ = output.process(&mut ctx, std::slice::from_ref(&shared)).unwrap();
+    let _ = output
+        .process(&mut ctx, std::slice::from_ref(&shared))
+        .unwrap();
     let last = output.last().unwrap().expect("output should remember");
     assert_eq!(last.image_id(), shared.image_id());
 }

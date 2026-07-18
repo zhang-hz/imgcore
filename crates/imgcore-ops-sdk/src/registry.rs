@@ -42,10 +42,11 @@ pub struct OpRegistry {
     by_id: BTreeMap<String, (BoxedImageOp, OpDescriptor)>,
 }
 
-
 impl OpRegistry {
     /// 创建新的空算子注册表。
-    pub fn new() -> Self { Self::default() }
+    pub fn new() -> Self {
+        Self::default()
+    }
     /// 注册算子到注册表中。
     ///
     /// # 参数

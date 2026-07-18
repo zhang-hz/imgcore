@@ -151,7 +151,8 @@ fn test_crop_rectangle() {
         "y": 1,
         "width": 2,
         "height": 2
-    })).unwrap();
+    }))
+    .unwrap();
 
     let result = op.process(&mut OpContext::default(), &[img]).unwrap();
     assert_eq!(result.len(), 1);

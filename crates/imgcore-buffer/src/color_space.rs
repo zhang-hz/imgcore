@@ -88,9 +88,9 @@ impl std::str::FromStr for ColorSpaceTag {
             "lab" => Self::Lab,
             "custom" => Self::Custom,
             other => {
-                return Err(crate::errors::ImageError::ColorspaceError(
-                    format!("unknown color space: {other}"),
-                ))
+                return Err(crate::errors::ImageError::ColorspaceError(format!(
+                    "unknown color space: {other}"
+                )))
             }
         })
     }

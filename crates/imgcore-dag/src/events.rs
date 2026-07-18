@@ -39,9 +39,7 @@ impl EventBus {
     }
 
     /// Attempt to receive an event without blocking.
-    pub fn try_recv(
-        &self,
-    ) -> Result<DagEvent, std::sync::mpsc::TryRecvError> {
+    pub fn try_recv(&self) -> Result<DagEvent, std::sync::mpsc::TryRecvError> {
         self.rx.try_recv()
     }
 }

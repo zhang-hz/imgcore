@@ -34,20 +34,33 @@ impl ColorSpace {
 }
 
 impl ImageOp for ColorSpace {
-    fn id(&self) -> &str { &self.id }
-    fn schema(&self) -> &Value { Self::schema_static() }
-    fn params(&self) -> &Value { &self.params }
+    fn id(&self) -> &str {
+        &self.id
+    }
+    fn schema(&self) -> &Value {
+        Self::schema_static()
+    }
+    fn params(&self) -> &Value {
+        &self.params
+    }
     fn set_params(&mut self, params: Value) -> Result<(), imgcore_ops_sdk::SchemaError> {
         self.params = params;
         Ok(())
     }
-    fn as_any(&self) -> &dyn Any { self }
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
 
     /// 处理图像：当前 SP1 阶段为 pass-through，直接返回输入图像。
     /// 真实转换（基于 lcms2）将在 SP2 中实现。
-    fn process(&self, _ctx: &mut OpContext, inputs: &[SharedImage]) -> Result<Vec<SharedImage>, OpError> {
+    fn process(
+        &self,
+        _ctx: &mut OpContext,
+        inputs: &[SharedImage],
+    ) -> Result<Vec<SharedImage>, OpError> {
         // SP1: pass-through — real conversion via lcms2 will be in SP2.
-        inputs.first()
+        inputs
+            .first()
             .map(|img| vec![SharedImage::clone(img)])
             .ok_or_else(|| OpError::InvalidInput("no input".into()))
     }

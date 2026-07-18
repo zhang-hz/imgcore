@@ -2,7 +2,9 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{edit_record::EditRecord, exif::ExifData, iptc::IptcData, makernote::MakerNoteData, xmp::XmpData};
+use crate::{
+    edit_record::EditRecord, exif::ExifData, iptc::IptcData, makernote::MakerNoteData, xmp::XmpData,
+};
 
 /// Error type for metadata validation.
 #[derive(Debug, Clone, thiserror::Error)]

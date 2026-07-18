@@ -59,11 +59,7 @@ impl Graph {
     /// Remove a node and all its incident edges from the graph.
     pub fn remove_node(&mut self, id: NodeId) {
         self.nodes.remove(&id);
-        if let Some(idx) = self
-            .inner
-            .node_indices()
-            .find(|i| self.inner[*i] == id)
-        {
+        if let Some(idx) = self.inner.node_indices().find(|i| self.inner[*i] == id) {
             self.inner.remove_node(idx);
         }
     }
@@ -118,14 +114,13 @@ impl Graph {
         if src == dst {
             return true;
         }
-        let Ok(src_idx) = self.idx(src) else { return false };
-        let Ok(dst_idx) = self.idx(dst) else { return false };
-        petgraph::algo::has_path_connecting(
-            &self.inner,
-            src_idx,
-            dst_idx,
-            None,
-        )
+        let Ok(src_idx) = self.idx(src) else {
+            return false;
+        };
+        let Ok(dst_idx) = self.idx(dst) else {
+            return false;
+        };
+        petgraph::algo::has_path_connecting(&self.inner, src_idx, dst_idx, None)
     }
 
     /// Get a reference to a node's descriptor by its `NodeId`.
@@ -145,7 +140,9 @@ impl Graph {
 
     /// Return the list of immediate successor `NodeId`s for a given node.
     pub fn successors(&self, id: NodeId) -> Vec<NodeId> {
-        let Ok(idx) = self.idx(id) else { return Vec::new() };
+        let Ok(idx) = self.idx(id) else {
+            return Vec::new();
+        };
         self.inner
             .neighbors_directed(idx, petgraph::Direction::Outgoing)
             .map(|i| self.inner[i])

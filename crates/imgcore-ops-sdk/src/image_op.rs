@@ -21,9 +21,13 @@ pub trait ImageOp: Send + Sync {
     fn set_params(&mut self, params: Value) -> Result<(), SchemaError>;
 
     /// 返回输入端口元信息列表，默认返回空（无输入端口）。
-    fn inputs_meta(&self) -> &[PortMeta] { &[] }
+    fn inputs_meta(&self) -> &[PortMeta] {
+        &[]
+    }
     /// 返回输出端口元信息列表，默认返回空（无输出端口）。
-    fn outputs_meta(&self) -> &[PortMeta] { &[] }
+    fn outputs_meta(&self) -> &[PortMeta] {
+        &[]
+    }
 
     /// 执行算子的核心处理逻辑。
     ///
@@ -40,7 +44,9 @@ pub trait ImageOp: Send + Sync {
     ) -> Result<Vec<SharedImage>, OpError>;
 
     /// 当前算子是否需要 I/O 前置准备（例如文件读取），默认不需要。
-    fn needs_io(&self) -> bool { false }
+    fn needs_io(&self) -> bool {
+        false
+    }
 
     /// 返回 `&dyn Any` 以便向下转型为具体算子类型。
     fn as_any(&self) -> &dyn Any;

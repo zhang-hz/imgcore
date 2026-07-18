@@ -16,7 +16,12 @@ pub struct Rect {
 impl Rect {
     /// Create a new rect with the given origin and dimensions.
     pub fn new(x: u32, y: u32, width: u32, height: u32) -> Self {
-        Self { x, y, width, height }
+        Self {
+            x,
+            y,
+            width,
+            height,
+        }
     }
 
     /// Create an empty rect (zero width and height).

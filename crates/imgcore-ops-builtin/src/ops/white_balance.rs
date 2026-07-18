@@ -34,20 +34,34 @@ impl WhiteBalance {
 }
 
 impl ImageOp for WhiteBalance {
-    fn id(&self) -> &str { &self.id }
-    fn schema(&self) -> &Value { Self::schema_static() }
-    fn params(&self) -> &Value { &self.params }
+    fn id(&self) -> &str {
+        &self.id
+    }
+    fn schema(&self) -> &Value {
+        Self::schema_static()
+    }
+    fn params(&self) -> &Value {
+        &self.params
+    }
     fn set_params(&mut self, params: Value) -> Result<(), imgcore_ops_sdk::SchemaError> {
         self.params = params;
         Ok(())
     }
-    fn as_any(&self) -> &dyn Any { self }
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
 
     /// 处理图像：基于色温与色调参数调整白平衡。
     ///
     /// 当前实现使用简化的逐通道乘数近似，Alpha 通道保持不变。
-    fn process(&self, _ctx: &mut OpContext, inputs: &[SharedImage]) -> Result<Vec<SharedImage>, OpError> {
-        let img = inputs.first().ok_or_else(|| OpError::InvalidInput("no input".into()))?;
+    fn process(
+        &self,
+        _ctx: &mut OpContext,
+        inputs: &[SharedImage],
+    ) -> Result<Vec<SharedImage>, OpError> {
+        let img = inputs
+            .first()
+            .ok_or_else(|| OpError::InvalidInput("no input".into()))?;
         let mut output = (**img).clone();
 
         let temp = self.params["temperature"].as_f64().unwrap_or(6500.0) as f32;
@@ -67,9 +81,15 @@ impl ImageOp for WhiteBalance {
         for y in 0..h {
             for x in 0..w {
                 let start = y as usize * stride + x as usize * ch;
-                if ch >= 1 { pixels[start] *= r_mult; }
-                if ch >= 2 { pixels[start + 1] *= g_mult; }
-                if ch >= 3 { pixels[start + 2] *= b_mult; }
+                if ch >= 1 {
+                    pixels[start] *= r_mult;
+                }
+                if ch >= 2 {
+                    pixels[start + 1] *= g_mult;
+                }
+                if ch >= 3 {
+                    pixels[start + 2] *= b_mult;
+                }
                 // Alpha (index 3 if ch >= 4) remains unchanged.
             }
         }

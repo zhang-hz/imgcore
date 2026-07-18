@@ -61,7 +61,9 @@ impl OpContext {
 
 impl Default for OpContext {
     /// 线程池初始化仅在系统异常时才会失败，默认实现中允许 unwrap。
-    fn default() -> Self { Self::new().unwrap() }
+    fn default() -> Self {
+        Self::new().unwrap()
+    }
 }
 
 /// 用户中止 / 切换图 时传播。
@@ -74,7 +76,9 @@ pub struct CancelToken {
 impl CancelToken {
     /// 创建新的取消令牌，初始状态为未取消。
     pub fn new() -> Self {
-        Self { flag: Arc::new(AtomicBool::new(false)) }
+        Self {
+            flag: Arc::new(AtomicBool::new(false)),
+        }
     }
     /// 检查是否已收到取消信号。
     ///
@@ -97,7 +101,9 @@ impl CancelToken {
 }
 
 impl Default for CancelToken {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 /// 内置 progress 回调(简单 rate-limited)。

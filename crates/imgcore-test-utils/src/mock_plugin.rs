@@ -1,5 +1,4 @@
 use std::path::{Path, PathBuf};
-use std::io::Write;
 use tempfile::TempDir;
 
 /// A mock plugin created in a temporary directory for testing.
@@ -27,5 +26,7 @@ impl MockPlugin {
     }
 
     /// Return the path to the temporary directory containing the mock plugin.
-    pub fn path(&self) -> &Path { self.dir.path() }
+    pub fn path(&self) -> &Path {
+        self.dir.path()
+    }
 }

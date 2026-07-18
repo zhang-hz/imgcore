@@ -164,6 +164,11 @@ mod tests {
         }
 
         let descriptors = registry.list();
-        assert_eq!(descriptors.len(), 10, "期望 10 个算子,得到 {}", descriptors.len());
+        assert_eq!(
+            descriptors.len(),
+            10,
+            "期望 10 个算子,得到 {}",
+            descriptors.len()
+        );
     }
 }

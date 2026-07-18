@@ -8,8 +8,7 @@ pub struct HostApiV1 {
     /// Log a message at the given level.
     pub log: extern "C" fn(level: i32, msg: *const std::ffi::c_char),
     /// Allocate a block of memory with the given alignment.
-    pub alloc_aligned:
-        extern "C" fn(size: usize, alignment: usize) -> *mut std::ffi::c_void,
+    pub alloc_aligned: extern "C" fn(size: usize, alignment: usize) -> *mut std::ffi::c_void,
     /// Free a block of memory previously allocated by `alloc_aligned`.
     pub free_aligned: extern "C" fn(ptr: *mut std::ffi::c_void),
 }
@@ -49,6 +48,9 @@ pub struct PluginNodeDescriptor {
     /// Set parameters on a node instance from a JSON string. Returns 0 on success.
     pub set_params: extern "C" fn(ctx: *mut std::ffi::c_void, json: *const std::ffi::c_char) -> i32,
     /// Execute the node's processing logic. Returns 0 on success.
-    pub process:
-        extern "C" fn(ctx: *mut std::ffi::c_void, host: *const HostApiV1, output: *mut PluginOpOutput) -> i32,
+    pub process: extern "C" fn(
+        ctx: *mut std::ffi::c_void,
+        host: *const HostApiV1,
+        output: *mut PluginOpOutput,
+    ) -> i32,
 }
