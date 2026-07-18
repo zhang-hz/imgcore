@@ -2,11 +2,13 @@
 
 use imgcore_buffer::SharedImage;
 use imgcore_ops_sdk::{ImageOp, OpContext, OpError};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::any::Any;
 use std::sync::OnceLock;
 
 /// CropRotateFlip 裁剪/旋转/翻转几何算子。
+#[derive(Serialize, Deserialize)]
 pub struct CropRotateFlip {
     id: String,
     params: Value,

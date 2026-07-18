@@ -2,11 +2,13 @@
 
 use imgcore_buffer::SharedImage;
 use imgcore_ops_sdk::{ImageOp, OpContext, OpError};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::any::Any;
 use std::sync::OnceLock;
 
 /// ToneCurve 色调曲线算子。
+#[derive(Serialize, Deserialize)]
 pub struct ToneCurve {
     id: String,
     params: Value,

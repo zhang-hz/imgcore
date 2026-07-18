@@ -2,11 +2,13 @@
 
 use imgcore_buffer::SharedImage;
 use imgcore_ops_sdk::{ImageOp, OpContext, OpError};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::any::Any;
 use std::sync::OnceLock;
 
 /// WhiteBalance 白平衡(色温+色调)算子。
+#[derive(Serialize, Deserialize)]
 pub struct WhiteBalance {
     id: String,
     params: Value,

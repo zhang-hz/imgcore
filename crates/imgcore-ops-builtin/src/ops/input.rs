@@ -2,6 +2,7 @@
 
 use imgcore_buffer::SharedImage;
 use imgcore_ops_sdk::{ImageOp, InputOp, OpContext, OpError};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::any::Any;
 use std::sync::OnceLock;
@@ -11,6 +12,7 @@ use std::sync::OnceLock;
 /// - `ImageInput::new()` 创建空输入(尚无可读来源)。
 /// - `ImageInput::from_memory(image)` 接受已解码的 `SharedImage`，
 ///   调用 `process()` 直接返回该图像,可用于 E2E 测试与内存管道。
+#[derive(Serialize, Deserialize)]
 pub struct ImageInput {
     id: String,
     params: Value,

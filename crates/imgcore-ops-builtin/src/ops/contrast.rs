@@ -2,11 +2,13 @@
 
 use imgcore_buffer::SharedImage;
 use imgcore_ops_sdk::{ImageOp, OpContext, OpError};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::any::Any;
 use std::sync::OnceLock;
 
 /// Contrast 对比度/饱和度/鲜艳度算子。
+#[derive(Serialize, Deserialize)]
 pub struct Contrast {
     id: String,
     params: Value,
