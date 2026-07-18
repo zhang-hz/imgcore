@@ -1,0 +1,16 @@
+[package]
+name = "imgcore-test-utils"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+imgcore-buffer = { path = "../imgcore-buffer" }
+imgcore-ops-sdk = { path = "../imgcore-ops-sdk" }
+tempfile = "3"
+rand = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+imgcore-meta = { path = "../imgcore-meta" }

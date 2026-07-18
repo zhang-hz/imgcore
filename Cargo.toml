@@ -8,6 +8,7 @@ members = [
     "crates/imgcore-ops-sdk",
     "crates/imgcore-plugin",
     "crates/imgcore-schema",
+    "crates/imgcore-test-utils",
     "examples/plugins/hue_shift",
 ]
 

@@ -1,0 +1,49 @@
+use imgcore_buffer::{ColorSpaceTag, ImageF32};
+use std::sync::Arc;
+
+/// Build a gradient test image.
+pub fn gradient(w: u32, h: u32) -> Arc<ImageF32> {
+    let mut img = ImageF32::new(w, h, 4, ColorSpaceTag::LinearRgb).unwrap();
+    for y in 0..h {
+        for x in 0..w {
+            let fx = x as f32 / w.max(1) as f32;
+            let fy = y as f32 / h.max(1) as f32;
+            img.pixel_mut(x, y).copy_from_slice(&[fx, fy, 1.0 - fy, 1.0]);
+        }
+    }
+    Arc::new(img)
+}
+
+/// Build a SMPTE-style color bars image (7 vertical bars).
+pub fn color_bars(w: u32, h: u32) -> Arc<ImageF32> {
+    let mut img = ImageF32::new(w, h, 4, ColorSpaceTag::LinearRgb).unwrap();
+    let colors: [(f32, f32, f32); 7] = [
+        (1.0, 1.0, 1.0), // white
+        (1.0, 1.0, 0.0), // yellow
+        (0.0, 1.0, 1.0), // cyan
+        (0.0, 1.0, 0.0), // green
+        (1.0, 0.0, 1.0), // magenta
+        (1.0, 0.0, 0.0), // red
+        (0.0, 0.0, 1.0), // blue
+    ];
+    let bar_w = w / 7;
+    for y in 0..h {
+        for (i, &(r, g, b)) in colors.iter().enumerate() {
+            for x in (i as u32 * bar_w)..((i + 1) as u32 * bar_w).min(w) {
+                img.pixel_mut(x, y).copy_from_slice(&[r, g, b, 1.0]);
+            }
+        }
+    }
+    Arc::new(img)
+}
+
+/// Create a solid color image.
+pub fn solid(r: f32, g: f32, b: f32, a: f32, w: u32, h: u32) -> Arc<ImageF32> {
+    let mut img = ImageF32::new(w, h, 4, ColorSpaceTag::LinearRgb).unwrap();
+    for y in 0..h {
+        for x in 0..w {
+            img.pixel_mut(x, y).copy_from_slice(&[r, g, b, a]);
+        }
+    }
+    Arc::new(img)
+}

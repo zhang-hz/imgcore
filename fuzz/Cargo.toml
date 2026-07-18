@@ -1,0 +1,12 @@
+[package]
+name = "imgcore-fuzz"
+version.workspace = true
+edition.workspace = true
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+serde_json = "1"
+imgcore-schema = { path = "../crates/imgcore-schema" }
