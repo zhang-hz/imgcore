@@ -1,0 +1,11 @@
+[package]
+name = "imgcore-plugin-example-hue-shift"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+imgcore-plugin = { path = "../../../crates/imgcore-plugin" }

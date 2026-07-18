@@ -4,7 +4,9 @@ members = [
     "crates/imgcore-buffer",
     "crates/imgcore-ops-builtin",
     "crates/imgcore-ops-sdk",
+    "crates/imgcore-plugin",
     "crates/imgcore-schema",
+    "examples/plugins/hue_shift",
 ]
 
 [workspace.package]
