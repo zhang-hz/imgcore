@@ -1,17 +1,28 @@
 //! Plugin loading via dlopen / LoadLibrary.
 
-use crate::abi::{self, SYM_ABI_VERSION};
+use crate::abi;
 use crate::errors::PluginError;
 use crate::manifest::PluginManifest;
 use libloading::Library;
+use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::Arc;
 
+/// Returns a placeholder `Arc<Library>` for deserialization.
+///
+/// `#[serde(skip)]` calls this during deserialization. A deserialized
+/// `LoadedPlugin` without a real library handle must not be used for FFI.
+fn no_library() -> Arc<Library> {
+    panic!("LoadedPlugin cannot be deserialized without a library handle")
+}
+
 /// A plugin that has been loaded from a dynamic library.
+#[derive(Serialize, Deserialize)]
 pub struct LoadedPlugin {
     /// Parsed manifest metadata.
     pub manifest: PluginManifest,
     /// Handle to the loaded dynamic library.
+    #[serde(skip, default = "no_library")]
     pub library: Arc<Library>,
 }
 
@@ -47,7 +58,7 @@ impl LoadedPlugin {
 
         // 5. Verify the ABI version symbol
         let abi_version_fn: libloading::Symbol<extern "C" fn() -> u32> =
-            unsafe { library.get(SYM_ABI_VERSION.as_bytes())? };
+            unsafe { library.get(b"imgcore_plugin_abi_version\0")? };
 
         let plugin_abi = abi_version_fn();
         if plugin_abi != abi::ABI_VERSION {

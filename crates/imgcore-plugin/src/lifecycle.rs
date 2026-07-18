@@ -11,7 +11,7 @@ pub fn call_init(plugin: &LoadedPlugin) -> Result<(), PluginError> {
     let func: libloading::Symbol<extern "C" fn() -> i32> = unsafe {
         plugin
             .library
-            .get(SYM_PLUGIN_INIT.as_bytes())
+            .get(b"imgcore_plugin_init\0")
             .map_err(|_| PluginError::SymbolNotFound(SYM_PLUGIN_INIT.into()))?
     };
     let rc = func();
@@ -29,7 +29,7 @@ pub fn call_fini(plugin: &LoadedPlugin) -> Result<(), PluginError> {
     let func: libloading::Symbol<extern "C" fn() -> i32> = unsafe {
         plugin
             .library
-            .get(SYM_PLUGIN_FINI.as_bytes())
+            .get(b"imgcore_plugin_fini\0")
             .map_err(|_| PluginError::SymbolNotFound(SYM_PLUGIN_FINI.into()))?
     };
     let rc = func();

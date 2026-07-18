@@ -2,10 +2,12 @@
 
 use crate::errors::PluginError;
 use crate::loader::LoadedPlugin;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
 
 /// A registry of loaded plugins, keyed by their manifest name.
+#[derive(Serialize, Deserialize)]
 pub struct PluginRegistry {
     plugins: HashMap<String, LoadedPlugin>,
 }

@@ -1,4 +1,5 @@
 use imgcore_plugin::descriptor::{HostApiV1, PluginNodeDescriptor, PluginOpOutput};
+use std::ffi::CStr;
 
 /// Wrapper around a raw pointer so it can be stored in a static.
 #[derive(Copy, Clone)]
@@ -15,6 +16,7 @@ pub extern "C" fn imgcore_plugin_abi_version() -> u32 {
 }
 
 #[no_mangle]
+#[allow(clippy::manual_c_str_literals)]
 pub extern "C" fn imgcore_register_nodes(
     host: *const HostApiV1,
     register: Option<
@@ -28,9 +30,9 @@ pub extern "C" fn imgcore_register_nodes(
     let _ = HOST.set(HostPtr(host));
     let desc = PluginNodeDescriptor {
         abi_version: 1,
-        id: c"hue_shift.hue_rotate".as_ptr(),
-        display_name: c"Hue Rotate".as_ptr(),
-        schema_json: c"{\"type\":\"object\"}".as_ptr(),
+        id: CStr::from_bytes_with_nul(b"hue_shift.hue_rotate\0").unwrap().as_ptr(),
+        display_name: CStr::from_bytes_with_nul(b"Hue Rotate\0").unwrap().as_ptr(),
+        schema_json: CStr::from_bytes_with_nul(b"{\"type\":\"object\"}\0").unwrap().as_ptr(),
         context_size: 0,
         create: create_dummy,
         destroy: destroy_dummy,
