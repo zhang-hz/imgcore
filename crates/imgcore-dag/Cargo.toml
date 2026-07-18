@@ -1,0 +1,16 @@
+[package]
+name = "imgcore-dag"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+imgcore-buffer = { path = "../imgcore-buffer" }
+imgcore-ops-sdk = { path = "../imgcore-ops-sdk" }
+petgraph = "0.6"
+rayon = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror.workspace = true
+tracing.workspace = true
+lru = "0.12"

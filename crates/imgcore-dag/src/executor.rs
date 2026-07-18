@@ -1,0 +1,55 @@
+use imgcore_buffer::SharedImage;
+use imgcore_ops_sdk::{ImageOp, OpContext};
+
+use crate::graph::{Graph, NodeId};
+use crate::node::NodeDescriptor;
+
+pub fn execute_node(
+    op: &dyn ImageOp,
+    inputs: Vec<SharedImage>,
+) -> Result<Vec<SharedImage>, imgcore_ops_sdk::OpError> {
+    let mut ctx = OpContext::new()?;
+    op.process(&mut ctx, &inputs)
+}
+
+pub fn evaluate_graph(
+    graph: &mut Graph,
+) -> Result<(), imgcore_ops_sdk::OpError> {
+    let ids: Vec<_> = crate::topology::topo_order(graph).unwrap_or_default();
+    for id in ids {
+        let (op, inputs) = {
+            let desc = graph.nodes.get(&id).unwrap();
+            if !desc.dirty {
+                if let Some(ref _cached) = desc.cached {
+                    continue;
+                }
+            }
+            // collect upstream inputs
+            let mut ins = Vec::new();
+            for pred in graph.predecessors(id) {
+                if let Some(p_desc) = graph.nodes.get(&pred) {
+                    if let Some(ref cached) = p_desc.cached {
+                        ins.extend(cached.iter().cloned());
+                    }
+                }
+            }
+            let op_ptr: &dyn ImageOp = &*desc.op;
+            (op_ptr, ins)
+        };
+        let outputs = execute_node(op, inputs)?;
+        if let Some(desc) = graph.nodes.get_mut(&id) {
+            desc.cached = Some(outputs);
+            desc.dirty = false;
+        }
+    }
+    Ok(())
+}
+
+impl Graph {
+    pub fn predecessors(&self, id: NodeId) -> Vec<NodeId> {
+        self.inner
+            .neighbors_directed(self.idx(id), petgraph::Direction::Incoming)
+            .map(|i| self.inner[i])
+            .collect()
+    }
+}
