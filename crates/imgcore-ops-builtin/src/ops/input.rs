@@ -1,0 +1,83 @@
+//! ImageInput 算子:支持文件来源与内存来源两种模式。
+
+use imgcore_buffer::SharedImage;
+use imgcore_ops_sdk::{ImageOp, InputOp, OpContext, OpError};
+use serde_json::Value;
+use std::any::Any;
+use std::sync::OnceLock;
+
+/// 图像输入算子。
+///
+/// - `ImageInput::new()` 创建空输入(尚无可读来源)。
+/// - `ImageInput::from_memory(image)` 接受已解码的 `SharedImage`，
+///   调用 `process()` 直接返回该图像,可用于 E2E 测试与内存管道。
+pub struct ImageInput {
+    id: String,
+    params: Value,
+    memory_image: Option<SharedImage>,
+}
+
+impl ImageInput {
+    /// 创建一个空输入算子(无文件路径、无内存图像)。
+    pub fn new(id: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            params: serde_json::json!({"source": ""}),
+            memory_image: None,
+        }
+    }
+
+    /// 从内存中已有图像创建输入算子。
+    pub fn from_memory(id: impl Into<String>, image: SharedImage) -> Self {
+        Self {
+            id: id.into(),
+            params: serde_json::json!({"source": ""}),
+            memory_image: Some(image),
+        }
+    }
+
+    fn schema_static() -> &'static Value {
+        static SCHEMA: OnceLock<Value> = OnceLock::new();
+        SCHEMA.get_or_init(imgcore_schema::input_schema)
+    }
+}
+
+impl ImageOp for ImageInput {
+    fn id(&self) -> &str {
+        &self.id
+    }
+
+    fn schema(&self) -> &Value {
+        Self::schema_static()
+    }
+
+    fn params(&self) -> &Value {
+        &self.params
+    }
+
+    fn set_params(&mut self, params: Value) -> Result<(), imgcore_ops_sdk::SchemaError> {
+        self.params = params;
+        Ok(())
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
+    }
+
+    fn process(
+        &self,
+        _ctx: &mut OpContext,
+        _inputs: &[SharedImage],
+    ) -> Result<Vec<SharedImage>, OpError> {
+        match &self.memory_image {
+            Some(img) => Ok(vec![SharedImage::clone(img)]),
+            None => Err(OpError::NotImplemented),
+        }
+    }
+}
+
+impl InputOp for ImageInput {
+    fn source_path(&self) -> Option<&std::path::PathBuf> {
+        None
+    }
+}
