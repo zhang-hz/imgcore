@@ -9,13 +9,13 @@ pub struct MockPlugin {
 
 impl MockPlugin {
     pub fn create(name: &str) -> Self {
-        let dir = TempDir::new().expect("temp dir");
+        let dir = TempDir::new().unwrap();
         let manifest = serde_json::json!({
             "name": name, "version": "0.1.0", "author": "test",
             "description": "mock plugin", "abi_min": 1, "abi_max": 1, "provides": []
         });
         let manifest_path = dir.path().join("manifest.json");
-        let mut f = std::fs::File::create(std::fs::File::create(&manifest_path).unwrap()manifest_path).expect("create manifest");
+        let mut f = std::fs::File::create(&manifest_path).unwrap();
         f.write_all(&serde_json::to_vec_pretty(&manifest).unwrap()).unwrap();
         Self { dir, manifest_path }
     }

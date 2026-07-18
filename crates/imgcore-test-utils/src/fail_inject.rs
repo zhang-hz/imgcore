@@ -1,8 +1,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
-use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone)]
 pub struct FailInject {
     counter: Arc<AtomicUsize>,
     threshold: usize,
