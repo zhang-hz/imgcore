@@ -1,7 +1,7 @@
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use crate::errors::DagResult;
+use crate::cancel::CancelToken;
+use crate::errors::{DagError, DagResult};
 use crate::graph::Graph;
 
 pub struct Scheduler {
@@ -18,7 +18,10 @@ impl Scheduler {
     }
 
     pub fn evaluate(&self) -> DagResult<()> {
-        let mut g = self.graph.lock().unwrap();
+        let mut g = self
+            .graph
+            .lock()
+            .map_err(|e| DagError::Internal(format!("lock: {e}")))?;
         super::executor::evaluate_graph(&mut g)?;
         Ok(())
     }
@@ -46,7 +49,7 @@ impl Debouncer {
     }
 
     pub fn poke(&self) -> bool {
-        let mut t = self.last.lock().unwrap();
+        let Ok(mut t) = self.last.lock() else { return false };
         if t.elapsed() >= std::time::Duration::from_millis(self.debounce_ms) {
             *t = std::time::Instant::now();
             true
@@ -56,41 +59,7 @@ impl Debouncer {
     }
 
     pub fn ready(&self) -> bool {
-        self.last
-            .lock()
-            .unwrap()
-            .elapsed()
-            >= std::time::Duration::from_millis(self.debounce_ms)
-    }
-}
-
-#[derive(Clone)]
-pub struct CancelToken {
-    flag: Arc<AtomicBool>,
-}
-
-impl CancelToken {
-    pub fn new() -> Self {
-        Self {
-            flag: Arc::new(AtomicBool::new(false)),
-        }
-    }
-
-    pub fn is_cancelled(&self) -> bool {
-        self.flag.load(Ordering::Acquire)
-    }
-
-    pub fn cancel(&self) {
-        self.flag.store(true, Ordering::Release);
-    }
-
-    pub fn reset(&self) {
-        self.flag.store(false, Ordering::Release);
-    }
-}
-
-impl Default for CancelToken {
-    fn default() -> Self {
-        Self::new()
+        let Ok(t) = self.last.lock() else { return false };
+        t.elapsed() >= std::time::Duration::from_millis(self.debounce_ms)
     }
 }

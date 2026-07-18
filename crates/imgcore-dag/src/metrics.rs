@@ -1,7 +1,10 @@
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+#[derive(Serialize, Deserialize)]
 pub struct Metrics {
+    #[serde(skip)]
     counters: HashMap<String, AtomicU64>,
 }
 

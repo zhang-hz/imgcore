@@ -1,12 +1,15 @@
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-#[derive(Debug, Error)]
+#[derive(Debug, Error, Serialize, Deserialize)]
+#[serde(tag = "type")]
 pub enum DagError {
     #[error("cycle detected")]
     Cycle,
     #[error("node {id} not found")]
     NodeNotFound { id: u64 },
     #[error("op error: {0}")]
+    #[serde(skip)]
     Op(#[from] imgcore_ops_sdk::OpError),
     #[error("incompatible ports: {0}")]
     IncompatiblePorts(String),

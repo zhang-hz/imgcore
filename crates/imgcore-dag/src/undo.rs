@@ -1,8 +1,9 @@
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::graph::NodeId;
 
-#[derive(Clone)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Operation {
     pub kind: OpKind,
     pub node_id: Option<NodeId>,
@@ -10,7 +11,7 @@ pub struct Operation {
     pub params_after: Option<Value>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum OpKind {
     AddNode,
     RemoveNode,
@@ -19,6 +20,7 @@ pub enum OpKind {
     ParamChange,
 }
 
+#[derive(Serialize, Deserialize)]
 pub struct UndoStack {
     entries: Vec<Operation>,
     redo: Vec<Operation>,

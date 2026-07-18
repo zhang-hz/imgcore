@@ -1,5 +1,6 @@
 use petgraph::graph::DiGraph;
 use petgraph::visit::EdgeRef;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 use imgcore_ops_sdk::ImageOp;
@@ -7,18 +8,19 @@ use imgcore_ops_sdk::ImageOp;
 use crate::errors::{DagError, DagResult};
 use crate::node::NodeDescriptor;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct NodeId(pub u64);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Edge {
     pub src_port: u8,
     pub dst_port: u8,
     pub sync_id: Option<u64>,
 }
 
-#[derive(Default)]
+#[derive(Default, Serialize)]
 pub struct Graph {
+    #[serde(skip)]
     pub(crate) inner: DiGraph<NodeId, Edge>,
     pub(crate) nodes: HashMap<NodeId, NodeDescriptor>,
     next_node: u64,
@@ -60,8 +62,8 @@ impl Graph {
             return Err(DagError::Cycle);
         }
         self.inner.add_edge(
-            self.idx(src),
-            self.idx(dst),
+            self.idx(src)?,
+            self.idx(dst)?,
             Edge {
                 src_port,
                 dst_port,
@@ -72,9 +74,11 @@ impl Graph {
     }
 
     pub fn disconnect(&mut self, src: NodeId, dst: NodeId) {
+        let Ok(src_idx) = self.idx(src) else { return };
+        let Ok(dst_idx) = self.idx(dst) else { return };
         let edges: Vec<_> = self
             .inner
-            .edges_connecting(self.idx(src), self.idx(dst))
+            .edges_connecting(src_idx, dst_idx)
             .map(|e| e.id())
             .collect();
         for e in edges {
@@ -82,21 +86,23 @@ impl Graph {
         }
     }
 
-    pub(crate) fn idx(&self, id: NodeId) -> petgraph::graph::NodeIndex {
+    pub(crate) fn idx(&self, id: NodeId) -> DagResult<petgraph::graph::NodeIndex> {
         self.inner
             .node_indices()
             .find(|i| self.inner[*i] == id)
-            .unwrap()
+            .ok_or(DagError::NodeNotFound { id: id.0 })
     }
 
     fn has_path(&self, src: NodeId, dst: NodeId) -> bool {
         if src == dst {
             return true;
         }
+        let Ok(src_idx) = self.idx(src) else { return false };
+        let Ok(dst_idx) = self.idx(dst) else { return false };
         petgraph::algo::has_path_connecting(
             &self.inner,
-            self.idx(src),
-            self.idx(dst),
+            src_idx,
+            dst_idx,
             None,
         )
     }
@@ -114,8 +120,9 @@ impl Graph {
     }
 
     pub fn successors(&self, id: NodeId) -> Vec<NodeId> {
+        let Ok(idx) = self.idx(id) else { return Vec::new() };
         self.inner
-            .neighbors_directed(self.idx(id), petgraph::Direction::Outgoing)
+            .neighbors_directed(idx, petgraph::Direction::Outgoing)
             .map(|i| self.inner[i])
             .collect()
     }

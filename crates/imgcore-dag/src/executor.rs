@@ -1,6 +1,7 @@
 use imgcore_buffer::SharedImage;
 use imgcore_ops_sdk::{ImageOp, OpContext};
 
+use crate::errors::{DagError, DagResult};
 use crate::graph::{Graph, NodeId};
 use crate::node::NodeDescriptor;
 
@@ -14,11 +15,12 @@ pub fn execute_node(
 
 pub fn evaluate_graph(
     graph: &mut Graph,
-) -> Result<(), imgcore_ops_sdk::OpError> {
-    let ids: Vec<_> = crate::topology::topo_order(graph).unwrap_or_default();
+) -> DagResult<()> {
+    let ids: Vec<_> = crate::topology::topo_order(graph)?;
     for id in ids {
         let (op, inputs) = {
-            let desc = graph.nodes.get(&id).unwrap();
+            let desc = graph.nodes.get(&id)
+                .ok_or(DagError::NodeNotFound { id: id.0 })?;
             if !desc.dirty {
                 if let Some(ref _cached) = desc.cached {
                     continue;
@@ -47,8 +49,9 @@ pub fn evaluate_graph(
 
 impl Graph {
     pub fn predecessors(&self, id: NodeId) -> Vec<NodeId> {
+        let Ok(idx) = self.idx(id) else { return Vec::new() };
         self.inner
-            .neighbors_directed(self.idx(id), petgraph::Direction::Incoming)
+            .neighbors_directed(idx, petgraph::Direction::Incoming)
             .map(|i| self.inner[i])
             .collect()
     }

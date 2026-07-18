@@ -1,6 +1,8 @@
+use serde::{Deserialize, Serialize};
+
 use crate::graph::NodeId;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum DagEvent {
     NodeEvaluated(NodeId, u64),
     EvaluationFailed(NodeId, String),
@@ -8,8 +10,11 @@ pub enum DagEvent {
     CancelAck,
 }
 
+#[derive(Serialize)]
 pub struct EventBus {
+    #[serde(skip)]
     rx: std::sync::mpsc::Receiver<DagEvent>,
+    #[serde(skip)]
     tx: std::sync::mpsc::Sender<DagEvent>,
 }
 
