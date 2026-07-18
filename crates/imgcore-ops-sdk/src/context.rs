@@ -1,7 +1,14 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+use serde::{Deserialize, Serialize};
+
+use crate::errors::OpError;
+
+/// Alias for results that use [`OpError`].
+pub type OpContextResult<T> = Result<T, OpError>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Rect { pub x: u32, pub y: u32, pub width: u32, pub height: u32 }
 
 #[derive(Clone)]
@@ -21,21 +28,22 @@ impl std::fmt::Debug for OpContext {
 }
 
 impl OpContext {
-    pub fn new() -> Self {
+    pub fn new() -> OpContextResult<Self> {
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(0)
             .build()
-            .expect("default rayon pool");
-        Self {
+            .map_err(|e| OpError::InternalError(format!("rayon pool: {e}")))?;
+        Ok(Self {
             thread_pool: Arc::new(pool),
             roi: None,
             cancel: CancelToken::new(),
-        }
+        })
     }
 }
 
 impl Default for OpContext {
-    fn default() -> Self { Self::new() }
+    /// 线程池初始化仅在系统异常时才会失败，默认实现中允许 unwrap。
+    fn default() -> Self { Self::new().unwrap() }
 }
 
 /// 用户中止 / 切换图 时传播。

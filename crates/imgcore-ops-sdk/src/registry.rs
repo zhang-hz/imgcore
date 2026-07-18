@@ -1,7 +1,8 @@
 use crate::BoxedImageOp;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct OpDescriptor {
     pub id: String,
     pub display_name: String,
@@ -9,7 +10,7 @@ pub struct OpDescriptor {
     pub schema_json: serde_json::Value,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum OpCategory { Input, Output, Filter, Transform, Geometry, Color, Metadata }
 
 #[derive(Default)]

@@ -1,5 +1,6 @@
 use imgcore_buffer::SharedImage;
 use serde_json::Value;
+use std::any::Any;
 
 use crate::context::OpContext;
 use crate::errors::{OpError, SchemaError};
@@ -23,6 +24,9 @@ pub trait ImageOp: Send + Sync {
     ) -> Result<Vec<SharedImage>, OpError>;
 
     fn needs_io(&self) -> bool { false }
+
+    /// 返回 `&dyn Any` 以便向下转型为具体类型。
+    fn as_any(&self) -> &dyn Any;
 }
 
 pub type BoxedImageOp = Box<dyn ImageOp>;

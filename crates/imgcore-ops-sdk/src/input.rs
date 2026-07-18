@@ -22,6 +22,7 @@ impl ImageOp for MemoryInput {
     fn schema(&self) -> &Value { static_input_schema() }
     fn params(&self) -> &Value { static_input_params() }
     fn set_params(&mut self, _: Value) -> Result<(), crate::errors::SchemaError> { Ok(()) }
+    fn as_any(&self) -> &dyn std::any::Any { self }
     fn process(&self, _: &mut OpContext, _: &[SharedImage]) -> Result<Vec<SharedImage>, OpError> {
         Ok(vec![SharedImage::clone(&self.image)])
     }
@@ -29,4 +30,6 @@ impl ImageOp for MemoryInput {
 fn static_input_schema() -> &'static Value {
     Box::leak(Box::new(serde_json::json!({"type":"object","properties":{}})))
 }
-fn static_input_params() -> &'static Value { static_input_schema() }
+fn static_input_params() -> &'static Value {
+    Box::leak(Box::new(serde_json::json!({})))
+}

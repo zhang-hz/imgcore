@@ -1,6 +1,7 @@
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-#[derive(Debug, Error, PartialEq, Clone)]
+#[derive(Debug, Error, PartialEq, Clone, Serialize, Deserialize)]
 pub enum OpError {
     #[error("invalid input: {0}")]
     InvalidInput(String),
@@ -21,7 +22,7 @@ pub enum OpError {
     NotImplemented,
 }
 
-#[derive(Debug, Error, PartialEq, Clone)]
+#[derive(Debug, Error, PartialEq, Clone, Serialize, Deserialize)]
 pub enum SchemaError {
     #[error("invalid JSON: {0}")]
     InvalidJson(String),
