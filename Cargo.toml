@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/imgcore-buffer",
     "crates/imgcore-ops-sdk",
+    "crates/imgcore-schema",
 ]
 
 [workspace.package]
