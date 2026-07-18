@@ -51,6 +51,7 @@ impl ImageOp for Levels {
         let black = self.params["black_point"].as_f64().unwrap_or(0.0) as f32;
         let white = self.params["white_point"].as_f64().unwrap_or(1.0) as f32;
         let gamma = self.params["gamma"].as_f64().unwrap_or(1.0) as f32;
+        let gamma = gamma.max(f32::EPSILON);
         let range = if (white - black).abs() > f32::EPSILON {
             white - black
         } else {

@@ -57,7 +57,7 @@ impl ImageOp for Exposure {
             for x in 0..w {
                 let start = y as usize * stride + x as usize * ch;
                 for c in 0..rgb {
-                    pixels[start + c] *= factor;
+                    pixels[start + c] = (pixels[start + c] * factor).clamp(0.0, 1.0);
                 }
             }
         }

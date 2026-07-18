@@ -46,19 +46,19 @@ fn get_pixel(img: &ImageF32, x: u32, y: u32) -> [f32; 4] {
 
 #[test]
 fn test_exposure_multiplies_rgb() {
-    let img = make_rgba(2, 2, &[0.2, 0.4, 0.6]);
+    let img = make_rgba(2, 2, &[0.1, 0.2, 0.3]);
     let mut op = Exposure::new("test");
-    op.set_params(serde_json::json!({"ev": 2.0})).unwrap();
+    op.set_params(serde_json::json!({"ev": 1.0})).unwrap();
 
     let result = op.process(&mut OpContext::default(), &[img]).unwrap();
     assert_eq!(result.len(), 1);
 
     let out = result[0].as_ref();
     let px = get_pixel(out, 0, 0);
-    let factor = 2.0f32.powf(2.0); // 4.0
-    assert!((px[0] - 0.2 * factor).abs() < 1e-5, "R: {}", px[0]);
-    assert!((px[1] - 0.4 * factor).abs() < 1e-5, "G: {}", px[1]);
-    assert!((px[2] - 0.6 * factor).abs() < 1e-5, "B: {}", px[2]);
+    let factor = 2.0f32.powf(1.0); // 2.0
+    assert!((px[0] - 0.1 * factor).abs() < 1e-5, "R: {}", px[0]);
+    assert!((px[1] - 0.2 * factor).abs() < 1e-5, "G: {}", px[1]);
+    assert!((px[2] - 0.3 * factor).abs() < 1e-5, "B: {}", px[2]);
     assert!((px[3] - 1.0).abs() < 1e-5, "A: {}", px[3]);
 }
 
