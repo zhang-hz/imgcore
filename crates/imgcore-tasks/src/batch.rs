@@ -25,10 +25,15 @@ pub struct BatchScheduler {
 
 impl BatchScheduler {
     pub fn new(registry: Arc<CodecRegistry>) -> Self {
-        Self { registry, cancel: CancelToken::new() }
+        Self {
+            registry,
+            cancel: CancelToken::new(),
+        }
     }
 
-    pub fn cancel(&self) { self.cancel.cancel(); }
+    pub fn cancel(&self) {
+        self.cancel.cancel();
+    }
 
     /// Run batch: per-file parallel via rayon, per-layer parallel inside DAG.
     /// Each file's failure is isolated.
@@ -44,20 +49,29 @@ impl BatchScheduler {
 
         // Run in blocking thread pool (rayon)
         let results: Vec<TaskResult> = tokio::task::spawn_blocking(move || {
-            file_paths.par_iter().map(|(file_id, src, dst)| {
-                if cancel.is_cancelled() {
-                    return TaskResult::failure(*file_id, BatchError::Cancelled, std::time::Duration::ZERO);
-                }
-                let task = BatchTask {
-                    file_id: *file_id,
-                    source_path: src.clone(),
-                    output_path: dst.clone(),
-                    registry: Arc::clone(&registry),
-                };
-                let rt = Runtime::new().expect("tokio runtime");
-                rt.block_on(task.run(&preset))
-            }).collect()
-        }).await.map_err(|e| BatchError::Internal(e.to_string()))?;
+            file_paths
+                .par_iter()
+                .map(|(file_id, src, dst)| {
+                    if cancel.is_cancelled() {
+                        return TaskResult::failure(
+                            *file_id,
+                            BatchError::Cancelled,
+                            std::time::Duration::ZERO,
+                        );
+                    }
+                    let task = BatchTask {
+                        file_id: *file_id,
+                        source_path: src.clone(),
+                        output_path: dst.clone(),
+                        registry: Arc::clone(&registry),
+                    };
+                    let rt = Runtime::new().expect("tokio runtime");
+                    rt.block_on(task.run(&preset))
+                })
+                .collect()
+        })
+        .await
+        .map_err(|e| BatchError::Internal(e.to_string()))?;
 
         // Process results
         let mut _success = 0u32;

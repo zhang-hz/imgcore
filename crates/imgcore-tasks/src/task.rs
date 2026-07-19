@@ -20,11 +20,31 @@ pub struct TaskResult {
 }
 
 impl TaskResult {
-    pub fn success(file_id: Uuid, output: ImageF32, output_path: PathBuf, meta: MetaDataBag, duration: Duration) -> Self {
-        Self { file_id, output: Some(output), output_path: Some(output_path), meta, duration, error: None }
+    pub fn success(
+        file_id: Uuid,
+        output: ImageF32,
+        output_path: PathBuf,
+        meta: MetaDataBag,
+        duration: Duration,
+    ) -> Self {
+        Self {
+            file_id,
+            output: Some(output),
+            output_path: Some(output_path),
+            meta,
+            duration,
+            error: None,
+        }
     }
     pub fn failure(file_id: Uuid, error: BatchError, duration: Duration) -> Self {
-        Self { file_id, output: None, output_path: None, meta: MetaDataBag::new(), duration, error: Some(error) }
+        Self {
+            file_id,
+            output: None,
+            output_path: None,
+            meta: MetaDataBag::new(),
+            duration,
+            error: Some(error),
+        }
     }
 }
 
@@ -51,12 +71,23 @@ impl BatchTask {
         };
         // Encode
         match self.registry.write(&self.output_path, &output, &meta).await {
-            Ok(_) => TaskResult::success(self.file_id, (*output).clone(), self.output_path.clone(), meta, start.elapsed()),
+            Ok(_) => TaskResult::success(
+                self.file_id,
+                (*output).clone(),
+                self.output_path.clone(),
+                meta,
+                start.elapsed(),
+            ),
             Err(e) => TaskResult::failure(self.file_id, BatchError::Io(e), start.elapsed()),
         }
     }
 
-    fn apply_preset(&self, _image: &Arc<ImageF32>, _preset: &Preset, _meta: &mut MetaDataBag) -> Result<Arc<ImageF32>, BatchError> {
+    fn apply_preset(
+        &self,
+        _image: &Arc<ImageF32>,
+        _preset: &Preset,
+        _meta: &mut MetaDataBag,
+    ) -> Result<Arc<ImageF32>, BatchError> {
         // SP1+SP2 provide DAG execution. For now, pass-through.
         // Full implementation: execute DAG nodes sequentially.
         Ok(_image.clone())

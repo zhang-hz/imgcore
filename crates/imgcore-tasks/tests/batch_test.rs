@@ -1,4 +1,3 @@
-#![allow(unused_imports, unused_variables, dead_code)]
 use imgcore_io::CodecRegistry;
 use imgcore_tasks::{BatchError, BatchScheduler, CancelToken};
 use std::sync::Arc;

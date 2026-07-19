@@ -1,4 +1,3 @@
-#![allow(unused_imports, unused_variables, dead_code)]
 use imgcore_state::{GpsProvider, RawEngine, Settings};
 
 #[test]

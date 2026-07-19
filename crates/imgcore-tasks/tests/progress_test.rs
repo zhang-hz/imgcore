@@ -1,4 +1,3 @@
-#![allow(unused_imports, unused_variables, dead_code)]
 use imgcore_tasks::{BatchProgress, GroupManager, ProgressChannel};
 use uuid::Uuid;
 

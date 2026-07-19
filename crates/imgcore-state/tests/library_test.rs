@@ -1,4 +1,3 @@
-#![allow(unused_imports, unused_variables, dead_code)]
 use imgcore_state::{FileEntry, FileLibrary};
 use std::path::PathBuf;
 

@@ -1,4 +1,3 @@
-#![allow(unused_imports, unused_variables, dead_code)]
 //! E2E batch tests (15 cases) — spec §8.3
 //!
 //! Each test exercises [`BatchScheduler::run`] through the public API.
@@ -128,9 +127,7 @@ fn default_preset() -> Arc<Preset> {
 #[tokio::test]
 async fn e2e_batch_empty_paths() {
     let sched = BatchScheduler::new(mock_registry());
-    let result = sched
-        .run(Uuid::new_v4(), default_preset(), vec![])
-        .await;
+    let result = sched.run(Uuid::new_v4(), default_preset(), vec![]).await;
     assert!(result.is_ok(), "empty path list should succeed");
 }
 
@@ -143,9 +140,7 @@ async fn e2e_batch_empty_preset() {
     let sched = BatchScheduler::new(mock_registry());
     let dir = tempdir().unwrap();
     let files = make_file_list(&dir, 3);
-    let result = sched
-        .run(Uuid::new_v4(), default_preset(), files)
-        .await;
+    let result = sched.run(Uuid::new_v4(), default_preset(), files).await;
     assert!(
         result.is_ok(),
         "empty preset should not block batch execution"
@@ -161,9 +156,7 @@ async fn e2e_batch_single_file_success() {
     let sched = BatchScheduler::new(mock_registry());
     let dir = tempdir().unwrap();
     let files = make_file_list(&dir, 1);
-    let result = sched
-        .run(Uuid::new_v4(), default_preset(), files)
-        .await;
+    let result = sched.run(Uuid::new_v4(), default_preset(), files).await;
     assert!(result.is_ok(), "single file batch should succeed");
 }
 
@@ -179,9 +172,7 @@ async fn e2e_batch_single_file_not_found() {
     let src = dir.path().join("nonexistent.jpg");
     let dst = dir.path().join("out.jpg");
     let files = vec![(Uuid::new_v4(), src, dst)];
-    let result = sched
-        .run(Uuid::new_v4(), default_preset(), files)
-        .await;
+    let result = sched.run(Uuid::new_v4(), default_preset(), files).await;
     assert!(
         result.is_ok(),
         "file-not-found error should be isolated and not propagate"
@@ -197,9 +188,7 @@ async fn e2e_batch_multiple_files_success() {
     let sched = BatchScheduler::new(mock_registry());
     let dir = tempdir().unwrap();
     let files = make_file_list(&dir, 5);
-    let result = sched
-        .run(Uuid::new_v4(), default_preset(), files)
-        .await;
+    let result = sched.run(Uuid::new_v4(), default_preset(), files).await;
     assert!(result.is_ok(), "batch with 5 valid files should succeed");
 }
 
@@ -212,15 +201,13 @@ async fn e2e_batch_mixed_success_failure() {
     let sched = BatchScheduler::new(mock_registry());
     let dir = tempdir().unwrap();
     let mut files = make_file_list(&dir, 3); // 3 valid
-    // Append 2 entries whose source does **not** exist
+                                             // Append 2 entries whose source does **not** exist
     for i in 0..2 {
         let src = dir.path().join(format!("missing_{i}.jpg"));
         let dst = dir.path().join(format!("out_missing_{i}.jpg"));
         files.push((Uuid::new_v4(), src, dst));
     }
-    let result = sched
-        .run(Uuid::new_v4(), default_preset(), files)
-        .await;
+    let result = sched.run(Uuid::new_v4(), default_preset(), files).await;
     assert!(
         result.is_ok(),
         "mixed success/failure should still return Ok (errors isolated)"
@@ -242,9 +229,7 @@ async fn e2e_batch_all_files_fail() {
             (Uuid::new_v4(), src, dst)
         })
         .collect();
-    let result = sched
-        .run(Uuid::new_v4(), default_preset(), files)
-        .await;
+    let result = sched.run(Uuid::new_v4(), default_preset(), files).await;
     assert!(
         result.is_ok(),
         "all-fail batch should still return Ok (errors are isolated per-file)"
@@ -266,7 +251,10 @@ async fn e2e_batch_scheduler_reuse() {
 
     let batch2 = make_file_list(&dir, 2);
     let r2 = sched.run(Uuid::new_v4(), default_preset(), batch2).await;
-    assert!(r2.is_ok(), "second run on same scheduler should also succeed");
+    assert!(
+        r2.is_ok(),
+        "second run on same scheduler should also succeed"
+    );
 }
 
 // ===================================================================
@@ -285,9 +273,7 @@ async fn e2e_batch_duplicate_file_ids() {
     let b_dst = dir.path().join("out_b.jpg");
 
     let files = vec![(dup_id, a_src, a_dst), (dup_id, b_src, b_dst)];
-    let result = sched
-        .run(Uuid::new_v4(), default_preset(), files)
-        .await;
+    let result = sched.run(Uuid::new_v4(), default_preset(), files).await;
     assert!(
         result.is_ok(),
         "duplicate file IDs should not cause a scheduler-level error"
@@ -307,14 +293,9 @@ async fn e2e_batch_cancel_before_run() {
     sched.cancel();
     assert!(sched.cancel.is_cancelled());
 
-    let result = sched
-        .run(Uuid::new_v4(), default_preset(), files)
-        .await;
+    let result = sched.run(Uuid::new_v4(), default_preset(), files).await;
     assert!(result.is_ok(), "cancelled batch should still return Ok");
-    assert!(
-        sched.cancel.is_cancelled(),
-        "cancel flag should remain set"
-    );
+    assert!(sched.cancel.is_cancelled(), "cancel flag should remain set");
 }
 
 // ===================================================================
@@ -364,9 +345,7 @@ async fn e2e_batch_cancel_reset_and_rerun() {
     assert!(!sched.cancel.is_cancelled(), "token should be reset");
 
     // Run after reset – should process normally.
-    let result = sched
-        .run(Uuid::new_v4(), default_preset(), files)
-        .await;
+    let result = sched.run(Uuid::new_v4(), default_preset(), files).await;
     assert!(result.is_ok(), "run after reset should succeed");
     assert!(
         !sched.cancel.is_cancelled(),
@@ -384,9 +363,7 @@ async fn e2e_batch_large_batch() {
     let dir = tempdir().unwrap();
     let files = make_file_list(&dir, 100);
 
-    let result = sched
-        .run(Uuid::new_v4(), default_preset(), files)
-        .await;
+    let result = sched.run(Uuid::new_v4(), default_preset(), files).await;
     assert!(result.is_ok(), "large batch (100 files) should succeed");
 }
 
@@ -403,16 +380,10 @@ async fn e2e_batch_concurrent_schedulers() {
     let files_a = make_file_list(&dir, 5);
     let files_b = make_file_list(&dir, 5);
 
-    let h_a = tokio::spawn(async move {
-        sched_a
-            .run(Uuid::new_v4(), default_preset(), files_a)
-            .await
-    });
-    let h_b = tokio::spawn(async move {
-        sched_b
-            .run(Uuid::new_v4(), default_preset(), files_b)
-            .await
-    });
+    let h_a =
+        tokio::spawn(async move { sched_a.run(Uuid::new_v4(), default_preset(), files_a).await });
+    let h_b =
+        tokio::spawn(async move { sched_b.run(Uuid::new_v4(), default_preset(), files_b).await });
 
     let r_a = h_a.await.unwrap();
     let r_b = h_b.await.unwrap();
@@ -446,11 +417,7 @@ async fn e2e_batch_with_fixture() {
         fn can_read(&self, path: &Path) -> bool {
             self.0.can_read(path)
         }
-        async fn read(
-            &self,
-            path: &Path,
-            params: &Value,
-        ) -> IoResult<(SharedImage, MetaDataBag)> {
+        async fn read(&self, path: &Path, params: &Value) -> IoResult<(SharedImage, MetaDataBag)> {
             self.0.read(path, params).await
         }
     }
@@ -486,9 +453,7 @@ async fn e2e_batch_with_fixture() {
     let dst = dir.path().join("output.jpg");
 
     let files = vec![(Uuid::new_v4(), fixture_path, dst)];
-    let result = sched
-        .run(Uuid::new_v4(), default_preset(), files)
-        .await;
+    let result = sched.run(Uuid::new_v4(), default_preset(), files).await;
     assert!(
         result.is_ok(),
         "batch with real JPEG fixture should succeed"

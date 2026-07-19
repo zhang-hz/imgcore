@@ -1,4 +1,3 @@
-#![allow(unused_imports, unused_variables, dead_code)]
 use imgcore_dag::persistence::PersistedGraph;
 use imgcore_state::{AppState, Persister, Preset};
 use tempfile::tempdir;
