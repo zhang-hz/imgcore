@@ -7,7 +7,7 @@ use serde_json::Value;
 pub const PERSISTENCE_FORMAT_VERSION: u32 = 1;
 
 /// A serializable snapshot of a pipeline graph.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PersistedGraph {
     /// Format version for forward/backward compatibility.
     pub format_version: u32,
