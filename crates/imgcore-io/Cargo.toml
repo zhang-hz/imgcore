@@ -5,13 +5,13 @@ edition.workspace = true
 license.workspace = true
 
 [features]
-default = ["std", "raw", "jxl", "avif", "heif"]
+default = ["std", "raw", "jxl", "avif", "heif", "meta"]
 raw = ["dep:libraw-rs"]
 std = ["dep:image"]
 jxl = ["dep:jpegxl-rs"]
 avif = []
 heif = ["dep:libheif-rs"]
-meta = ["dep:kamadak-exif"]
+meta = ["dep:exif"]
 
 [dependencies]
 imgcore-buffer = { path = "../imgcore-buffer" }
@@ -29,5 +29,5 @@ jpegxl-rs = { version = "0.15", optional = true, features = ["vendored"] }
 ravif = { version = "0.13", optional = true }
 libheif-rs = { version = "2", optional = true }
 image = { version = "0.25", optional = true, default-features = false, features = ["jpeg", "png", "tiff", "webp"] }
-kamadak-exif = { version = "0.6", optional = true }
+exif = { package = "kamadak-exif", version = "0.6", optional = true }
 reqwest = { version = "0.12", optional = true }

@@ -1,2 +1,4 @@
-//! 元数据暂未实装(见 M2.4)。
-
+pub mod exif;
+pub mod iptc;
+pub mod makernote;
+pub mod xmp;

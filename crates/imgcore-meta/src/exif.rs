@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
@@ -14,6 +15,22 @@ pub enum ExifValue {
     Float(f64),
     /// Raw bytes, base64-encoded by serde when serializing to JSON.
     RawBytes(Vec<u8>),
+}
+
+impl fmt::Display for ExifValue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ExifValue::Text(s) => write!(f, "{}", s),
+            ExifValue::Integer(i) => write!(f, "{}", i),
+            ExifValue::Float(n) => write!(f, "{}", n),
+            ExifValue::RawBytes(bytes) => {
+                for b in bytes {
+                    write!(f, "{:02X}", b)?;
+                }
+                Ok(())
+            }
+        }
+    }
 }
 
 /// Container for Exif metadata tags.

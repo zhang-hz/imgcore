@@ -6,6 +6,7 @@ pub mod format;
 pub mod reader;
 pub mod registry;
 pub mod schema;
+pub mod time;
 pub mod writer;
 
 pub use errors::{IoError, IoResult};
