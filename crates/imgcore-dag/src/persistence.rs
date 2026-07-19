@@ -7,7 +7,7 @@ use serde_json::Value;
 pub const PERSISTENCE_FORMAT_VERSION: u32 = 1;
 
 /// A serializable snapshot of a pipeline graph.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PersistedGraph {
     /// Format version for forward/backward compatibility.
     pub format_version: u32,
@@ -43,6 +43,6 @@ pub struct PersistedEdge {
 
 impl Default for PersistedGraph {
     fn default() -> Self {
-        Self { format_version: super::PERSISTENCE_FORMAT_VERSION, nodes: Vec::new(), edges: Vec::new() }
+        Self { format_version: PERSISTENCE_FORMAT_VERSION, nodes: Vec::new(), edges: Vec::new() }
     }
 }

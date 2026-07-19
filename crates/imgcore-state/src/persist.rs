@@ -1,8 +1,8 @@
-use serde::{Deserialize, Serialize};
-#[derive(Debug, Serialize, Deserialize)]
 use crate::{AppState, StateError, StateResult};
+use serde::{Deserialize, Serialize};
 use tokio::fs;
 
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Persister {
     path: std::path::PathBuf,
 }
