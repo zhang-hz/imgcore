@@ -5,7 +5,11 @@
 pub enum PluginError {
     /// Plugin manifest could not be parsed.
     #[error("manifest error: {0}")]
-    Manifest(#[from] #[source] serde_json::Error),
+    Manifest(
+        #[from]
+        #[source]
+        serde_json::Error,
+    ),
     /// Plugin ABI version is incompatible with the host.
     #[error("ABI version {plugin_ver} not supported by host {host_ver}")]
     AbiVersion {
@@ -25,7 +29,11 @@ pub enum PluginError {
     InitFailed(i32),
     /// An I/O error occurred.
     #[error("I/O error: {0}")]
-    Io(#[from] #[source] std::io::Error),
+    Io(
+        #[from]
+        #[source]
+        std::io::Error,
+    ),
     /// No library handle available (plugin was deserialized, not loaded).
     #[error("plugin has no library handle")]
     NoLibrary,
