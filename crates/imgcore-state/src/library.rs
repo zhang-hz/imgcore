@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use uuid::Uuid;
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Serialize, Deserialize, Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct FileEntry {
     pub id: Uuid,
     pub path: PathBuf,
@@ -13,7 +13,7 @@ pub struct FileEntry {
     pub mtime: i64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Serialize, Deserialize, Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct FileGroup {
     pub id: Uuid,
     pub name: String,
@@ -24,7 +24,7 @@ impl FileGroup {
     pub fn file_ids(&self) -> &HashSet<Uuid> { &self.file_ids }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Serialize, Deserialize, Serialize, Deserialize, Debug, Clone)]
 pub struct FileLibrary {
     entries: HashMap<Uuid, FileEntry>,
     groups: HashMap<Uuid, FileGroup>,
