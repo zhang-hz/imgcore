@@ -98,6 +98,25 @@ impl ImageReader for LibRawReader {
             }
         }
 
-        Ok((Arc::new(f32_img), MetaDataBag::new()))
+        let mut meta = MetaDataBag::new();
+
+        // Try to extract EXIF metadata from the raw file data
+        #[cfg(feature = "meta")]
+        {
+            use exif::Reader;
+            use std::io::Cursor;
+            let mut cursor = Cursor::new(&buf);
+            if let Ok(exif) = Reader::new().read_from_container(&mut cursor) {
+                for field in exif.fields() {
+                    let name = field.tag.to_string();
+                    let value = field.display_value().to_string();
+                    meta.exif
+                        .tags
+                        .insert(name, imgcore_meta::ExifValue::Text(value));
+                }
+            }
+        }
+
+        Ok((Arc::new(f32_img), meta))
     }
 }

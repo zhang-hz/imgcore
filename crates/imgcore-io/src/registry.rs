@@ -1,4 +1,3 @@
-#![allow(clippy::all)]
 use crate::{ImageReader, ImageWriter, IoError, IoResult};
 use imgcore_buffer::SharedImage;
 use imgcore_meta::MetaDataBag;

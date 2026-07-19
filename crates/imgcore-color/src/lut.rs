@@ -1,4 +1,3 @@
-#![allow(clippy::all)]
 use crate::{ColorError, ColorResult};
 use serde::{Deserialize, Serialize};
 

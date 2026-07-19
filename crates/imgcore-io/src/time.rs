@@ -1,4 +1,3 @@
-#![allow(clippy::all)]
 use chrono::{Duration, NaiveDateTime};
 use imgcore_meta::{ExifValue, MetaDataBag};
 

@@ -1,4 +1,3 @@
-#![allow(clippy::all)]
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
@@ -14,7 +13,7 @@ pub struct Address {
 }
 
 /// 地理坐标（十进制度数）。
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Coordinates {
     pub lat: f64,
     pub lon: f64,

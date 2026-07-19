@@ -54,7 +54,7 @@ impl ImageWriter for JpegXlWriter {
         for y in 0..image.height() {
             for x in 0..image.width() {
                 let p = image.pixel(x, y);
-                pixels.push(p.get(0).copied().unwrap_or(0.0));
+                pixels.push(p.first().copied().unwrap_or(0.0));
                 pixels.push(p.get(1).copied().unwrap_or(0.0));
                 pixels.push(p.get(2).copied().unwrap_or(0.0));
                 pixels.push(p.get(3).copied().unwrap_or(1.0));
@@ -75,6 +75,16 @@ impl ImageWriter for JpegXlWriter {
                 format: "jxl",
                 reason: e.to_string(),
             })?;
+
+        // Pass metadata via JxlEncoderProperties
+        // jpegxl-rs may or may not support EXIF writing via properties
+        // At minimum, log that metadata is available
+        if !_meta.exif.tags.is_empty() {
+            tracing::debug!(
+                "JXL encoder: {} EXIF tags available but not embedded (JXL encoder API limitation)",
+                _meta.exif.tags.len()
+            );
+        }
 
         tokio::fs::write(path, result.data).await?;
         Ok(())

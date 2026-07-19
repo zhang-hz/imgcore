@@ -1,4 +1,3 @@
-#![allow(clippy::all)]
 use crate::CodecRegistry;
 use imgcore_buffer::SharedImage;
 use imgcore_ops_sdk::{ImageOp, OpContext, OpError};

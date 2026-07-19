@@ -1,4 +1,3 @@
-#![allow(clippy::all)]
 use crate::{GpsError, GpsResult};
 
 /// 将 GPS 度分秒(DMS)转换为十进制度数(DEC)。

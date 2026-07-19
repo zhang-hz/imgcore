@@ -22,12 +22,7 @@ impl ImageReader for HeifReader {
     fn can_read(&self, path: &Path) -> bool {
         path.extension()
             .and_then(|s| s.to_str())
-            .map(|s| {
-                matches!(
-                    s.to_lowercase().as_str(),
-                    "heic" | "heif" | "avif" | "avifs"
-                )
-            })
+            .map(|s| matches!(s.to_lowercase().as_str(), "heic" | "heif"))
             .unwrap_or(false)
     }
 
@@ -58,9 +53,10 @@ impl ImageReader for HeifReader {
         let planes = image.planes();
 
         // 获取 RGB interleaved 数据
-        let rgb = planes
-            .interleaved
-            .unwrap_or_else(|| panic!("no interleaved data"));
+        let rgb = planes.interleaved.ok_or_else(|| IoError::Decode {
+            format: "heif",
+            reason: "decoder returned no interleaved RGB data".into(),
+        })?;
         let stride = rgb.stride;
 
         let mut f32_img = ImageF32::new(width, height, 4, ColorSpaceTag::LinearRgb)?;

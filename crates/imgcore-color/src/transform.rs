@@ -1,4 +1,3 @@
-#![allow(clippy::all)]
 use crate::{ColorError, ColorResult};
 use imgcore_buffer::{ColorSpaceTag, ImageF32, SharedImage};
 use lcms2::{Intent, PixelFormat, Profile, Transform as CmsTransform};
@@ -129,10 +128,9 @@ fn builtin_icc(_tag: ColorSpaceTag) -> ColorResult<Vec<u8>> {
     });
     match cached {
         Ok(data) => Ok(data.clone()),
-        Err(ColorError::Transform { reason }) => Err(ColorError::Transform {
-            reason: reason.clone(),
+        Err(e) => Err(ColorError::Transform {
+            reason: e.to_string(),
         }),
-        _ => unreachable!(),
     }
 }
 

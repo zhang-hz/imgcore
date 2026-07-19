@@ -1,4 +1,3 @@
-#![allow(clippy::all)]
 use crate::lut::Lut3D;
 
 /// Tri-linear interpolation (8 nearest neighbors).

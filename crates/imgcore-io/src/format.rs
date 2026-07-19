@@ -1,4 +1,3 @@
-#![allow(clippy::all)]
 use crate::{IoError, IoResult};
 use std::path::Path;
 
