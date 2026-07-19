@@ -12,6 +12,8 @@ pub mod errors;
 pub mod icc;
 /// 32 位浮点图像数据结构和相关函数。
 pub mod image;
+/// 图像分析接口(直方图、波形图、像素采样、区域统计)。
+pub mod inspect;
 /// EXIF 图像方向和预乘 Alpha 状态。
 pub mod orientation;
 /// 二维矩形区域定义。
@@ -22,5 +24,6 @@ pub use color_space::ColorSpaceTag;
 pub use errors::{ImageError, ImageResult};
 pub use icc::IccProfile;
 pub use image::{cow_clone_for_write, ImageF32, SharedImage};
+pub use inspect::{HistogramData, ImageInspector, PixelSample, RegionStats, WaveformData};
 pub use orientation::{Orientation, PremultipliedAlpha};
 pub use rect::Rect;
