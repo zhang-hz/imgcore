@@ -42,73 +42,123 @@ impl ImageReader for JpegXlReader {
 
         let width = metadata.width;
         let height = metadata.height;
+        let num_color = metadata.num_color_channels; // 1 for grayscale, 3 for RGB
         let has_alpha = metadata.has_alpha_channel;
-        let channels: u8 = if has_alpha { 4 } else { 3 };
+        let src_channels = (num_color + has_alpha as u32) as usize;
 
         let mut f32_img = ImageF32::new(width, height, 4, ColorSpaceTag::LinearRgb)?;
+
+        // Helper closures for safe pixel value access
+        let get_u8 = |data: &[u8], idx: usize| -> u8 { *data.get(idx).unwrap_or(&0) };
+        let get_u16 = |data: &[u16], idx: usize| -> u16 { *data.get(idx).unwrap_or(&0) };
+        let get_f32 = |data: &[f32], idx: usize| -> f32 { data.get(idx).copied().unwrap_or(0.0) };
 
         match pixels {
             jpegxl_rs::decode::Pixels::Float(pixels) => {
                 for y in 0..height {
                     for x in 0..width {
-                        let idx = (y * width + x) as usize * channels as usize;
+                        let idx = (y * width + x) as usize * src_channels;
                         let px = f32_img.pixel_mut(x, y);
-                        px[0] = pixels.get(idx).copied().unwrap_or(0.0);
-                        px[1] = pixels.get(idx + 1).copied().unwrap_or(0.0);
-                        px[2] = pixels.get(idx + 2).copied().unwrap_or(0.0);
-                        px[3] = if has_alpha {
-                            pixels.get(idx + 3).copied().unwrap_or(1.0)
+                        let r = if num_color >= 1 { get_f32(&pixels, idx) } else { 0.0 };
+                        let g = if num_color >= 2 { get_f32(&pixels, idx + 1) } else { r };
+                        let b = if num_color >= 3 { get_f32(&pixels, idx + 2) } else { r };
+                        let a = if has_alpha {
+                            let alpha_idx = idx + if num_color >= 3 { 3 } else { num_color as usize };
+                            get_f32(&pixels, alpha_idx)
                         } else {
                             1.0
                         };
+                        px[0] = r;
+                        px[1] = g;
+                        px[2] = b;
+                        px[3] = a;
                     }
                 }
             }
             jpegxl_rs::decode::Pixels::Uint8(pixels) => {
                 for y in 0..height {
                     for x in 0..width {
-                        let idx = (y * width + x) as usize * channels as usize;
+                        let idx = (y * width + x) as usize * src_channels;
                         let px = f32_img.pixel_mut(x, y);
-                        px[0] = pixels[idx] as f32 / 255.0;
-                        px[1] = pixels[idx + 1] as f32 / 255.0;
-                        px[2] = pixels[idx + 2] as f32 / 255.0;
-                        px[3] = if has_alpha {
-                            pixels[idx + 3] as f32 / 255.0
+                        let r = get_u8(&pixels, idx) as f32 / 255.0;
+                        let g = if num_color >= 2 {
+                            get_u8(&pixels, idx + 1) as f32 / 255.0
+                        } else {
+                            r
+                        };
+                        let b = if num_color >= 3 {
+                            get_u8(&pixels, idx + 2) as f32 / 255.0
+                        } else {
+                            r
+                        };
+                        let a = if has_alpha {
+                            let alpha_idx = idx + if num_color >= 3 { 3 } else { num_color as usize };
+                            get_u8(&pixels, alpha_idx) as f32 / 255.0
                         } else {
                             1.0
                         };
+                        px[0] = r;
+                        px[1] = g;
+                        px[2] = b;
+                        px[3] = a;
                     }
                 }
             }
             jpegxl_rs::decode::Pixels::Uint16(pixels) => {
                 for y in 0..height {
                     for x in 0..width {
-                        let idx = (y * width + x) as usize * channels as usize;
+                        let idx = (y * width + x) as usize * src_channels;
                         let px = f32_img.pixel_mut(x, y);
-                        px[0] = pixels[idx] as f32 / 65535.0;
-                        px[1] = pixels[idx + 1] as f32 / 65535.0;
-                        px[2] = pixels[idx + 2] as f32 / 65535.0;
-                        px[3] = if has_alpha {
-                            pixels[idx + 3] as f32 / 65535.0
+                        let r = get_u16(&pixels, idx) as f32 / 65535.0;
+                        let g = if num_color >= 2 {
+                            get_u16(&pixels, idx + 1) as f32 / 65535.0
+                        } else {
+                            r
+                        };
+                        let b = if num_color >= 3 {
+                            get_u16(&pixels, idx + 2) as f32 / 65535.0
+                        } else {
+                            r
+                        };
+                        let a = if has_alpha {
+                            let alpha_idx = idx + if num_color >= 3 { 3 } else { num_color as usize };
+                            get_u16(&pixels, alpha_idx) as f32 / 65535.0
                         } else {
                             1.0
                         };
+                        px[0] = r;
+                        px[1] = g;
+                        px[2] = b;
+                        px[3] = a;
                     }
                 }
             }
             jpegxl_rs::decode::Pixels::Float16(pixels) => {
                 for y in 0..height {
                     for x in 0..width {
-                        let idx = (y * width + x) as usize * channels as usize;
+                        let idx = (y * width + x) as usize * src_channels;
                         let px = f32_img.pixel_mut(x, y);
-                        px[0] = pixels.get(idx).map(|p| p.to_f32()).unwrap_or(0.0);
-                        px[1] = pixels.get(idx + 1).map(|p| p.to_f32()).unwrap_or(0.0);
-                        px[2] = pixels.get(idx + 2).map(|p| p.to_f32()).unwrap_or(0.0);
-                        px[3] = if has_alpha {
-                            pixels.get(idx + 3).map(|p| p.to_f32()).unwrap_or(1.0)
+                        let r = pixels.get(idx).map(|p| p.to_f32()).unwrap_or(0.0);
+                        let g = if num_color >= 2 {
+                            pixels.get(idx + 1).map(|p| p.to_f32()).unwrap_or(0.0)
+                        } else {
+                            r
+                        };
+                        let b = if num_color >= 3 {
+                            pixels.get(idx + 2).map(|p| p.to_f32()).unwrap_or(0.0)
+                        } else {
+                            r
+                        };
+                        let a = if has_alpha {
+                            let alpha_idx = idx + if num_color >= 3 { 3 } else { num_color as usize };
+                            pixels.get(alpha_idx).map(|p| p.to_f32()).unwrap_or(1.0)
                         } else {
                             1.0
                         };
+                        px[0] = r;
+                        px[1] = g;
+                        px[2] = b;
+                        px[3] = a;
                     }
                 }
             }
