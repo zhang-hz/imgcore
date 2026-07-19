@@ -50,7 +50,7 @@ impl OpContext {
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(0)
             .build()
-            .map_err(|e| OpError::InternalError(format!("rayon pool: {e}")))?;
+            .map_err(|e| OpError::internal_msg(format!("rayon pool: {e}")))?;
         Ok(Self {
             thread_pool: Arc::new(pool),
             roi: None,

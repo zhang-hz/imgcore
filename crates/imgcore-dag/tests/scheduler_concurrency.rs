@@ -66,7 +66,7 @@ impl ImageOp for SlowOp {
         // image to consume. We don't actually validate its contents here —
         // we only care that the lock was released while we slept.
         let img = ImageF32::new(1, 1, 4, ColorSpaceTag::LinearRgb)
-            .map_err(|e| OpError::InternalError(e.to_string()))?;
+            .map_err(|e| OpError::internal_msg(e.to_string()))?;
         Ok(vec![Arc::new(img)])
     }
     fn clone_box(&self) -> Box<dyn ImageOp> {

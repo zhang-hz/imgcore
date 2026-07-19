@@ -1,14 +1,11 @@
 //! Plugin error types.
 
-use serde::{Deserialize, Serialize};
-
 /// Errors that can occur during plugin loading and lifecycle operations.
-#[derive(Debug, thiserror::Error, Serialize, Deserialize)]
-#[serde(tag = "type", content = "message")]
+#[derive(Debug, thiserror::Error)]
 pub enum PluginError {
     /// Plugin manifest could not be parsed.
     #[error("manifest error: {0}")]
-    Manifest(String),
+    Manifest(#[from] #[source] serde_json::Error),
     /// Plugin ABI version is incompatible with the host.
     #[error("ABI version {plugin_ver} not supported by host {host_ver}")]
     AbiVersion {
@@ -28,25 +25,13 @@ pub enum PluginError {
     InitFailed(i32),
     /// An I/O error occurred.
     #[error("I/O error: {0}")]
-    Io(String),
+    Io(#[from] #[source] std::io::Error),
     /// No library handle available (plugin was deserialized, not loaded).
     #[error("plugin has no library handle")]
     NoLibrary,
     /// Other miscellaneous error.
     #[error("{0}")]
     Other(String),
-}
-
-impl From<serde_json::Error> for PluginError {
-    fn from(e: serde_json::Error) -> Self {
-        PluginError::Manifest(e.to_string())
-    }
-}
-
-impl From<std::io::Error> for PluginError {
-    fn from(e: std::io::Error) -> Self {
-        PluginError::Io(e.to_string())
-    }
 }
 
 impl From<libloading::Error> for PluginError {

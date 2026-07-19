@@ -1,8 +1,20 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+/// 一个简单的包装类型，用于保留内部错误消息。
+#[derive(Debug)]
+pub struct ErrorMessage(pub String);
+
+impl std::fmt::Display for ErrorMessage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for ErrorMessage {}
+
 /// 算子执行过程中的错误类型。
-#[derive(Debug, Error, PartialEq, Clone, Serialize, Deserialize)]
+#[derive(Debug, Error)]
 pub enum OpError {
     /// 输入数据无效（例如图像格式不支持、输入缺失）。
     #[error("invalid input: {0}")]
@@ -18,7 +30,7 @@ pub enum OpError {
 
     /// 算子内部错误（例如线程池创建失败、状态不一致）。
     #[error("internal error: {0}")]
-    InternalError(String),
+    InternalError(#[source] Box<dyn std::error::Error + Send + Sync>),
 
     /// 插件返回的错误码。
     #[error("plugin error code: {0}")]
@@ -27,6 +39,13 @@ pub enum OpError {
     /// 算子未实现 `process` 方法。
     #[error("process not implemented")]
     NotImplemented,
+}
+
+impl OpError {
+    /// 创建一个包含字符串消息的内部错误，方便从现有代码迁移。
+    pub fn internal_msg(msg: impl Into<String>) -> Self {
+        OpError::InternalError(Box::new(ErrorMessage(msg.into())))
+    }
 }
 
 /// JSON Schema 校验相关的错误类型。

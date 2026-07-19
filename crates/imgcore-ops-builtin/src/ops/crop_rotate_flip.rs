@@ -94,7 +94,7 @@ impl ImageOp for CropRotateFlip {
         }
 
         let mut output = ImageF32::new(crop_w, crop_h, img.channels(), img.color_space())
-            .map_err(|e| OpError::InternalError(e.to_string()))?;
+            .map_err(|e| OpError::internal_msg(e.to_string()))?;
 
         let in_stride = img.stride_pixels() as usize;
         let out_stride = output.stride_pixels() as usize;

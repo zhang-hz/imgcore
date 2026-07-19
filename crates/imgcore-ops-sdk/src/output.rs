@@ -52,7 +52,7 @@ impl MemoryOutput {
     pub fn last(&self) -> Result<Option<SharedImage>, OpError> {
         self.last
             .lock()
-            .map_err(|e| OpError::InternalError(format!("lock: {e}")))
+            .map_err(|e| OpError::internal_msg(format!("lock: {e}")))
             .map(|g| g.clone())
     }
 }
@@ -86,7 +86,7 @@ impl ImageOp for MemoryOutput {
         *self
             .last
             .lock()
-            .map_err(|e| OpError::InternalError(format!("lock: {e}")))? =
+            .map_err(|e| OpError::internal_msg(format!("lock: {e}")))? =
             Some(SharedImage::clone(&img));
         Ok(vec![img])
     }

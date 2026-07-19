@@ -27,7 +27,8 @@ impl ImageId {
 /// 32 位浮点像素图像数据,支持行对齐和多种色彩空间。
 ///
 /// 内部使用 `AlignedVec<f32>` 存储像素,每行末尾填充至对齐边界。
-/// 包含完整的元数据:尺寸、通道数、色彩空间、ICC profile、EXIF 方向和预乘 Alpha 状态。
+/// 包含完整的元数据:尺寸、通道数、色彩空间、ICC profile、EXIF 方向、预乘 Alpha 状态
+/// 和可选的 GainMap HDR 元数据。
 #[derive(Debug, Clone)]
 pub struct ImageF32 {
     width: u32,
@@ -41,6 +42,8 @@ pub struct ImageF32 {
     premultiplied: PremultipliedAlpha,
     image_id: ImageId,
     pixels: AlignedVec<f32>,
+    /// 可选的 GainMap HDR 元数据图像。
+    gain_map: Option<SharedImage>,
 }
 
 impl ImageF32 {
@@ -113,6 +116,7 @@ impl ImageF32 {
             premultiplied: PremultipliedAlpha::default(),
             image_id: ImageId::fresh(),
             pixels,
+            gain_map: None,
         })
     }
 
@@ -212,6 +216,14 @@ impl ImageF32 {
     pub fn set_icc_profile(&mut self, icc: IccProfile) {
         self.icc = Some(icc);
     }
+    /// 返回 GainMap HDR 元数据图像的引用(如果有)。
+    pub fn gain_map(&self) -> Option<&SharedImage> {
+        self.gain_map.as_ref()
+    }
+    /// 设置 GainMap HDR 元数据图像。
+    pub fn set_gain_map(&mut self, gm: SharedImage) {
+        self.gain_map = Some(gm);
+    }
 
     // --- Pixel access ---
     /// 将底层像素缓冲区作为不可变切片返回。
@@ -256,7 +268,7 @@ impl ImageF32 {
 impl Serialize for ImageF32 {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;
-        let mut state = serializer.serialize_struct("ImageF32", 11)?;
+        let mut state = serializer.serialize_struct("ImageF32", 12)?;
         state.serialize_field("width", &self.width)?;
         state.serialize_field("height", &self.height)?;
         state.serialize_field("stride_pixels", &self.stride_pixels)?;
@@ -268,6 +280,7 @@ impl Serialize for ImageF32 {
         state.serialize_field("premultiplied", &self.premultiplied)?;
         state.serialize_field("image_id", &self.image_id)?;
         state.serialize_field("pixels", self.pixels.as_slice())?;
+        state.serialize_field("gain_map", &self.gain_map.as_ref().map(|gm| gm.as_ref()))?;
         state.end()
     }
 }
@@ -286,6 +299,7 @@ impl<'de> Deserialize<'de> for ImageF32 {
             Premultiplied,
             ImageId,
             Pixels,
+            GainMap,
         }
 
         impl<'de> serde::Deserialize<'de> for Field {
@@ -311,6 +325,7 @@ impl<'de> Deserialize<'de> for ImageF32 {
                             "premultiplied" => Ok(Field::Premultiplied),
                             "image_id" => Ok(Field::ImageId),
                             "pixels" => Ok(Field::Pixels),
+                            "gain_map" => Ok(Field::GainMap),
                             _ => Err(serde::de::Error::unknown_field(value, FIELDS)),
                         }
                     }
@@ -331,6 +346,7 @@ impl<'de> Deserialize<'de> for ImageF32 {
             "premultiplied",
             "image_id",
             "pixels",
+            "gain_map",
         ];
 
         struct ImageF32Visitor;
@@ -358,6 +374,7 @@ impl<'de> Deserialize<'de> for ImageF32 {
                 let mut orientation = None;
                 let mut premultiplied = None;
                 let mut image_id = None;
+                let mut gain_map = None::<Option<ImageF32>>;
                 let mut pixels = None::<Vec<f32>>;
 
                 while let Some(key) = map.next_key()? {
@@ -392,6 +409,9 @@ impl<'de> Deserialize<'de> for ImageF32 {
                         Field::ImageId => {
                             image_id = Some(map.next_value()?);
                         }
+                        Field::GainMap => {
+                            gain_map = Some(map.next_value()?);
+                        }
                         Field::Pixels => {
                             pixels = Some(map.next_value()?);
                         }
@@ -411,6 +431,7 @@ impl<'de> Deserialize<'de> for ImageF32 {
                 let orientation = orientation.unwrap_or_default();
                 let premultiplied = premultiplied.unwrap_or_default();
                 let image_id = image_id.ok_or_else(|| SerdeError::missing_field("image_id"))?;
+                let gain_map = gain_map.unwrap_or(None).map(Arc::new);
                 let pixels_vec = pixels.ok_or_else(|| SerdeError::missing_field("pixels"))?;
 
                 // Reconstruct AlignedVec with 64-byte alignment
@@ -431,6 +452,7 @@ impl<'de> Deserialize<'de> for ImageF32 {
                     premultiplied,
                     image_id,
                     pixels: aligned_pixels,
+                    gain_map,
                 })
             }
         }
@@ -458,6 +480,7 @@ pub fn cow_clone_for_write(this: &SharedImage) -> ImageResult<SharedImage> {
     new_img.as_slice_mut().copy_from_slice(this.as_slice());
     new_img.set_orientation(this.orientation);
     new_img.set_premultiplied_alpha(this.premultiplied);
+    new_img.gain_map = this.gain_map.clone();
     Ok(Arc::new(new_img))
 }
 
@@ -471,5 +494,26 @@ mod tests {
         assert_eq!(img.height(), 5);
         assert_eq!(img.channels(), 4);
         assert!(img.as_slice().iter().all(|&x| x == 0.0));
+    }
+
+    #[test]
+    fn gain_map_preserved_in_cow() {
+        // Create a base image and a gain map image.
+        let mut img = ImageF32::new(4, 4, 4, ColorSpaceTag::LinearRgb).unwrap();
+        let gm = Arc::new(ImageF32::new(4, 4, 4, ColorSpaceTag::LinearRgb).unwrap());
+        img.set_gain_map(Arc::clone(&gm));
+
+        // Wrap in Arc and perform COW clone.
+        let shared = Arc::new(img);
+        let cow = cow_clone_for_write(&shared).unwrap();
+
+        // Gain map must be preserved.
+        assert!(cow.gain_map().is_some());
+        // Ensure it's the same underlying ImageF32 (same image_id).
+        assert_eq!(
+            cow.gain_map().unwrap().image_id(),
+            gm.image_id(),
+            "gain_map image_id should match the original"
+        );
     }
 }

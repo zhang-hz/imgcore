@@ -75,7 +75,7 @@ impl ImageOp for CancelAwareSlowOp {
                     return Ok(vec![Arc::clone(first)]);
                 }
                 let img = ImageF32::new(1, 1, 4, ColorSpaceTag::LinearRgb)
-                    .map_err(|e| OpError::InternalError(e.to_string()))?;
+                    .map_err(|e| OpError::internal_msg(e.to_string()))?;
                 return Ok(vec![Arc::new(img)]);
             }
             thread::sleep(self.chunk);
@@ -85,7 +85,7 @@ impl ImageOp for CancelAwareSlowOp {
             Ok(vec![Arc::clone(first)])
         } else {
             let img = ImageF32::new(1, 1, 4, ColorSpaceTag::LinearRgb)
-                .map_err(|e| OpError::InternalError(e.to_string()))?;
+                .map_err(|e| OpError::internal_msg(e.to_string()))?;
             Ok(vec![Arc::new(img)])
         }
     }

@@ -5,6 +5,10 @@ edition = "2021"
 license = "MIT OR Apache-2.0"
 rust-version = "1.75"
 publish = false
+autolib = false
+autotests = false
+autobenches = false
+autoexamples = false
 
 [workspace]
 resolver = "2"
