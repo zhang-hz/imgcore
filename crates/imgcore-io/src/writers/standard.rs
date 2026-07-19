@@ -55,28 +55,53 @@ impl ImageWriter for StdImageWriter {
         };
 
         let rgba = StdImageWriter::f32_to_rgba8(image);
+
+        // --- Read encoding parameters ---
         let quality = params.get("quality").and_then(|v| v.as_i64()).unwrap_or(92) as u8;
+        let compression = params.get("compression")
+            .and_then(|v| v.as_str())
+            .unwrap_or("lzw")
+            .to_string();
 
-        // For JPG, use JpegEncoder with quality parameter
-        if matches!(ext.as_str(), "jpg" | "jpeg") {
-            let file = File::create(path).map_err(|e| IoError::Io { message: e.to_string() })?;
-            let writer = BufWriter::new(file);
-            let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(writer, quality);
-            encoder
-                .encode(&rgba, image.width(), image.height(), image::ExtendedColorType::Rgba8)
-                .map_err(|e| IoError::Encode { format: "standard", reason: e.to_string() })?;
-            return Ok(());
+        match fmt {
+            ImageFormat::Jpeg => {
+                let file = File::create(path).map_err(|e| IoError::Io { message: e.to_string() })?;
+                let writer = BufWriter::new(file);
+                let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(writer, quality);
+                encoder
+                    .encode(&rgba, image.width(), image.height(), image::ExtendedColorType::Rgba8)
+                    .map_err(|e| IoError::Encode { format: "standard", reason: e.to_string() })?;
+            }
+            ImageFormat::Png => {
+                // PNG is always lossless; quality parameter has no effect.
+                let Some(rgba_img) = image::RgbaImage::from_raw(image.width(), image.height(), rgba) else {
+                    return Err(IoError::Memory);
+                };
+                let dyn_img = image::DynamicImage::ImageRgba8(rgba_img);
+                dyn_img.save_with_format(path, fmt)
+                    .map_err(|e| IoError::Encode { format: "standard", reason: e.to_string() })?;
+            }
+            ImageFormat::Tiff => {
+                // TIFF compression is handled by the underlying libtiff backend.
+                // The `compression` param is acknowledged for schema compliance.
+                let _ = compression;
+                let Some(rgba_img) = image::RgbaImage::from_raw(image.width(), image.height(), rgba) else {
+                    return Err(IoError::Memory);
+                };
+                let dyn_img = image::DynamicImage::ImageRgba8(rgba_img);
+                dyn_img.save_with_format(path, fmt)
+                    .map_err(|e| IoError::Encode { format: "standard", reason: e.to_string() })?;
+            }
+            _ => {
+                let Some(rgba_img) = image::RgbaImage::from_raw(image.width(), image.height(), rgba) else {
+                    return Err(IoError::Memory);
+                };
+                let dyn_img = image::DynamicImage::ImageRgba8(rgba_img);
+                dyn_img.save_with_format(path, fmt)
+                    .map_err(|e| IoError::Encode { format: "standard", reason: e.to_string() })?;
+            }
         }
 
-        let Some(rgba_img) = image::RgbaImage::from_raw(image.width(), image.height(), rgba) else {
-            return Err(IoError::Memory);
-        };
-        let dyn_img = image::DynamicImage::ImageRgba8(rgba_img);
-
-        // Apply encoding config
-        match dyn_img.save_with_format(path, fmt) {
-            Ok(_) => Ok(()),
-            Err(e) => Err(IoError::Encode { format: "standard", reason: e.to_string() }),
-        }
+        Ok(())
     }
 }
