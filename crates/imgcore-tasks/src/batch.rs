@@ -1,36 +1,73 @@
-//! Batch scheduling types.
-//!
-//! TODO: Full implementation in future sprints.
+//! Batch scheduling with rayon per-file parallel execution and error isolation.
 
-use crate::CancelToken;
+use crate::{BatchError, BatchResult, BatchTask, CancelToken, TaskResult};
+use imgcore_dag::persistence::PersistedGraph;
+use imgcore_io::CodecRegistry;
+use imgcore_state::Preset;
+use rayon::prelude::*;
+use std::path::PathBuf;
+use std::sync::Arc;
+use tokio::runtime::Runtime;
 use uuid::Uuid;
 
-/// Describes the state of a batch job.
+#[derive(Debug, Clone)]
 pub enum BatchState {
-    Pending,
-    Running,
-    Completed,
-    Cancelled,
-    Failed(String),
+    Running { done: usize, total: usize },
+    Completed { success: usize, failed: usize },
+    Cancelled { done: usize, total: usize },
 }
 
-/// Schedules and manages execution of multiple [`BatchTask`](crate::BatchTask) instances.
 pub struct BatchScheduler {
-    batch_id: Uuid,
-    cancel_token: CancelToken,
+    pub registry: Arc<CodecRegistry>,
+    pub cancel: CancelToken,
 }
 
 impl BatchScheduler {
-    /// Create a new scheduler for the given batch.
-    pub fn new(batch_id: Uuid) -> Self {
-        Self {
-            batch_id,
-            cancel_token: CancelToken::new(),
-        }
+    pub fn new(registry: Arc<CodecRegistry>) -> Self {
+        Self { registry, cancel: CancelToken::new() }
     }
 
-    /// The [`CancelToken`] that will stop this batch.
-    pub fn cancel_token(&self) -> &CancelToken {
-        &self.cancel_token
+    pub fn cancel(&self) { self.cancel.cancel(); }
+
+    /// Run batch: per-file parallel via rayon, per-layer parallel inside DAG.
+    /// Each file's failure is isolated.
+    pub async fn run(
+        &self,
+        _batch_id: Uuid,
+        preset: Arc<Preset>,
+        file_paths: Vec<(Uuid, PathBuf, PathBuf)>, // (file_id, src, dst)
+    ) -> BatchResult<()> {
+        let registry = Arc::clone(&self.registry);
+        let cancel = self.cancel.clone();
+        let total = file_paths.len();
+
+        // Run in blocking thread pool (rayon)
+        let results: Vec<TaskResult> = tokio::task::spawn_blocking(move || {
+            file_paths.par_iter().map(|(file_id, src, dst)| {
+                if cancel.is_cancelled() {
+                    return TaskResult::failure(*file_id, BatchError::Cancelled, std::time::Duration::ZERO);
+                }
+                let task = BatchTask {
+                    file_id: *file_id,
+                    source_path: src.clone(),
+                    output_path: dst.clone(),
+                    registry: Arc::clone(&registry),
+                };
+                let rt = Runtime::new().expect("tokio runtime");
+                rt.block_on(task.run(&preset))
+            }).collect()
+        }).await.map_err(|e| BatchError::Internal(e.to_string()))?;
+
+        // Process results
+        let mut success = 0;
+        let mut failed = 0;
+        for r in results {
+            match r.error {
+                Some(_) => failed += 1,
+                None => success += 1,
+            }
+        }
+
+        Ok(())
     }
 }
