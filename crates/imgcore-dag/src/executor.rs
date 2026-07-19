@@ -1,17 +1,37 @@
 use imgcore_buffer::SharedImage;
 use imgcore_ops_sdk::{ImageOp, OpContext};
 
+use crate::cancel::CancelToken;
 use crate::errors::{DagError, DagResult};
 use crate::graph::{Graph, NodeId};
 
 /// Execute a single image operation with the given inputs.
 ///
-/// Creates a fresh `OpContext` and delegates to `op.process()`.
+/// Creates a fresh `OpContext` with its own cancel token and delegates to
+/// `op.process()`. Use [`execute_node_with_cancel`] when the caller already
+/// holds a cancel token (e.g. the scheduler's watchdog) and wants the op
+/// to observe it.
 pub fn execute_node(
     op: &dyn ImageOp,
     inputs: Vec<SharedImage>,
 ) -> Result<Vec<SharedImage>, imgcore_ops_sdk::OpError> {
     let mut ctx = OpContext::new()?;
+    op.process(&mut ctx, &inputs)
+}
+
+/// Like [`execute_node`], but injects the supplied [`CancelToken`] into the
+/// `OpContext` so the op can cooperatively abort mid-process.
+///
+/// This is the path used by the scheduler when a watchdog is configured:
+/// the watchdog flips the same token, and well-behaved ops observe it via
+/// `ctx.cancel.is_cancelled()`.
+pub fn execute_node_with_cancel(
+    op: &dyn ImageOp,
+    inputs: Vec<SharedImage>,
+    cancel: CancelToken,
+) -> Result<Vec<SharedImage>, imgcore_ops_sdk::OpError> {
+    let mut ctx = OpContext::new()?;
+    ctx.cancel = cancel;
     op.process(&mut ctx, &inputs)
 }
 

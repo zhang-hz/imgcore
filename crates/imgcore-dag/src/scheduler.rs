@@ -7,14 +7,17 @@ use serde_json::Value;
 
 use crate::cancel::CancelToken;
 use crate::errors::{DagError, DagResult};
-use crate::executor::execute_node;
+use crate::executor::execute_node_with_cancel;
 use crate::graph::{Graph, NodeId};
 use crate::topology;
+use crate::watchdog::Watchdog;
 
 /// A thread-safe graph scheduler with phased locking (P1-2).
 ///
 /// `Scheduler` wraps a `Graph` behind an `Arc<RwLock<...>>` and provides a
 /// `CancelToken` for cooperatively cancelling an in-progress evaluation.
+/// A watchdog (P1-6) can be attached via [`Scheduler::with_watchdog`] to
+/// automatically trip the cancel token if evaluation exceeds a time budget.
 ///
 /// ## Locking model
 ///
@@ -31,6 +34,9 @@ use crate::topology;
 pub struct Scheduler {
     graph: Arc<RwLock<Graph>>,
     cancel: CancelToken,
+    /// If `Some`, evaluation will spawn a watchdog that cancels after this
+    /// many seconds. If `None`, no watchdog is created.
+    watchdog_duration: Option<Duration>,
 }
 
 impl Scheduler {
@@ -39,14 +45,52 @@ impl Scheduler {
         Self {
             graph,
             cancel: CancelToken::new(),
+            watchdog_duration: None,
         }
+    }
+
+    /// Builder-style: configure a watchdog that cancels an in-progress
+    /// evaluation after `max_duration`. The watchdog is created lazily on
+    /// each `evaluate()` call so the budget is fresh for every run.
+    pub fn with_watchdog(mut self, max_duration: Duration) -> Self {
+        self.watchdog_duration = Some(max_duration);
+        self
     }
 
     /// Evaluate the graph in topological order using phased locking.
     ///
-    /// Returns `DagError::Internal` if the graph lock is poisoned, or any
-    /// `OpError` propagated from an underlying operator.
+    /// Returns `DagError::Cancelled` if the cancel token was tripped during
+    /// evaluation (either by an explicit `cancel()` call or by a configured
+    /// watchdog). Returns `DagError::Internal` if the graph lock is poisoned,
+    /// or any `OpError` propagated from an underlying operator.
     pub fn evaluate(&self) -> DagResult<()> {
+        // Reset the cancel flag so a previous cancel() doesn't poison this run.
+        self.cancel.reset();
+
+        // Spin up the watchdog (if configured). It will flip self.cancel after
+        // its budget, which both the per-node check below and well-behaved ops
+        // observe.
+        let mut watchdog = self
+            .watchdog_duration
+            .map(|d| Watchdog::new(self.cancel.clone(), d));
+        if let Some(wd) = watchdog.as_mut() {
+            wd.start();
+        }
+
+        let result = self.evaluate_inner();
+
+        // Stop the watchdog regardless of outcome — `Drop` would do this too,
+        // but stopping explicitly makes the thread-join deterministic.
+        if let Some(wd) = watchdog.as_mut() {
+            wd.stop();
+        }
+
+        result
+    }
+
+    /// Inner evaluation loop, split out so `evaluate()` can wrap it with the
+    /// watchdog lifecycle.
+    fn evaluate_inner(&self) -> DagResult<()> {
         // Phase 1: brief read lock to compute the topo order.
         let topo_order: Vec<NodeId> = {
             let g = self
@@ -56,8 +100,13 @@ impl Scheduler {
             topology::topo_order(&g)?
         };
 
-        // Phase 2: process each node with phased locking.
+        // Phase 2: process each node with phased locking. Check the cancel
+        // token before each node so a tripped watchdog (or user cancel)
+        // aborts as soon as the current node finishes.
         for id in topo_order {
+            if self.cancel.is_cancelled() {
+                return Err(DagError::Cancelled);
+            }
             self.process_node(id)?;
         }
         Ok(())
@@ -90,8 +139,9 @@ impl Scheduler {
     /// Process a single node with phased locking.
     ///
     /// Read-lock briefly to clone the op and snapshot cached inputs from
-    /// predecessors, release the lock, run `op.process()`, then write-lock
-    /// briefly to commit the result.
+    /// predecessors, release the lock, run `op.process()` with the scheduler's
+    /// cancel token wired into the `OpContext`, then write-lock briefly to
+    /// commit the result.
     fn process_node(&self, id: NodeId) -> DagResult<()> {
         // Brief read lock: snapshot op (cloned) + cached inputs from predecessors.
         let snapshot: Option<(Box<dyn ImageOp>, Vec<SharedImage>)> = {
@@ -123,7 +173,8 @@ impl Scheduler {
         let (op, inputs) = snapshot.expect("snapshot taken above");
 
         // Execute WITHOUT holding the graph lock — UI can call set_param freely.
-        let outputs = execute_node(&*op, inputs)?;
+        // We pass our cancel token so the op can observe watchdog / user cancels.
+        let outputs = execute_node_with_cancel(&*op, inputs, self.cancel.clone())?;
 
         // Brief write lock: commit cached output and clear the dirty flag.
         let mut g = self
@@ -145,6 +196,12 @@ impl Scheduler {
     /// Reset the cancellation flag so future evaluations can proceed.
     pub fn reset_cancel(&self) {
         self.cancel.reset();
+    }
+
+    /// Return a clone of the inner cancel token. Useful for code that wants
+    /// to observe the same cancellation flag as the scheduler.
+    pub fn cancel_token(&self) -> CancelToken {
+        self.cancel.clone()
     }
 
     /// Return a clone of the inner `Arc<RwLock<Graph>>`.

@@ -18,6 +18,7 @@ pub mod persistence;
 pub mod scheduler;
 pub mod topology;
 pub mod undo;
+pub mod watchdog;
 
 pub use cache::NodeCache;
 pub use cancel::CancelToken;
@@ -28,3 +29,4 @@ pub use node::NodeDescriptor;
 pub use persistence::PersistedGraph;
 pub use scheduler::{Debouncer, Scheduler};
 pub use undo::UndoStack;
+pub use watchdog::Watchdog;

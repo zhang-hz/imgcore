@@ -27,6 +27,10 @@ pub enum DagError {
     /// An internal error (e.g. lock poisoning, capacity overflow).
     #[error("internal: {0}")]
     Internal(String),
+    /// Evaluation was cancelled — either by an explicit user request or by
+    /// the watchdog tripping its time budget.
+    #[error("evaluation cancelled")]
+    Cancelled,
 }
 
 /// Convenience alias for `Result<T, DagError>`.
