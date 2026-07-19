@@ -1,0 +1,6 @@
+---
+source: crates/imgcore-ops-builtin/tests/visual_diff.rs
+assertion_line: 98
+expression: "fingerprint(&outputs[0])"
+---
+13731cf10ee198eb

@@ -30,6 +30,7 @@ rust-version = "1.75"
 thiserror = "1"
 tracing = "0.1"
 rayon = "1"
+insta = { version = "1", features = ["yaml"] }
 
 [profile.release]
 opt-level = 3
@@ -42,6 +43,7 @@ imgcore-buffer = { path = "crates/imgcore-buffer" }
 imgcore-dag = { path = "crates/imgcore-dag" }
 imgcore-ops-builtin = { path = "crates/imgcore-ops-builtin" }
 imgcore-ops-sdk = { path = "crates/imgcore-ops-sdk" }
+insta = { version = "1", features = ["yaml"] }
 
 [[bench]]
 name = "builtin_ops_bench"
