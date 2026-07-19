@@ -8,6 +8,7 @@ use crate::{ColorError, ColorResult};
 ///
 /// 使用 lcms2 引擎在源 ICC profile 与目标 ICC profile 之间进行
 /// 高精度浮点色彩空间转换。支持四种 rendering intent。
+#[derive(Serialize, Deserialize)]
 pub struct IccTransform;
 
 impl IccTransform {
@@ -73,8 +74,8 @@ impl IccTransform {
         to: ColorSpaceTag,
         intent: ColorIntent,
     ) -> ColorResult<ImageF32> {
-        let src_icc = builtin_icc(from);
-        let dst_icc = builtin_icc(to);
+        let src_icc = builtin_icc(from)?;
+        let dst_icc = builtin_icc(to)?;
         Self::transform(img, &src_icc, &dst_icc, intent)
     }
 }
@@ -101,14 +102,20 @@ pub enum ColorIntent {
 /// 使用 `OnceLock` 实现单次初始化，首次调用时通过 lcms2 的 `Profile::new_srgb()`
 /// 生成标准 sRGB ICC profile 并缓存。目前所有 `ColorSpaceTag` 均返回同一
 /// sRGB profile；未来可在本函数中按标签分派不同的内置 profile。
-fn builtin_icc(_tag: ColorSpaceTag) -> Vec<u8> {
-    static SRGB_ICC: OnceLock<Vec<u8>> = OnceLock::new();
-    SRGB_ICC
-        .get_or_init(|| {
-            let profile = Profile::new_srgb();
-            profile.icc().expect("built-in sRGB ICC profile serialization failed")
-        })
-        .clone()
+fn builtin_icc(_tag: ColorSpaceTag) -> ColorResult<Vec<u8>> {
+    static SRGB_ICC: OnceLock<ColorResult<Vec<u8>>> = OnceLock::new();
+    let cached = SRGB_ICC.get_or_init(|| {
+        Profile::new_srgb()
+            .icc()
+            .map_err(|e| ColorError::Transform { reason: format!("sRGB ICC serialization: {e}") })
+    });
+    match cached {
+        Ok(data) => Ok(data.clone()),
+        Err(ColorError::Transform { reason }) => {
+            Err(ColorError::Transform { reason: reason.clone() })
+        }
+        _ => unreachable!(),
+    }
 }
 
 #[cfg(test)]
