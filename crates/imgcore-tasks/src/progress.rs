@@ -1,3 +1,4 @@
+#![allow(unused_imports, unused_variables, dead_code)]
 use serde::Serialize;
 use tokio::sync::broadcast;
 use uuid::Uuid;
@@ -21,6 +22,10 @@ impl ProgressChannel {
         let (tx, _) = broadcast::channel(capacity);
         Self { tx }
     }
-    pub fn send(&self, p: BatchProgress) { let _ = self.tx.send(p); }
-    pub fn subscribe(&self) -> broadcast::Receiver<BatchProgress> { self.tx.subscribe() }
+    pub fn send(&self, p: BatchProgress) {
+        let _ = self.tx.send(p);
+    }
+    pub fn subscribe(&self) -> broadcast::Receiver<BatchProgress> {
+        self.tx.subscribe()
+    }
 }

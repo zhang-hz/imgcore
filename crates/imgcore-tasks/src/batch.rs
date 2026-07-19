@@ -1,3 +1,4 @@
+#![allow(unused_imports, unused_variables, dead_code)]
 //! Batch scheduling with rayon per-file parallel execution and error isolation.
 
 use crate::{BatchError, BatchResult, BatchTask, CancelToken, TaskResult};

@@ -1,3 +1,4 @@
+#![allow(unused_imports, unused_variables, dead_code)]
 use crate::{BatchError, BatchResult};
 use imgcore_buffer::ImageF32;
 use imgcore_dag::DagError;

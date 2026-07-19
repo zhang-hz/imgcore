@@ -21,6 +21,7 @@ uuid = { version = "1", features = ["v4", "serde"] }
 parking_lot = "0.12"
 
 [dev-dependencies]
+async-trait = { workspace = true }
 tempfile = "3"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 imgcore-ops-builtin = { path = "../imgcore-ops-builtin" }

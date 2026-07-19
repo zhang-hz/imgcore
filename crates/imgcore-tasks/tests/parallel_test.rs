@@ -28,13 +28,27 @@ fn test_execute_layer_parallel_simple() {
 
     let cancel = CancelToken::new();
     let result = imgcore_tasks::execute_layer_parallel(&mut g, &cancel);
-    assert!(result.is_ok(), "parallel execution should succeed: {:?}", result);
+    assert!(
+        result.is_ok(),
+        "parallel execution should succeed: {:?}",
+        result
+    );
 
     // The exposure node should have a cached output and no longer be dirty.
     let exp_desc = g.get_node(exposure_id).unwrap();
-    assert!(exp_desc.cached.is_some(), "exposure node should have cached output");
-    assert!(!exp_desc.dirty, "exposure node should be clean after execution");
-    assert_eq!(exp_desc.cached.as_ref().unwrap().len(), 1, "exposure should produce one output image");
+    assert!(
+        exp_desc.cached.is_some(),
+        "exposure node should have cached output"
+    );
+    assert!(
+        !exp_desc.dirty,
+        "exposure node should be clean after execution"
+    );
+    assert_eq!(
+        exp_desc.cached.as_ref().unwrap().len(),
+        1,
+        "exposure should produce one output image"
+    );
 }
 
 /// Verifies that `execute_layer_parallel` returns an error when the graph
@@ -74,5 +88,8 @@ fn test_execute_layer_parallel_cancel() {
     let cancel = CancelToken::new();
     cancel.cancel();
     let result = imgcore_tasks::execute_layer_parallel(&mut g, &cancel);
-    assert!(result.is_err(), "cancelled execution should return an error");
+    assert!(
+        result.is_err(),
+        "cancelled execution should return an error"
+    );
 }

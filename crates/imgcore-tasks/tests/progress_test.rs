@@ -1,4 +1,4 @@
-use imgcore_tasks::{ProgressChannel, BatchProgress, GroupManager};
+use imgcore_tasks::{BatchProgress, GroupManager, ProgressChannel};
 use uuid::Uuid;
 
 #[tokio::test]
@@ -6,7 +6,14 @@ async fn test_progress_channel() {
     let ch = ProgressChannel::new(16);
     let mut rx = ch.subscribe();
     let id = Uuid::new_v4();
-    ch.send(BatchProgress { batch_id: id, done: 1, total: 10, current_file: None, success: 1, failed: 0 });
+    ch.send(BatchProgress {
+        batch_id: id,
+        done: 1,
+        total: 10,
+        current_file: None,
+        success: 1,
+        failed: 0,
+    });
     let p = rx.recv().await.unwrap();
     assert_eq!(p.done, 1);
     assert_eq!(p.total, 10);

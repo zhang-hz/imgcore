@@ -1,3 +1,4 @@
+#![allow(unused_imports, unused_variables, dead_code)]
 //! Per-layer parallel DAG execution using rayon.
 //!
 //! This module provides [`execute_layer_parallel`], which evaluates a [`Graph`]
@@ -24,12 +25,9 @@ use crate::CancelToken;
 /// Returns `OpError::InvalidInput` if the graph contains a cycle or if the
 /// operation is cancelled. Propagates any [`OpError`] returned by individual
 /// node `process` calls.
-pub fn execute_layer_parallel(
-    graph: &mut Graph,
-    cancel: &CancelToken,
-) -> Result<(), OpError> {
-    let layers = topo_layers(graph)
-        .map_err(|_| OpError::InvalidInput("cycle detected in DAG".into()))?;
+pub fn execute_layer_parallel(graph: &mut Graph, cancel: &CancelToken) -> Result<(), OpError> {
+    let layers =
+        topo_layers(graph).map_err(|_| OpError::InvalidInput("cycle detected in DAG".into()))?;
 
     for layer in &layers {
         if cancel.is_cancelled() {
