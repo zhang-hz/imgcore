@@ -1,4 +1,3 @@
-#![allow(unused_imports, unused_variables, dead_code)]
 //! Per-layer parallel DAG execution using rayon.
 //!
 //! This module provides [`execute_layer_parallel`], which evaluates a [`Graph`]

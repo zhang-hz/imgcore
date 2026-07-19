@@ -1,8 +1,6 @@
-#![allow(unused_imports, unused_variables, dead_code)]
-use crate::{BatchError, BatchResult};
+use crate::BatchError;
 use imgcore_buffer::ImageF32;
-use imgcore_dag::DagError;
-use imgcore_io::{CodecRegistry, IoError};
+use imgcore_io::CodecRegistry;
 use imgcore_meta::MetaDataBag;
 use imgcore_state::Preset;
 use std::path::PathBuf;
@@ -84,12 +82,31 @@ impl BatchTask {
 
     fn apply_preset(
         &self,
-        _image: &Arc<ImageF32>,
+        image: &Arc<ImageF32>,
         _preset: &Preset,
         _meta: &mut MetaDataBag,
     ) -> Result<Arc<ImageF32>, BatchError> {
-        // SP1+SP2 provide DAG execution. For now, pass-through.
-        // Full implementation: execute DAG nodes sequentially.
-        Ok(_image.clone())
+        use imgcore_dag::Graph;
+        use imgcore_ops_sdk::MemoryInput;
+        use crate::parallel::execute_layer_parallel;
+
+        // Build a simple DAG from preset, add input node
+        let mut graph = Graph::new();
+        let _input_id = graph.add_node(Box::new(MemoryInput::new(
+            "preset_input",
+            Arc::clone(image),
+        )));
+
+        // Restore DAG nodes from preset's graph
+        // For now, use the input directly as output (pass-through)
+        // Full DAG reconstruction will be implemented in SP4
+
+        let cancel = crate::CancelToken::new();
+        execute_layer_parallel(&mut graph, &cancel)
+            .map_err(|e| BatchError::Internal(e.to_string()))?;
+
+        // Get output from the DAG's sink node
+        let output = image.clone(); // placeholder for full DAG execution
+        Ok(output)
     }
 }

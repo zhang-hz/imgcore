@@ -1,4 +1,3 @@
-#![allow(unused_imports, unused_variables, dead_code)]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 

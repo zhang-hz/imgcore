@@ -16,6 +16,7 @@ use imgcore_ops_builtin::ops::input::ImageInput;
 /// output and clearing the dirty flag.
 #[test]
 fn test_execute_layer_parallel_simple() {
+    use imgcore_tasks::CancelToken;
     let mut g = Graph::new();
     let img = Arc::new(ImageF32::new(8, 8, 4, ColorSpaceTag::LinearRgb).unwrap());
 
@@ -52,6 +53,7 @@ fn test_execute_layer_parallel_simple() {
 /// contains a cycle.
 #[test]
 fn test_execute_layer_parallel_cycle_detected() {
+    use imgcore_tasks::CancelToken;
     let mut g = Graph::new();
     let img = Arc::new(ImageF32::new(4, 4, 3, ColorSpaceTag::LinearRgb).unwrap());
 
@@ -77,6 +79,7 @@ fn test_execute_layer_parallel_cycle_detected() {
 /// Verifies that cancellation returns an error promptly.
 #[test]
 fn test_execute_layer_parallel_cancel() {
+    use imgcore_tasks::CancelToken;
     let mut g = Graph::new();
     let img = Arc::new(ImageF32::new(4, 4, 3, ColorSpaceTag::LinearRgb).unwrap());
     let _input_id = g.add_node(Box::new(ImageInput::from_memory("input", img)));

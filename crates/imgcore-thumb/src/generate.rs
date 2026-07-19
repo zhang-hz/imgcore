@@ -1,4 +1,3 @@
-#![allow(unused_imports, unused_variables, dead_code)]
 use crate::{ThumbError, ThumbResult, ThumbnailCache, ThumbnailSize};
 use image::imageops::FilterType;
 use imgcore_buffer::{ColorSpaceTag, ImageF32, Orientation, SharedImage};

@@ -1,4 +1,3 @@
-#![allow(unused_imports, unused_variables, dead_code)]
 use crate::{AppState, StateError, StateResult};
 use serde::{Deserialize, Serialize};
 use tokio::fs;

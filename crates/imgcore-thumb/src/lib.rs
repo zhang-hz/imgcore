@@ -1,4 +1,3 @@
-#![allow(unused_imports, unused_variables, dead_code)]
 #![deny(unsafe_op_in_unsafe_fn)]
 #![allow(missing_docs)]
 

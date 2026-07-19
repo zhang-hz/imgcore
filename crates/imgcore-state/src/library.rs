@@ -1,4 +1,3 @@
-#![allow(unused_imports, unused_variables, dead_code)]
 use crate::StateResult;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
@@ -90,6 +89,7 @@ impl FileLibrary {
     }
 }
 
+#[allow(clippy::derivable_impls)]
 impl Default for FileLibrary {
     fn default() -> Self {
         Self {

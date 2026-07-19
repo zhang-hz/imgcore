@@ -4,7 +4,6 @@
 // at the integration level, outside the Tauri runtime.
 
 use imgcore_tui::AppStateHandle;
-use std::path::PathBuf;
 use tempfile::tempdir;
 
 #[test]

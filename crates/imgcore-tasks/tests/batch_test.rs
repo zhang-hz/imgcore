@@ -1,5 +1,5 @@
 use imgcore_io::CodecRegistry;
-use imgcore_tasks::{BatchError, BatchScheduler, CancelToken};
+use imgcore_tasks::{BatchError, BatchScheduler};
 use std::sync::Arc;
 
 #[tokio::test]

@@ -1,5 +1,4 @@
 use imgcore_tui::AppStateHandle;
-use std::path::PathBuf;
 use tempfile::tempdir;
 
 #[tokio::test]

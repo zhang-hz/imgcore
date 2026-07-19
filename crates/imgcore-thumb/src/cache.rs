@@ -1,4 +1,3 @@
-#![allow(unused_imports, unused_variables, dead_code)]
 use crate::{ThumbError, ThumbResult, ThumbnailSize};
 use imgcore_buffer::{ImageF32, SharedImage};
 use lru::LruCache;

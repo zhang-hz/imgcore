@@ -1,6 +1,5 @@
-#![allow(unused_imports, unused_variables, dead_code)]
 #![deny(unsafe_op_in_unsafe_fn)]
-#![allow(missing_docs, clippy::all)]
+#![allow(missing_docs)]
 
 pub mod batch;
 pub mod cancel;

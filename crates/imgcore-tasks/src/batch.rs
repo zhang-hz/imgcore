@@ -1,14 +1,13 @@
-#![allow(unused_imports, unused_variables, dead_code)]
 //! Batch scheduling with rayon per-file parallel execution and error isolation.
 
 use crate::{BatchError, BatchResult, BatchTask, CancelToken, TaskResult};
-use imgcore_dag::persistence::PersistedGraph;
 use imgcore_io::CodecRegistry;
 use imgcore_state::Preset;
 use rayon::prelude::*;
 use std::path::PathBuf;
 use std::sync::Arc;
-use tokio::runtime::Runtime;
+use std::time::Duration;
+use tokio::runtime::Handle;
 use uuid::Uuid;
 
 #[derive(Debug, Clone)]
@@ -39,13 +38,14 @@ impl BatchScheduler {
     /// Each file's failure is isolated.
     pub async fn run(
         &self,
-        _batch_id: Uuid,
+        batch_id: Uuid,
         preset: Arc<Preset>,
         file_paths: Vec<(Uuid, PathBuf, PathBuf)>, // (file_id, src, dst)
     ) -> BatchResult<()> {
         let registry = Arc::clone(&self.registry);
         let cancel = self.cancel.clone();
-        let total = file_paths.len();
+        let _total = file_paths.len();
+        let handle = Handle::current();
 
         // Run in blocking thread pool (rayon)
         let results: Vec<TaskResult> = tokio::task::spawn_blocking(move || {
@@ -56,7 +56,7 @@ impl BatchScheduler {
                         return TaskResult::failure(
                             *file_id,
                             BatchError::Cancelled,
-                            std::time::Duration::ZERO,
+                            Duration::ZERO,
                         );
                     }
                     let task = BatchTask {
@@ -65,8 +65,7 @@ impl BatchScheduler {
                         output_path: dst.clone(),
                         registry: Arc::clone(&registry),
                     };
-                    let rt = Runtime::new().expect("tokio runtime");
-                    rt.block_on(task.run(&preset))
+                    handle.block_on(task.run(&preset))
                 })
                 .collect()
         })
@@ -74,14 +73,15 @@ impl BatchScheduler {
         .map_err(|e| BatchError::Internal(e.to_string()))?;
 
         // Process results
-        let mut _success = 0u32;
-        let mut _failed = 0u32;
+        let mut success = 0u32;
+        let mut failed = 0u32;
         for r in results {
             match r.error {
-                Some(_) => _failed += 1,
-                None => _success += 1,
+                Some(_) => failed += 1,
+                None => success += 1,
             }
         }
+        tracing::info!("batch {batch_id}: {success} succeeded, {failed} failed");
 
         Ok(())
     }

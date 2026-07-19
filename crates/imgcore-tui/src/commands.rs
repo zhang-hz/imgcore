@@ -1,4 +1,3 @@
-#![allow(unused_imports, unused_variables, dead_code)]
 use crate::AppStateHandle;
 use crate::AppStateWrapper;
 use imgcore_buffer::SharedImage;
@@ -198,10 +197,13 @@ pub async fn run_batch(
                     .library
                     .file(*id)
                     .map(|f| {
+                        let filename = f.path.file_name()
+                            .and_then(|s| s.to_str())
+                            .unwrap_or("output");
                         (
                             *id,
                             f.path.clone(),
-                            PathBuf::from(&output_dir).join(f.path.file_name().unwrap()),
+                            PathBuf::from(&output_dir).join(filename),
                         )
                     })
                     .ok_or("file not found")
@@ -251,4 +253,48 @@ pub async fn set_settings(
 ) -> Result<(), String> {
     wrapper.0.state.write().settings = value;
     Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// SP3 review fix C7: Added missing command stubs
+// ---------------------------------------------------------------------------
+
+#[tauri::command]
+pub async fn delete_group(group_id: Uuid, wrapper: State<'_, AppStateWrapper>) -> Result<(), String> {
+    wrapper.0.state.write().library.delete_group(group_id);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn add_to_group(
+    group_id: Uuid,
+    _file_ids: Vec<Uuid>,
+    _wrapper: State<'_, AppStateWrapper>,
+) -> Result<(), String> {
+    Err("add_to_group not implemented yet".to_string())
+}
+
+#[tauri::command]
+pub async fn get_batch_state(_batch_id: Uuid) -> Result<String, String> {
+    Err("batch state query not implemented yet".to_string())
+}
+
+#[tauri::command]
+pub async fn get_dag_state(_batch_id: Uuid) -> Result<String, String> {
+    Err("dag state query not implemented yet".to_string())
+}
+
+#[tauri::command]
+pub async fn get_error_log(_batch_id: Uuid) -> Result<String, String> {
+    Err("error log query not implemented yet".to_string())
+}
+
+#[tauri::command]
+pub async fn geocode_query(_query: String) -> Result<String, String> {
+    Err("geocode query not implemented yet".to_string())
+}
+
+#[tauri::command]
+pub async fn geocode_search(_address: String) -> Result<String, String> {
+    Err("geocode search not implemented yet".to_string())
 }
