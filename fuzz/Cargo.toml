@@ -23,6 +23,8 @@ imgcore-plugin = { path = "../crates/imgcore-plugin" }
 imgcore-dag = { path = "../crates/imgcore-dag" }
 imgcore-io = { path = "../crates/imgcore-io" }
 imgcore-color = { path = "../crates/imgcore-color" }
+imgcore-state = { path = "../crates/imgcore-state" }
+imgcore-tasks = { path = "../crates/imgcore-tasks" }
 lcms2 = "6"
 # `kamadak-exif` is published under that name on crates.io but is imported as
 # `exif` (the crate name and the import name differ). The pure-Rust parser
@@ -91,6 +93,27 @@ bench = false
 [[bin]]
 name = "cube_lut_parser"
 path = "fuzz_targets/cube_lut_parser.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "batch_executor"
+path = "fuzz_targets/batch_executor.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "app_state_persistence"
+path = "fuzz_targets/app_state_persistence.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "preset_serde"
+path = "fuzz_targets/preset_serde.rs"
 test = false
 doc = false
 bench = false
