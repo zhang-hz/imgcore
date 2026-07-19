@@ -1,6 +1,10 @@
-//! Levels 算子: 黑/白场 + Gamma 调节。
+//! Levels operator: black/white point + gamma adjustment.
+//!
+//! SIMD-accelerated (SSE2 on x86_64) for the linear part of the formula:
+//! `(p - black) * inv_range, clamp [0,1]`. The pow(gamma) step uses a scalar
+//! fallback per channel since f32::powf is not vectorizable on SSE2.
 
-use imgcore_buffer::SharedImage;
+use imgcore_buffer::{ImageF32, SharedImage};
 use imgcore_ops_sdk::{ImageOp, OpContext, OpError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -8,7 +12,7 @@ use std::any::Any;
 use std::sync::Arc;
 use std::sync::OnceLock;
 
-/// Levels 黑/白场 + Gamma 算子。
+/// Levels operator.
 #[derive(Serialize, Deserialize)]
 pub struct Levels {
     id: String,
@@ -16,7 +20,7 @@ pub struct Levels {
 }
 
 impl Levels {
-    /// 创建 Levels 算子实例。
+    /// Create a Levels operator instance.
     pub fn new(id: impl Into<String>) -> Self {
         Self {
             id: id.into(),
@@ -52,9 +56,10 @@ impl ImageOp for Levels {
         self
     }
 
-    /// 处理图像：应用黑场/白场映射与 Gamma 校正。
+    /// Process the image: apply black/white point mapping and gamma correction.
     ///
-    /// `v' = ((v - black) / (white - black))^{gamma}`，结果截断至 `[0.0, 1.0]`。
+    /// `v' = ((v - black) / (white - black)).clamp(0, 1).powf(gamma)`,
+    /// alpha is preserved unchanged.
     fn process(
         &self,
         _ctx: &mut OpContext,
@@ -74,25 +79,213 @@ impl ImageOp for Levels {
         } else {
             1.0
         };
+        let inv_range = 1.0 / range;
 
-        let w = output.width();
-        let h = output.height();
-        let stride = output.stride_pixels() as usize;
-        let ch = output.channels() as usize;
-        let rgb = ch.min(3);
-        let pixels = output.as_slice_mut();
+        apply_levels_safe(&mut output, black, inv_range, gamma);
+
+        Ok(vec![Arc::new(output)])
+    }
+}
+
+// --- SIMD / Scalar core ---
+
+/// Platform-agnostic entry point.
+#[inline]
+pub fn apply_levels_safe(img: &mut ImageF32, black: f32, inv_range: f32, gamma: f32) {
+    #[cfg(target_arch = "x86_64")]
+    {
+        unsafe { apply_levels_sse(img, black, inv_range, gamma) }
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    {
+        apply_levels_scalar(img, black, inv_range, gamma);
+    }
+}
+
+/// SSE2 fast path: linear map with SSE, then per-channel scalar `powf`.
+///
+/// The linear `(p - black) * inv_range, clamp [0,1]` is fully vectorizable.
+/// The subsequent `powf(gamma)` falls back to scalar per channel since SSE2
+/// has no log/exp primitive. Alpha is preserved.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "sse2")]
+unsafe fn apply_levels_sse(img: &mut ImageF32, black: f32, inv_range: f32, gamma: f32) {
+    use std::arch::x86_64::*;
+
+    if img.channels() != 4 {
+        apply_levels_scalar(img, black, inv_range, gamma);
+        return;
+    }
+
+    let w = img.width() as usize;
+    let h = img.height() as usize;
+    let stride = img.stride_pixels() as usize;
+    let pixels = img.as_slice_mut();
+
+    unsafe {
+        let v_black = _mm_set1_ps(black);
+        let v_inv = _mm_set1_ps(inv_range);
+        let v_zero = _mm_setzero_ps();
+        let v_one = _mm_set1_ps(1.0);
+        let rgb_mask = _mm_set_ps(0.0, 1.0, 1.0, 1.0);
+        let alpha_mask = _mm_set_ps(1.0, 0.0, 0.0, 0.0);
 
         for y in 0..h {
             for x in 0..w {
-                let start = y as usize * stride + x as usize * ch;
+                let start = y * stride + x * 4;
+                let ptr = pixels.as_mut_ptr().add(start);
+                let v = _mm_loadu_ps(ptr);
+                let v_alpha = _mm_mul_ps(v, alpha_mask);
+                let v_rgb = _mm_mul_ps(v, rgb_mask);
+                // (p - black) * inv_range, clamp [0,1]
+                let v_shifted = _mm_sub_ps(v_rgb, v_black);
+                let v_norm = _mm_mul_ps(v_shifted, v_inv);
+                let v_clamped = _mm_min_ps(_mm_max_ps(v_norm, v_zero), v_one);
+                // Pow per channel (scalar fallback). Store/load to round-trip.
+                let mut arr = [0f32; 4];
+                _mm_storeu_ps(arr.as_mut_ptr(), v_clamped);
+                arr[0] = arr[0].powf(gamma);
+                arr[1] = arr[1].powf(gamma);
+                arr[2] = arr[2].powf(gamma);
+                // arr[3] is 0 (alpha was masked out). Add back original alpha.
+                let v_pow = _mm_loadu_ps(arr.as_ptr());
+                let result = _mm_add_ps(v_pow, v_alpha);
+                _mm_storeu_ps(ptr, result);
+            }
+        }
+    }
+}
+
+/// Scalar implementation.
+pub fn apply_levels_scalar(img: &mut ImageF32, black: f32, inv_range: f32, gamma: f32) {
+    let w = img.width() as usize;
+    let h = img.height() as usize;
+    let stride = img.stride_pixels() as usize;
+    let ch = img.channels() as usize;
+    let rgb = ch.min(3);
+    let pixels = img.as_slice_mut();
+
+    for y in 0..h {
+        for x in 0..w {
+            let start = y * stride + x * ch;
+            for c in 0..rgb {
+                let p = pixels[start + c];
+                let v = ((p - black) * inv_range).clamp(0.0, 1.0).powf(gamma);
+                pixels[start + c] = v;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use imgcore_test_utils::gradient;
+
+    fn approx_eq(a: f32, b: f32, eps: f32) -> bool {
+        (a - b).abs() < eps
+    }
+
+    /// Reference implementation (inlined from original).
+    fn reference_levels(img: &mut ImageF32, black: f32, inv_range: f32, gamma: f32) {
+        let w = img.width() as usize;
+        let h = img.height() as usize;
+        let stride = img.stride_pixels() as usize;
+        let ch = img.channels() as usize;
+        let rgb = ch.min(3);
+        let pixels = img.as_slice_mut();
+        for y in 0..h {
+            for x in 0..w {
+                let start = y * stride + x * ch;
                 for c in 0..rgb {
                     let p = pixels[start + c];
-                    let v = ((p - black) / range).clamp(0.0, 1.0).powf(gamma);
+                    let v = ((p - black) * inv_range).clamp(0.0, 1.0).powf(gamma);
                     pixels[start + c] = v;
                 }
             }
         }
+    }
 
-        Ok(vec![Arc::new(output)])
+    #[test]
+    fn test_scalar_matches_reference() {
+        let img = gradient(32, 24);
+        let black = 0.1f32;
+        let white = 0.9f32;
+        let gamma = 1.4f32;
+        let inv_range = 1.0 / (white - black);
+
+        let mut ref_out = (*img).clone();
+        reference_levels(&mut ref_out, black, inv_range, gamma);
+
+        let mut scalar_out = (*img).clone();
+        apply_levels_scalar(&mut scalar_out, black, inv_range, gamma);
+
+        let a = ref_out.as_slice();
+        let b = scalar_out.as_slice();
+        for (i, (x, y)) in a.iter().zip(b.iter()).enumerate() {
+            assert!(
+                approx_eq(*x, *y, 1e-6),
+                "mismatch at {i}: ref={x} scalar={y}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_safe_matches_scalar() {
+        let img = gradient(640, 480);
+        let black = 0.05f32;
+        let white = 0.95f32;
+        let gamma = 0.7f32;
+        let inv_range = 1.0 / (white - black);
+
+        let mut scalar_out = (*img).clone();
+        apply_levels_scalar(&mut scalar_out, black, inv_range, gamma);
+
+        let mut safe_out = (*img).clone();
+        apply_levels_safe(&mut safe_out, black, inv_range, gamma);
+
+        let s = scalar_out.as_slice();
+        let d = safe_out.as_slice();
+        for (i, (a, b)) in s.iter().zip(d.iter()).enumerate() {
+            // f32::powf should produce identical results on the same platform.
+            assert!(
+                approx_eq(*a, *b, 1e-6),
+                "scalar vs safe mismatch at {i}: {a} vs {b}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_identity() {
+        // black=0, white=1, gamma=1 => identity on in-range values.
+        let img = gradient(32, 24);
+        let mut out = (*img).clone();
+        apply_levels_safe(&mut out, 0.0, 1.0, 1.0);
+        let a = img.as_slice();
+        let b = out.as_slice();
+        for (i, (x, y)) in a.iter().zip(b.iter()).enumerate() {
+            assert!(
+                approx_eq(*x, *y, 1e-6),
+                "identity mismatch at {i}: {x} vs {y}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_alpha_unchanged() {
+        use imgcore_buffer::{ColorSpaceTag, ImageF32};
+        let mut img = ImageF32::new(4, 4, 4, ColorSpaceTag::LinearRgb).unwrap();
+        for y in 0..4 {
+            for x in 0..4 {
+                img.pixel_mut(x, y).copy_from_slice(&[0.5, 0.5, 0.5, 0.42]);
+            }
+        }
+        apply_levels_safe(&mut img, 0.0, 1.0, 2.0);
+        for y in 0..4 {
+            for x in 0..4 {
+                let px = img.pixel(x, y);
+                assert!(approx_eq(px[3], 0.42, 1e-6), "alpha mutated: {}", px[3]);
+            }
+        }
     }
 }

@@ -793,6 +793,7 @@ dependencies = [
  "imgcore-buffer",
  "imgcore-ops-sdk",
  "imgcore-schema",
+ "imgcore-test-utils",
  "serde",
  "serde_json",
  "thiserror",
