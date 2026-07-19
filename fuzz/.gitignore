@@ -1,0 +1,6 @@
+# cargo-fuzz keeps transient build artefacts, corpora, and crash reproductions
+# under `fuzz/`. None of those belong in source control.
+/target/
+/artifacts/
+/corpus/
+*.profdata
