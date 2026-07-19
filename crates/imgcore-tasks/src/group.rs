@@ -1,27 +1,22 @@
-//! File-grouping logic.
-//!
-//! TODO: Full implementation in future sprints.
-
+use imgcore_state::FileGroup;
+use std::collections::HashMap;
 use uuid::Uuid;
 
-/// A logical grouping of files (e.g. all variants of a single shot).
-pub struct FileGroup {
-    pub group_id: Uuid,
-    pub file_ids: Vec<Uuid>,
-}
-
-/// Manages creation and lookup of [`FileGroup`]s.
 pub struct GroupManager {
-    groups: Vec<FileGroup>,
+    groups: HashMap<Uuid, FileGroup>,
 }
 
 impl GroupManager {
-    pub fn new() -> Self {
-        Self { groups: Vec::new() }
+    pub fn new() -> Self { Self { groups: HashMap::new() } }
+    pub fn create(&mut self, name: &str, file_ids: Vec<Uuid>) -> Uuid {
+        let id = Uuid::new_v4();
+        let group = FileGroup { id, name: name.to_string(), file_ids: file_ids.into_iter().collect() };
+        self.groups.insert(id, group);
+        id
     }
-
-    /// Register a new group.
-    pub fn add_group(&mut self, group: FileGroup) {
-        self.groups.push(group);
-    }
+    pub fn get(&self, id: Uuid) -> Option<&FileGroup> { self.groups.get(&id) }
+    pub fn list(&self) -> Vec<&FileGroup> { self.groups.values().collect() }
+    pub fn delete(&mut self, id: Uuid) { self.groups.remove(&id); }
 }
+
+impl Default for GroupManager { fn default() -> Self { Self::new() } }
