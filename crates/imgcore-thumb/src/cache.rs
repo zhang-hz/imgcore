@@ -9,6 +9,7 @@ use uuid::Uuid;
 #[derive(Clone, Copy, Hash, PartialEq, Eq)]
 pub struct CacheKey(pub Uuid, pub ThumbnailSize);
 
+#[derive(Clone)]
 pub struct ThumbnailCache {
     entries: Arc<Mutex<LruCache<CacheKey, Arc<ImageF32>>>>,
     budget_bytes: usize,

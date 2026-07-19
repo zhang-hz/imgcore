@@ -1,7 +1,8 @@
+use serde::Serialize;
 use tokio::sync::broadcast;
 use uuid::Uuid;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize)]
 pub struct BatchProgress {
     pub batch_id: Uuid,
     pub done: usize,
