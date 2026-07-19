@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 
+use imgcore_buffer::Orientation;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -16,6 +17,8 @@ pub enum MetaError {
 /// A bag of all metadata associated with an image asset.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct MetaDataBag {
+    /// EXIF image orientation.
+    pub orientation: Orientation,
     /// EXIF metadata tags.
     pub exif: ExifData,
     /// IPTC metadata fields.

@@ -1,4 +1,4 @@
-use imgcore_buffer::{ColorSpaceTag, ImageF32};
+use imgcore_buffer::{ColorSpaceTag, ImageF32, Orientation};
 use imgcore_thumb::{ThumbnailCache, ThumbnailSize};
 use std::sync::Arc;
 use uuid::Uuid;
@@ -28,4 +28,16 @@ fn test_cache_miss_returns_none() {
     let cache = ThumbnailCache::new(10);
     let id = Uuid::new_v4();
     assert!(cache.get(id, ThumbnailSize::Medium).is_none());
+}
+
+#[test]
+fn test_orientation_default() {
+    let orient = Orientation::default();
+    assert_eq!(orient, Orientation::Identity);
+}
+
+#[test]
+fn test_orientation_default_via_metabag() {
+    let bag = imgcore_meta::MetaDataBag::default();
+    assert_eq!(bag.orientation, Orientation::Identity);
 }

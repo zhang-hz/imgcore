@@ -1380,6 +1380,7 @@ name = "imgcore-meta"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "imgcore-buffer",
  "serde",
  "serde_json",
  "thiserror 1.0.69",
@@ -1475,6 +1476,22 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "imgcore-thumb"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "imgcore-buffer",
+ "imgcore-meta",
+ "lru",
+ "parking_lot",
+ "serde",
+ "tempfile",
+ "thiserror 1.0.69",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
