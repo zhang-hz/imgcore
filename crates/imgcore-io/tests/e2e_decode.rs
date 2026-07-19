@@ -4,6 +4,21 @@ use imgcore_io::writers::standard::StdImageWriter;
 use std::path::Path;
 
 #[tokio::test]
+async fn test_raw_decode_dng() {
+    let reader = imgcore_io::readers::raw::LibRawReader;
+    let path = Path::new("tests/fixtures/sample.dng");
+    if !path.exists() {
+        eprintln!("skip: sample.dng fixture not found");
+        return;
+    }
+    let result = reader.read(path, &serde_json::json!({})).await;
+    assert!(result.is_ok(), "LibRaw should decode DNG: {:?}", result.err());
+    let (img, _) = result.unwrap();
+    assert!(img.width() > 0);
+    assert_eq!(img.channels(), 4);
+}
+
+#[tokio::test]
 async fn test_std_read_jpeg() {
     let reader = StdImageReader;
     let path = Path::new("tests/fixtures/sample.jpg");
