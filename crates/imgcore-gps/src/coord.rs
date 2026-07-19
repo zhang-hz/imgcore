@@ -15,7 +15,7 @@ pub fn dms_to_decimal(dd: f64, mm: f64, ss: f64, direction: &str) -> GpsResult<f
     match direction.to_uppercase().as_str() {
         "N" | "E" => {},  // positive
         "S" | "W" => { dec = -dec; },
-        _ => return Err(GpsError::InvalidCoord(format!("invalid direction: {direction}"))),
+        _ => return Err(GpsError::InvalidCoord { value: format!("invalid direction: {direction}") }),
     }
     Ok(dec)
 }
@@ -33,10 +33,10 @@ pub fn decimal_to_dms(dec: f64) -> (i32, f64, f64) {
 /// 验证经纬度范围。
 pub fn validate_lat_lon(lat: f64, lon: f64) -> GpsResult<()> {
     if !(-90.0..=90.0).contains(&lat) {
-        return Err(GpsError::InvalidCoord(format!("latitude {lat} not in [-90, 90]")));
+        return Err(GpsError::InvalidCoord { value: format!("latitude {lat} not in [-90, 90]") });
     }
     if !(-180.0..=180.0).contains(&lon) {
-        return Err(GpsError::InvalidCoord(format!("longitude {lon} not in [-180, 180]")));
+        return Err(GpsError::InvalidCoord { value: format!("longitude {lon} not in [-180, 180]") });
     }
     Ok(())
 }

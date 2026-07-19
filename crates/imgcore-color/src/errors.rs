@@ -1,15 +1,17 @@
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-#[derive(Debug, Error)]
+#[derive(Debug, Error, Serialize, Deserialize)]
+#[serde(tag = "type")]
 pub enum ColorError {
-    #[error("invalid ICC profile ({0}): {1}")]
-    InvalidProfile(String, String),
-    #[error("color transform failed: {0}")]
-    Transform(String),
-    #[error("LUT parse error: {0}")]
-    LutParse(String),
-    #[error("LUT dimension {0} exceeded (max 256)")]
-    LutDimensionExceeded(usize),
+    #[error("invalid ICC profile ({name}): {reason}")]
+    InvalidProfile { name: String, reason: String },
+    #[error("color transform failed: {reason}")]
+    Transform { reason: String },
+    #[error("LUT parse error: {reason}")]
+    LutParse { reason: String },
+    #[error("LUT dimension {size} exceeded (max 256)")]
+    LutDimensionExceeded { size: usize },
     #[error("memory allocation failed")]
     Memory,
 }

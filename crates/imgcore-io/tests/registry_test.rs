@@ -26,5 +26,5 @@ async fn test_registry_roundtrip() {
 async fn test_registry_unsupported_format() {
     let reg = CodecRegistry::new();
     let r = reg.read(Path::new("test.xyz")).await;
-    assert!(matches!(r, Err(IoError::Unsupported(_)) | Err(IoError::NotFound(_))));
+    assert!(matches!(r, Err(IoError::Unsupported { .. }) | Err(IoError::NotFound { .. })));
 }

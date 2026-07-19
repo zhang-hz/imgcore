@@ -30,7 +30,7 @@ impl CodecRegistry {
         let format = super::FormatDetector::detect_file(path).await?;
         match format.as_deref().and_then(|f| self.readers.get(f)) {
             Some(reader) => reader.read(path, &serde_json::json!({})).await,
-            None => Err(IoError::Unsupported(path.display().to_string())),
+            None => Err(IoError::Unsupported { format: path.display().to_string() }),
         }
     }
 
@@ -42,7 +42,7 @@ impl CodecRegistry {
                 return w.write(path, image, meta, &serde_json::json!({})).await;
             }
         }
-        Err(IoError::Unsupported(ext))
+        Err(IoError::Unsupported { format: ext })
     }
 
     /// 列出所有已注册格式。

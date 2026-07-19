@@ -1,5 +1,6 @@
 use imgcore_buffer::{ColorSpaceTag, ImageF32, SharedImage};
 use lcms2::{Intent, PixelFormat, Profile, Transform as CmsTransform};
+use serde::{Deserialize, Serialize};
 use crate::{ColorError, ColorResult};
 
 /// ICC profile 间的 32 位浮点色彩转换器。
@@ -14,9 +15,9 @@ impl IccTransform {
         intent: ColorIntent,
     ) -> ColorResult<ImageF32> {
         let src = Profile::new_icc(src_icc)
-            .map_err(|e| ColorError::InvalidProfile("src".into(), e.to_string()))?;
+            .map_err(|e| ColorError::InvalidProfile { name: "src".into(), reason: e.to_string() })?;
         let dst = Profile::new_icc(dst_icc)
-            .map_err(|e| ColorError::InvalidProfile("dst".into(), e.to_string()))?;
+            .map_err(|e| ColorError::InvalidProfile { name: "dst".into(), reason: e.to_string() })?;
 
         let cms_intent = match intent {
             ColorIntent::Perceptual => Intent::Perceptual,
@@ -26,7 +27,7 @@ impl IccTransform {
         };
 
         let t = CmsTransform::new(&src, PixelFormat::RGBA_FLT, &dst, PixelFormat::RGBA_FLT, cms_intent)
-            .map_err(|e| ColorError::Transform(e.to_string()))?;
+            .map_err(|e| ColorError::Transform { reason: e.to_string() })?;
 
         let mut out = (**img).clone();
         for y in 0..out.height() {
@@ -58,7 +59,8 @@ impl IccTransform {
 }
 
 /// ICC 转换的 rendering intent。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ColorIntent {
     Perceptual,
     RelativeColorimetric,
@@ -105,7 +107,7 @@ mod tests {
                     }
                 }
             }
-            Err(ColorError::InvalidProfile(_, _)) => {
+            Err(ColorError::InvalidProfile { .. }) => {
                 // acceptable: placeholder ICC not yet embedded
             }
             Err(e) => panic!("unexpected error: {e}"),

@@ -21,22 +21,17 @@ impl FormatDetector {
         if data.len() >= 12 && &data[0..4] == b"RIFF" && &data[8..12] == b"WEBP" {
             return Some("webp");
         }
-        // TIFF(le): II*\0x00
+        // TIFF(le): II*\x00
         if data.len() >= 4 && &data[0..4] == b"II*\x00" {
-            // DNG has 0x08 0x00 at offset 8 (IFD0 count > 8)
-            if data.len() >= 10 && data[8] >= 8 { return Some("dng"); }
+            // CR2 has "CR" marker at offset 8
             if data.len() >= 10 && &data[8..10] == b"CR" { return Some("cr2"); }
+            // DNG has IFD0 count >= 8
+            if data.len() >= 10 && data[8] >= 8 { return Some("dng"); }
             return Some("tiff");
         }
         // TIFF(be): MM\x00*
         if data.len() >= 4 && &data[0..4] == b"MM\x00*" {
             return Some("tiff");
-        }
-        // NEF/ARW — differentiator via marker beyond 0x08
-        // Both start with II*\x00, check for Nikon-specific markers
-        if data.len() >= 12 && &data[0..4] == b"II*\x00" {
-            // DNG/CR2 already matched above, remaining TIFF derivatives
-            if data[8] >= 0x10 && data[8] <= 0x80 { return Some("nef"); }
         }
         // RAF (Fuji)
         if data.len() >= 15 && &data[0..15] == b"FUJIFILMCCD-RAW" {
@@ -66,8 +61,8 @@ impl FormatDetector {
         use tokio::io::AsyncReadExt;
         let mut file = tokio::fs::File::open(path).await.map_err(|e| {
             match e.kind() {
-                std::io::ErrorKind::NotFound => IoError::NotFound(path.display().to_string()),
-                _ => IoError::Io(e),
+                std::io::ErrorKind::NotFound => IoError::NotFound { path: path.display().to_string() },
+                _ => IoError::Io { message: e.to_string() },
             }
         })?;
         let mut buf = [0u8; 16];
