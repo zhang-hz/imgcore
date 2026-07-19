@@ -1,0 +1,25 @@
+[package]
+name = "imgcore-tasks"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+imgcore-buffer = { path = "../imgcore-buffer" }
+imgcore-dag = { path = "../imgcore-dag" }
+imgcore-ops-sdk = { path = "../imgcore-ops-sdk" }
+imgcore-meta = { path = "../imgcore-meta" }
+imgcore-io = { path = "../imgcore-io" }
+imgcore-state = { path = "../imgcore-state" }
+serde = { workspace = true }
+serde_json = "1"
+thiserror = { workspace = true }
+tracing = { workspace = true }
+tokio = { version = "1", features = ["sync", "rt", "rt-multi-thread", "macros"] }
+rayon = "1"
+uuid = { version = "1", features = ["v4", "serde"] }
+parking_lot = "0.12"
+
+[dev-dependencies]
+tempfile = "3"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
