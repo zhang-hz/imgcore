@@ -848,8 +848,11 @@ name = "imgcore-test-utils"
 version = "0.1.0"
 dependencies = [
  "imgcore-buffer",
+ "imgcore-dag",
  "imgcore-meta",
+ "imgcore-ops-builtin",
  "imgcore-ops-sdk",
+ "imgcore-plugin",
  "rand",
  "serde",
  "serde_json",
