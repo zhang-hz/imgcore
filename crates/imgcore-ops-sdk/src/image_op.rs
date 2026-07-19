@@ -8,9 +8,12 @@ use crate::port::PortMeta;
 
 /// 所有算子的根 trait（input / output / 内置 / 插件统一）。
 ///
-/// 实现必须满足 `Send + Sync`，且行为上应当是纯函数
+/// 实现必须满足 `Send + Sync + 'static`，且行为上应当是纯函数
 ///（相同的输入图像 + 参数应当产生相同的输出）。
-pub trait ImageOp: Send + Sync {
+///
+/// `clone_box` 方法是必须的：Scheduler 需要在短暂的读锁内快照算子实例，
+/// 之后释放图锁并执行 `process`，避免整个 DAG 求值期间阻塞 UI 线程。
+pub trait ImageOp: Send + Sync + 'static {
     /// 返回算子的唯一标识符。
     fn id(&self) -> &str;
     /// 返回算子的 JSON Schema，描述参数的结构与约束。
@@ -50,6 +53,13 @@ pub trait ImageOp: Send + Sync {
 
     /// 返回 `&dyn Any` 以便向下转型为具体算子类型。
     fn as_any(&self) -> &dyn Any;
+
+    /// 将当前算子克隆到一个新的 `Box<dyn ImageOp>` 中。
+    ///
+    /// 之所以走 trait object 而不是 `Box<dyn ImageOp>: Clone`，是因为
+    /// `Clone` 作为 supertrait 会让 `ImageOp` 失去 dyn 兼容性。
+    /// 所有内置算子只需在 impl 中写 `Box::new(self.clone())`。
+    fn clone_box(&self) -> Box<dyn ImageOp>;
 }
 
 /// 类型别名，表示堆上分配的 `Box<dyn ImageOp>`。

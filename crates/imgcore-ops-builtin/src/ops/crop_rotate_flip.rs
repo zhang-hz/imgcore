@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::sync::OnceLock;
 
 /// CropRotateFlip 裁剪/翻转几何算子。
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct CropRotateFlip {
     id: String,
     params: Value,
@@ -54,6 +54,10 @@ impl ImageOp for CropRotateFlip {
     }
     fn as_any(&self) -> &dyn Any {
         self
+    }
+
+    fn clone_box(&self) -> Box<dyn imgcore_ops_sdk::ImageOp> {
+        Box::new(self.clone())
     }
 
     /// 处理图像：执行裁剪与水平/垂直翻转。

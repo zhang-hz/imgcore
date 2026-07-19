@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::sync::OnceLock;
 
 /// Levels operator.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct Levels {
     id: String,
     params: Value,
@@ -54,6 +54,10 @@ impl ImageOp for Levels {
     }
     fn as_any(&self) -> &dyn Any {
         self
+    }
+
+    fn clone_box(&self) -> Box<dyn imgcore_ops_sdk::ImageOp> {
+        Box::new(self.clone())
     }
 
     /// Process the image: apply black/white point mapping and gamma correction.

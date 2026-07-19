@@ -8,7 +8,7 @@ use std::any::Any;
 use std::sync::OnceLock;
 
 /// ColorSpace 色彩空间转换算子。
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct ColorSpace {
     id: String,
     params: Value,
@@ -49,6 +49,10 @@ impl ImageOp for ColorSpace {
     }
     fn as_any(&self) -> &dyn Any {
         self
+    }
+
+    fn clone_box(&self) -> Box<dyn imgcore_ops_sdk::ImageOp> {
+        Box::new(self.clone())
     }
 
     /// 处理图像：当前 SP1 阶段为 pass-through，直接返回输入图像。

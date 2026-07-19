@@ -16,6 +16,7 @@ pub trait InputOp: ImageOp {
 /// 内存中已读取图像的输入节点，供 E2E 测试使用。
 ///
 /// 直接持有一张 [`SharedImage`]，`process` 时将其原样返回。
+#[derive(Clone)]
 pub struct MemoryInput {
     id: String,
     image: SharedImage,
@@ -51,6 +52,9 @@ impl ImageOp for MemoryInput {
     }
     fn process(&self, _: &mut OpContext, _: &[SharedImage]) -> Result<Vec<SharedImage>, OpError> {
         Ok(vec![SharedImage::clone(&self.image)])
+    }
+    fn clone_box(&self) -> Box<dyn ImageOp> {
+        Box::new(self.clone())
     }
 }
 fn static_input_schema() -> &'static Value {

@@ -24,6 +24,17 @@ pub struct MemoryOutput {
     id: String,
     last: std::sync::Mutex<Option<SharedImage>>,
 }
+
+/// 手动实现 [`Clone`]：内部 `Mutex` 不派生 `Clone`，
+/// 这里复制其内部 `Option<SharedImage>`（读取不到时回退到 `None`）。
+impl Clone for MemoryOutput {
+    fn clone(&self) -> Self {
+        Self {
+            id: self.id.clone(),
+            last: std::sync::Mutex::new(self.last.lock().ok().and_then(|g| g.as_ref().cloned())),
+        }
+    }
+}
 impl MemoryOutput {
     /// 创建新的内存输出节点。
     ///
@@ -78,5 +89,8 @@ impl ImageOp for MemoryOutput {
             .map_err(|e| OpError::InternalError(format!("lock: {e}")))? =
             Some(SharedImage::clone(&img));
         Ok(vec![img])
+    }
+    fn clone_box(&self) -> Box<dyn ImageOp> {
+        Box::new(self.clone())
     }
 }

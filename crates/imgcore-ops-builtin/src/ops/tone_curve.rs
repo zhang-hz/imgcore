@@ -49,7 +49,7 @@ fn apply_lut_inline(v: f32, lut: &[f32], last: f32, len_minus_one: usize) -> f32
 }
 
 /// ToneCurve operator.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct ToneCurve {
     id: String,
     params: Value,
@@ -90,6 +90,10 @@ impl ImageOp for ToneCurve {
     }
     fn as_any(&self) -> &dyn Any {
         self
+    }
+
+    fn clone_box(&self) -> Box<dyn imgcore_ops_sdk::ImageOp> {
+        Box::new(self.clone())
     }
 
     /// Process the image: apply 1D LUT linear interpolation curves to R/G/B.

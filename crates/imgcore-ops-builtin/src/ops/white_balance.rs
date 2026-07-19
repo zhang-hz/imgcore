@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::sync::OnceLock;
 
 /// WhiteBalance 白平衡(色温+色调)算子。
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct WhiteBalance {
     id: String,
     params: Value,
@@ -49,6 +49,10 @@ impl ImageOp for WhiteBalance {
     }
     fn as_any(&self) -> &dyn Any {
         self
+    }
+
+    fn clone_box(&self) -> Box<dyn imgcore_ops_sdk::ImageOp> {
+        Box::new(self.clone())
     }
 
     /// 处理图像：基于色温与色调参数调整白平衡。

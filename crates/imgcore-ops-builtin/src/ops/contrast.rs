@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::sync::OnceLock;
 
 /// Contrast operator.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct Contrast {
     id: String,
     params: Value,
@@ -54,6 +54,10 @@ impl ImageOp for Contrast {
     }
     fn as_any(&self) -> &dyn Any {
         self
+    }
+
+    fn clone_box(&self) -> Box<dyn imgcore_ops_sdk::ImageOp> {
+        Box::new(self.clone())
     }
 
     /// Process the image: apply contrast and saturation adjustment.

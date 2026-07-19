@@ -80,7 +80,7 @@ fn e2e_c4_scheduler_thread_safe_evaluate() {
     let img = Arc::new(ImageF32::new(8, 8, 4, ColorSpaceTag::LinearRgb).unwrap());
     let mut g = Graph::new();
     g.add_node(Box::new(MemoryInput::new("in", img)));
-    let g = Arc::new(std::sync::Mutex::new(g));
+    let g = Arc::new(std::sync::RwLock::new(g));
     let sched = Arc::new(Scheduler::new(Arc::clone(&g)));
 
     let s1 = Arc::clone(&sched);

@@ -12,7 +12,7 @@ use std::sync::OnceLock;
 /// - `ImageInput::new()` 创建空输入(尚无可读来源)。
 /// - `ImageInput::from_memory(image)` 接受已解码的 `SharedImage`，
 ///   调用 `process()` 直接返回该图像,可用于 E2E 测试与内存管道。
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct ImageInput {
     id: String,
     params: Value,
@@ -64,6 +64,10 @@ impl ImageOp for ImageInput {
 
     fn as_any(&self) -> &dyn Any {
         self
+    }
+
+    fn clone_box(&self) -> Box<dyn imgcore_ops_sdk::ImageOp> {
+        Box::new(self.clone())
     }
 
     /// 处理图像：返回内存中的图像（若存在），否则返回 `OpError::NotImplemented`。
