@@ -57,6 +57,18 @@ async fn test_std_read_nonexistent() {
 }
 
 #[tokio::test]
+async fn test_heif_decode() {
+    let reader = imgcore_io::readers::heif::HeifReader;
+    let path = Path::new("tests/fixtures/sample.heic");
+    if !path.exists() {
+        eprintln!("skip: sample.heic fixture not found");
+        return;
+    }
+    let result = reader.read(path, &serde_json::json!({})).await;
+    assert!(result.is_ok(), "HEIF decode: {:?}", result.err());
+}
+
+#[tokio::test]
 async fn test_jpegxl_decode() {
     let reader = imgcore_io::readers::jxl::JpegXlReader;
     let path = Path::new("tests/fixtures/sample.jxl");

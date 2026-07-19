@@ -5,11 +5,11 @@ edition.workspace = true
 license.workspace = true
 
 [features]
-default = ["std", "raw", "jxl"]
+default = ["std", "raw", "jxl", "avif", "heif"]
 raw = ["dep:libraw-rs"]
 std = ["dep:image"]
 jxl = ["dep:jpegxl-rs"]
-avif = ["dep:ravif"]
+avif = []
 heif = ["dep:libheif-rs"]
 meta = ["dep:kamadak-exif"]
 
