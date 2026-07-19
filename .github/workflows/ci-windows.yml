@@ -17,7 +17,11 @@ jobs:
         run: cargo build --workspace --all-targets
       - name: cargo test
         run: cargo test --workspace
+      - name: Test SP3 (non-Tauri)
+        run: cargo test -p imgcore-state -p imgcore-thumb -p imgcore-tasks
       - name: cargo clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: cargo fmt
         run: cargo fmt --all -- --check
+      - name: Build Tauri 2
+        run: cargo check -p imgcore-tui
