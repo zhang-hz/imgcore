@@ -1,6 +1,6 @@
-use imgcore_io::{ImageReader, ImageWriter};
 use imgcore_io::readers::standard::StdImageReader;
 use imgcore_io::writers::standard::StdImageWriter;
+use imgcore_io::{ImageReader, ImageWriter};
 use std::path::Path;
 
 #[tokio::test]
@@ -12,7 +12,11 @@ async fn test_raw_decode_dng() {
         return;
     }
     let result = reader.read(path, &serde_json::json!({})).await;
-    assert!(result.is_ok(), "LibRaw should decode DNG: {:?}", result.err());
+    assert!(
+        result.is_ok(),
+        "LibRaw should decode DNG: {:?}",
+        result.err()
+    );
     let (img, _) = result.unwrap();
     assert!(img.width() > 0);
     assert_eq!(img.channels(), 4);
@@ -29,8 +33,15 @@ async fn test_std_read_jpeg() {
     let result = reader.read(path, &serde_json::json!({})).await;
     assert!(result.is_ok(), "StdImageReader should read JPEG");
     let (img, _meta) = result.unwrap();
-    assert_eq!(img.channels(), 4, "decoded image should have 4 channels (RGBA)");
-    assert!(img.width() > 0 && img.height() > 0, "dimensions should be positive");
+    assert_eq!(
+        img.channels(),
+        4,
+        "decoded image should have 4 channels (RGBA)"
+    );
+    assert!(
+        img.width() > 0 && img.height() > 0,
+        "dimensions should be positive"
+    );
 }
 
 #[tokio::test]
@@ -39,10 +50,15 @@ async fn test_std_roundtrip_png() {
     let reader = StdImageReader;
     let writer = StdImageWriter;
     let path = Path::new("tests/fixtures/sample.jpg");
-    if !path.exists() { return; }
+    if !path.exists() {
+        return;
+    }
     let (img, meta) = reader.read(path, &serde_json::json!({})).await.unwrap();
     let tmp = std::env::temp_dir().join("imgcore_roundtrip.png");
-    writer.write(&tmp, &img, &meta, &serde_json::json!({})).await.unwrap();
+    writer
+        .write(&tmp, &img, &meta, &serde_json::json!({}))
+        .await
+        .unwrap();
     let (img2, _) = reader.read(&tmp, &serde_json::json!({})).await.unwrap();
     assert_eq!(img.width(), img2.width());
     assert_eq!(img.height(), img2.height());
@@ -52,7 +68,9 @@ async fn test_std_roundtrip_png() {
 #[tokio::test]
 async fn test_std_read_nonexistent() {
     let reader = StdImageReader;
-    let r = reader.read(Path::new("/nonexistent/file.jpg"), &serde_json::json!({})).await;
+    let r = reader
+        .read(Path::new("/nonexistent/file.jpg"), &serde_json::json!({}))
+        .await;
     assert!(r.is_err());
 }
 

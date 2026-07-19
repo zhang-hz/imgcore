@@ -22,3 +22,9 @@ jobs:
         run: cargo fuzz run exif_parser -- -runs=100000
       - name: "Run fuzz target: color_space_lcms"
         run: cargo fuzz run color_space_lcms -- -runs=100000
+      - name: "Run fuzz target: format_detector"
+        run: cargo fuzz run format_detector -- -runs=100000
+      - name: "Run fuzz target: icc_parser"
+        run: cargo fuzz run icc_parser -- -runs=100000
+      - name: "Run fuzz target: cube_lut_parser"
+        run: cargo fuzz run cube_lut_parser -- -runs=100000
