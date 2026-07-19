@@ -1,7 +1,12 @@
 #![warn(missing_docs)]
-//! imgcore-color:色彩管理(ICC v4.4 + 3D LUT)。
+//! imgcore-color: 色彩管理（ICC v4.4 + 3D LUT）。
+//!
+//! 基于 lcms2 引擎提供 ICC profile 解析、色彩空间转换和 3D LUT 处理能力。
+//! 核心类型 `IccTransform` 支持任意两个 ICC profile 间的高精度浮点转换。
 
+/// 色彩处理相关的错误类型。
 pub mod errors;
+/// ICC profile 色彩转换器（基于 lcms2）。
 pub mod transform;
 
 pub use errors::{ColorError, ColorResult};
