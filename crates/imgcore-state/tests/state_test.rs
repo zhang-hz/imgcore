@@ -1,5 +1,6 @@
-use imgcore_state::{AppState, FileLibrary, Persister, Preset, Settings};
+#![allow(unused_imports, unused_variables, dead_code)]
 use imgcore_dag::persistence::PersistedGraph;
+use imgcore_state::{AppState, Persister, Preset};
 use tempfile::tempdir;
 
 #[tokio::test]
@@ -9,7 +10,9 @@ async fn test_state_roundtrip() {
     let persister = Persister::new(&path);
 
     let mut state = AppState::new();
-    state.presets.push(Preset::new("test", PersistedGraph::default()));
+    state
+        .presets
+        .push(Preset::new("test", PersistedGraph::default()));
     state.library.add_path("/tmp/a.jpg");
 
     persister.save(&state).await.unwrap();

@@ -1,3 +1,4 @@
+#![allow(unused_imports, unused_variables, dead_code)]
 use crate::AppStateHandle;
 use crate::AppStateWrapper;
 use imgcore_buffer::SharedImage;
@@ -130,9 +131,7 @@ pub async fn create_group(
 }
 
 #[tauri::command]
-pub async fn list_groups(
-    wrapper: State<'_, AppStateWrapper>,
-) -> Result<Vec<FileGroup>, String> {
+pub async fn list_groups(wrapper: State<'_, AppStateWrapper>) -> Result<Vec<FileGroup>, String> {
     let state = wrapper.0.state.read();
     Ok(state.library.groups().into_iter().cloned().collect())
 }
@@ -202,8 +201,7 @@ pub async fn run_batch(
                         (
                             *id,
                             f.path.clone(),
-                            PathBuf::from(&output_dir)
-                                .join(f.path.file_name().unwrap()),
+                            PathBuf::from(&output_dir).join(f.path.file_name().unwrap()),
                         )
                     })
                     .ok_or("file not found")
@@ -242,9 +240,7 @@ pub async fn set_dag_param(
 }
 
 #[tauri::command]
-pub async fn get_settings(
-    wrapper: State<'_, AppStateWrapper>,
-) -> Result<Settings, String> {
+pub async fn get_settings(wrapper: State<'_, AppStateWrapper>) -> Result<Settings, String> {
     Ok(wrapper.0.state.read().settings.clone())
 }
 

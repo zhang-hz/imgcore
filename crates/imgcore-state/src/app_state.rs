@@ -1,3 +1,4 @@
+#![allow(unused_imports, unused_variables, dead_code)]
 use crate::{FileLibrary, Preset, Settings};
 use serde::{Deserialize, Serialize};
 
@@ -38,5 +39,7 @@ impl AppState {
 }
 
 impl Default for AppState {
-    fn default() -> Self { Self::new() }
+    fn default() -> Self {
+        Self::new()
+    }
 }

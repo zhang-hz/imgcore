@@ -43,6 +43,10 @@ pub struct PersistedEdge {
 
 impl Default for PersistedGraph {
     fn default() -> Self {
-        Self { format_version: PERSISTENCE_FORMAT_VERSION, nodes: Vec::new(), edges: Vec::new() }
+        Self {
+            format_version: PERSISTENCE_FORMAT_VERSION,
+            nodes: Vec::new(),
+            edges: Vec::new(),
+        }
     }
 }

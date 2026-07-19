@@ -1,14 +1,25 @@
+#![allow(unused_imports, unused_variables, dead_code)]
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
-pub enum GpsProvider { #[default] None, Gaode, Baidu, Google }
+pub enum GpsProvider {
+    #[default]
+    None,
+    Gaode,
+    Baidu,
+    Google,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
-pub enum RawEngine { LibrawRs, #[default] LibRaw }
+pub enum RawEngine {
+    LibrawRs,
+    #[default]
+    LibRaw,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Settings {

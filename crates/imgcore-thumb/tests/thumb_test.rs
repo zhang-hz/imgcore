@@ -1,3 +1,4 @@
+#![allow(unused_imports, unused_variables, dead_code)]
 use imgcore_buffer::{ColorSpaceTag, ImageF32, Orientation};
 use imgcore_thumb::{ThumbnailCache, ThumbnailSize};
 use std::sync::Arc;

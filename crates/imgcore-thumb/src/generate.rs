@@ -1,7 +1,8 @@
+#![allow(unused_imports, unused_variables, dead_code)]
 use crate::{ThumbError, ThumbResult, ThumbnailCache, ThumbnailSize};
+use image::imageops::FilterType;
 use imgcore_buffer::{ColorSpaceTag, ImageF32, Orientation, SharedImage};
 use imgcore_meta::MetaDataBag;
-use image::imageops::FilterType;
 use std::path::Path;
 use std::sync::Arc;
 use uuid::Uuid;
@@ -78,7 +79,10 @@ impl ThumbnailGenerator {
 /// | 6   | Rotate 90                 | 90 degrees clockwise          |
 /// | 7   | Transverse                | rotate 270 + flip horizontal  |
 /// | 8   | Rotate 270                | 270 degrees clockwise         |
-fn apply_orientation(mut img: image::DynamicImage, orientation: Orientation) -> image::DynamicImage {
+fn apply_orientation(
+    mut img: image::DynamicImage,
+    orientation: Orientation,
+) -> image::DynamicImage {
     match orientation {
         Orientation::Identity => {}
         Orientation::Rotate90 => img = img.rotate90(),

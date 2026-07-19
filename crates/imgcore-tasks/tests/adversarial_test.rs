@@ -1,3 +1,4 @@
+#![allow(unused_imports, unused_variables, dead_code)]
 use imgcore_dag::PersistedGraph;
 use imgcore_io::CodecRegistry;
 use imgcore_state::Preset;

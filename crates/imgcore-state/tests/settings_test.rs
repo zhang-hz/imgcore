@@ -1,4 +1,5 @@
-use imgcore_state::{Settings, GpsProvider, RawEngine};
+#![allow(unused_imports, unused_variables, dead_code)]
+use imgcore_state::{GpsProvider, RawEngine, Settings};
 
 #[test]
 fn test_settings_default() {

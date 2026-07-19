@@ -1,3 +1,4 @@
+#![allow(unused_imports, unused_variables, dead_code)]
 use crate::StateResult;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
@@ -21,7 +22,9 @@ pub struct FileGroup {
 }
 
 impl FileGroup {
-    pub fn file_ids(&self) -> &HashSet<Uuid> { &self.file_ids }
+    pub fn file_ids(&self) -> &HashSet<Uuid> {
+        &self.file_ids
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -31,7 +34,9 @@ pub struct FileLibrary {
 }
 
 impl FileLibrary {
-    pub fn new() -> Self { Self::default() }
+    pub fn new() -> Self {
+        Self::default()
+    }
 
     pub fn add_file(&mut self, entry: FileEntry) -> Uuid {
         let id = entry.id;
@@ -56,8 +61,12 @@ impl FileLibrary {
         }
     }
 
-    pub fn files(&self) -> Vec<&FileEntry> { self.entries.values().collect() }
-    pub fn file(&self, id: Uuid) -> Option<&FileEntry> { self.entries.get(&id) }
+    pub fn files(&self) -> Vec<&FileEntry> {
+        self.entries.values().collect()
+    }
+    pub fn file(&self, id: Uuid) -> Option<&FileEntry> {
+        self.entries.get(&id)
+    }
 
     pub fn create_group(&mut self, name: &str, file_ids: &[Uuid]) -> StateResult<Uuid> {
         let id = Uuid::new_v4();
@@ -70,13 +79,22 @@ impl FileLibrary {
         Ok(id)
     }
 
-    pub fn delete_group(&mut self, id: Uuid) { self.groups.remove(&id); }
-    pub fn group(&self, id: Uuid) -> Option<&FileGroup> { self.groups.get(&id) }
-    pub fn groups(&self) -> Vec<&FileGroup> { self.groups.values().collect() }
+    pub fn delete_group(&mut self, id: Uuid) {
+        self.groups.remove(&id);
+    }
+    pub fn group(&self, id: Uuid) -> Option<&FileGroup> {
+        self.groups.get(&id)
+    }
+    pub fn groups(&self) -> Vec<&FileGroup> {
+        self.groups.values().collect()
+    }
 }
 
 impl Default for FileLibrary {
     fn default() -> Self {
-        Self { entries: HashMap::new(), groups: HashMap::new() }
+        Self {
+            entries: HashMap::new(),
+            groups: HashMap::new(),
+        }
     }
 }

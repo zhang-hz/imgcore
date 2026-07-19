@@ -60,12 +60,12 @@ impl BatchScheduler {
         }).await.map_err(|e| BatchError::Internal(e.to_string()))?;
 
         // Process results
-        let mut success = 0;
-        let mut failed = 0;
+        let mut _success = 0u32;
+        let mut _failed = 0u32;
         for r in results {
             match r.error {
-                Some(_) => failed += 1,
-                None => success += 1,
+                Some(_) => _failed += 1,
+                None => _success += 1,
             }
         }
 

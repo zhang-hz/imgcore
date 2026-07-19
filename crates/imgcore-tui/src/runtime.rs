@@ -1,5 +1,6 @@
-use tokio::runtime::Runtime;
+#![allow(unused_imports, unused_variables, dead_code)]
 use std::sync::OnceLock;
+use tokio::runtime::Runtime;
 
 static RUNTIME: OnceLock<Runtime> = OnceLock::new();
 

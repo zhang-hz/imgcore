@@ -1,3 +1,4 @@
+#![allow(unused_imports, unused_variables, dead_code)]
 //! Tests for per-layer parallel DAG execution.
 //!
 //! These integration tests verify that [`execute_layer_parallel`] correctly
@@ -10,9 +11,8 @@ use imgcore_buffer::{ColorSpaceTag, ImageF32};
 use imgcore_dag::Graph;
 use imgcore_ops_builtin::ops::exposure::Exposure;
 use imgcore_ops_builtin::ops::input::ImageInput;
-use imgcore_ops_sdk::ImageOp;
 
-use imgcore_tasks::CancelToken;
+
 
 /// Creates a minimal two-node graph (input -> exposure) and verifies that
 /// `execute_layer_parallel` processes it successfully, caching the exposure

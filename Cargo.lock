@@ -2138,6 +2138,7 @@ dependencies = [
 name = "imgcore-tasks"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "image",
  "imgcore-buffer",
  "imgcore-dag",

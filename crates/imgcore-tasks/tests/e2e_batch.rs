@@ -1,3 +1,4 @@
+#![allow(unused_imports, unused_variables, dead_code)]
 //! E2E batch tests (15 cases) — spec §8.3
 //!
 //! Each test exercises [`BatchScheduler::run`] through the public API.

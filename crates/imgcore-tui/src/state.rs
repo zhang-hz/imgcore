@@ -1,3 +1,4 @@
+#![allow(unused_imports, unused_variables, dead_code)]
 use imgcore_io::CodecRegistry;
 use imgcore_state::{AppState, Persister};
 use imgcore_tasks::{BatchScheduler, CancelToken, ProgressChannel};

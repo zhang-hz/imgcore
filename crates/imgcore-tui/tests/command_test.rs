@@ -6,11 +6,8 @@
 
 #![cfg(feature = "tauri-backend")]
 
-use imgcore_tui::{
-    commands::{
-        add_files, create_group, get_settings, list_files, list_groups,
-        list_presets, remove_files,
-    },
+use imgcore_tui::commands::{
+    add_files, create_group, get_settings, list_files, list_groups, list_presets, remove_files,
 };
 
 /// Verify that command function items exist with correct names.

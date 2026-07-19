@@ -1,3 +1,4 @@
+#![allow(unused_imports, unused_variables, dead_code)]
 use crate::{ThumbError, ThumbResult, ThumbnailSize};
 use imgcore_buffer::{ImageF32, SharedImage};
 use lru::LruCache;
@@ -19,7 +20,10 @@ impl ThumbnailCache {
     pub fn new(budget_mb: u64) -> Self {
         let budget_bytes = (budget_mb * 1024 * 1024) as usize;
         let cap = NonZeroUsize::new(1024).expect("non-zero");
-        Self { entries: Arc::new(Mutex::new(LruCache::new(cap))), budget_bytes }
+        Self {
+            entries: Arc::new(Mutex::new(LruCache::new(cap))),
+            budget_bytes,
+        }
     }
 
     pub fn get(&self, file_id: Uuid, size: ThumbnailSize) -> Option<SharedImage> {
@@ -38,8 +42,14 @@ impl ThumbnailCache {
 
     pub fn invalidate(&self, file_id: Uuid) {
         let mut cache = self.entries.lock();
-        let keys: Vec<CacheKey> = cache.iter().map(|(k, _)| *k).filter(|k| k.0 == file_id).collect();
-        for k in keys { cache.pop(&k); }
+        let keys: Vec<CacheKey> = cache
+            .iter()
+            .map(|(k, _)| *k)
+            .filter(|k| k.0 == file_id)
+            .collect();
+        for k in keys {
+            cache.pop(&k);
+        }
     }
 
     pub fn used_bytes(&self) -> usize {
