@@ -1,5 +1,11 @@
 {
   "name": "imgcore",
   "version-string": "0.1.0",
-  "dependencies": ["lcms2"]
+  "dependencies": [
+    "lcms2",
+    "libraw",
+    "libjxl",
+    "libheif",
+    "dav1d"
+  ]
 }

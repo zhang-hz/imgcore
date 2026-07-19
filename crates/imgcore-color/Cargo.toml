@@ -1,0 +1,12 @@
+[package]
+name = "imgcore-color"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+imgcore-buffer = { path = "../imgcore-buffer" }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+serde = { workspace = true }
+lcms2 = "6"
