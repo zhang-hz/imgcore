@@ -1,5 +1,6 @@
 //! PluginManifest definition and parsing.
 
+use crate::permissions::Permission;
 use serde::{Deserialize, Serialize};
 
 /// Default entry point symbol name.
@@ -49,6 +50,14 @@ pub struct PluginManifest {
     /// List of capabilities this plugin provides.
     #[serde(default)]
     pub provides: Vec<ProvidesCapability>,
+    /// List of host permissions this plugin requires to operate.
+    ///
+    /// Defaults to an empty list — a plugin that declares no permissions can
+    /// only call pure host functions that don't touch restricted resources.
+    /// Unknown permission strings cause parsing to fail (strict mode), so
+    /// typos surface at load time rather than silently granting nothing.
+    #[serde(default)]
+    pub permissions: Vec<Permission>,
 }
 
 impl PluginManifest {

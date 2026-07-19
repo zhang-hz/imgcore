@@ -3,6 +3,7 @@
 use crate::abi;
 use crate::errors::PluginError;
 use crate::manifest::PluginManifest;
+use crate::permissions::PermissionSet;
 use libloading::Library;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -13,6 +14,12 @@ use std::sync::Arc;
 pub struct LoadedPlugin {
     /// Parsed manifest metadata.
     pub manifest: PluginManifest,
+    /// Permissions granted to this plugin (mirrors `manifest.permissions`).
+    ///
+    /// The host enforces these: any restricted operation must consult this
+    /// set before proceeding. Plugins receive a copy via
+    /// `HostApiV1::permissions` so they can self-check too.
+    pub permissions: PermissionSet,
     /// Handle to the loaded dynamic library.
     ///
     /// `None` when deserialized — only the `load()` constructor produces `Some`.
@@ -62,8 +69,13 @@ impl LoadedPlugin {
             });
         }
 
+        // Snapshot the declared permissions before moving the manifest into
+        // the returned struct.
+        let permissions = PermissionSet::from_vec(manifest.permissions.clone());
+
         Ok(LoadedPlugin {
             manifest,
+            permissions,
             library: Some(library),
         })
     }

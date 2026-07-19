@@ -1,10 +1,33 @@
 //! C-ABI compatible types for plugin node descriptors.
 
+use crate::permissions::PermissionSet;
+
 /// API provided by the host to plugins.
+///
+/// # Permission context
+///
+/// `permissions` carries the granted set so plugins can self-check before
+/// performing a restricted operation. For example, before reading a file the
+/// plugin calls `host.permissions.contains(Permission::FsRead)` (or uses
+/// [`crate::permissions::check`]).
+///
+/// The host constructs one `HostApiV1` per plugin instance (see
+/// [`crate::host_api`]), with the `permissions` field populated from the
+/// plugin's manifest declarations.
+///
+/// # FFI note
+///
+/// The struct is `#[repr(C)]` because the function-pointer fields must follow
+/// a stable layout. `permissions` is a Rust `PermissionSet` (backed by
+/// `HashSet`) — SP1 plugins are first-party Rust libraries that dereference
+/// `host` directly, so this is fine. A future C-ABI plugin SDK would replace
+/// this field with an opaque pointer + an extra `check_permission` callback.
 #[repr(C)]
 pub struct HostApiV1 {
     /// ABI version of the host API.
     pub abi_version: u32,
+    /// Permissions granted to this plugin.
+    pub permissions: PermissionSet,
     /// Log a message at the given level.
     pub log: extern "C" fn(level: i32, msg: *const std::ffi::c_char),
     /// Allocate a block of memory with the given alignment.
