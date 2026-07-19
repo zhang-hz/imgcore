@@ -28,6 +28,18 @@ pub struct PluginOpOutput {
     pub stride_pixels: u32,
 }
 
+// SAFETY: `PluginOpOutput` is shared between the host and a single plugin
+// process at a time. The host owns the lifetime of the `pixels` pointer and is
+// responsible for ensuring that no other thread reads or writes the buffer
+// during the FFI `process` call. This is enforced by the plugin lifecycle
+// (create / process / destroy are called on the same thread) and by the
+// `LoadedPlugin` abstraction, which keeps the plugin instance single-threaded.
+// We therefore manually implement `Send` and `Sync` so that graph nodes backed
+// by `PluginOpOutput` can be driven by parallel worker threads (e.g. via rayon)
+// without violating the no-aliasing contract.
+unsafe impl Send for PluginOpOutput {}
+unsafe impl Sync for PluginOpOutput {}
+
 /// Descriptor for a single plugin node (operator) registered by a plugin.
 #[repr(C)]
 pub struct PluginNodeDescriptor {
@@ -54,3 +66,18 @@ pub struct PluginNodeDescriptor {
         output: *mut PluginOpOutput,
     ) -> i32,
 }
+
+// SAFETY: A `PluginNodeDescriptor` is a static, table-of-functions shape shared
+// by the host and a plugin library. The raw C string pointers (`id`,
+// `display_name`, `schema_json`) point to `&'static CStr` values that live for
+// the entire process lifetime (they are owned by the plugin's `.rodata`). The
+// `extern "C" fn` pointers are inherently stateless: each call dispatches into
+// the plugin, which manages per-instance state via the opaque `ctx` handle, so
+// concurrent invocations of `process` across threads are safe as long as each
+// thread uses its own `ctx`. The host upholds this through the plugin lifecycle
+// (`LoadedPlugin` stores a descriptor once at load time and clones/reads it from
+// worker threads, never mutating it). We therefore manually implement `Send` and
+// `Sync` so that `PluginNodeDescriptor` instances can be freely shared across
+// threads for graph scheduling.
+unsafe impl Send for PluginNodeDescriptor {}
+unsafe impl Sync for PluginNodeDescriptor {}

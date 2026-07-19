@@ -1,5 +1,6 @@
 //! Unit tests for plugin manifest parsing and ABI checks.
 
+use imgcore_plugin::descriptor::{PluginNodeDescriptor, PluginOpOutput};
 use imgcore_plugin::manifest::PluginManifest;
 
 #[test]
@@ -57,4 +58,20 @@ fn test_load_nonexistent_plugin() {
 
     let result = LoadedPlugin::load(Path::new("/nonexistent/plugin_dir"));
     assert!(result.is_err());
+}
+
+#[test]
+fn test_plugin_op_output_is_send() {
+    fn assert_send<T: Send>() {}
+    fn assert_sync<T: Sync>() {}
+    assert_send::<PluginOpOutput>();
+    assert_sync::<PluginOpOutput>();
+}
+
+#[test]
+fn test_plugin_node_descriptor_is_send() {
+    fn assert_send<T: Send>() {}
+    fn assert_sync<T: Sync>() {}
+    assert_send::<PluginNodeDescriptor>();
+    assert_sync::<PluginNodeDescriptor>();
 }
