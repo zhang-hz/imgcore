@@ -1,4 +1,4 @@
 use serde::{Deserialize, Serialize};
-/// State persistence (stub — will be expanded in a later task).
-#[derive(Serialize, Deserialize, Debug)]
+
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Persister;
