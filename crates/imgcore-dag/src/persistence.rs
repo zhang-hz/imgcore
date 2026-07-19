@@ -40,3 +40,9 @@ pub struct PersistedEdge {
     /// Input port index on the destination node.
     pub dst_port: u8,
 }
+
+impl Default for PersistedGraph {
+    fn default() -> Self {
+        Self { format_version: super::PERSISTENCE_FORMAT_VERSION, nodes: Vec::new(), edges: Vec::new() }
+    }
+}

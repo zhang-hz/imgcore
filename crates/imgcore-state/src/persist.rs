@@ -1,3 +1,5 @@
+use serde::{Deserialize, Serialize};
+#[derive(Debug, Serialize, Deserialize)]
 use crate::{AppState, StateError, StateResult};
 use tokio::fs;
 
