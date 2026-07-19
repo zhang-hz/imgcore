@@ -14,3 +14,7 @@ serde_json = "1"
 thiserror.workspace = true
 tracing.workspace = true
 lru = "0.12"
+
+[dev-dependencies]
+imgcore-ops-builtin = { path = "../imgcore-ops-builtin" }
+proptest = { workspace = true }
