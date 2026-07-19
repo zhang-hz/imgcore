@@ -16,6 +16,7 @@ meta = ["dep:exif"]
 [dependencies]
 imgcore-buffer = { path = "../imgcore-buffer" }
 imgcore-meta = { path = "../imgcore-meta" }
+imgcore-ops-sdk = { path = "../imgcore-ops-sdk" }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 serde = { workspace = true }

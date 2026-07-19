@@ -3,6 +3,8 @@
 
 pub mod errors;
 pub mod format;
+/// DAG FileInput / FileOutput 节点（算子实现）。
+pub mod nodes;
 pub mod reader;
 pub mod registry;
 pub mod schema;
