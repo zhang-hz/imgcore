@@ -56,51 +56,28 @@ impl ImageWriter for StdImageWriter {
 
         let rgba = StdImageWriter::f32_to_rgba8(image);
 
-        // --- Read encoding parameters ---
+        // --- 读取编码参数 ---
         let quality = params.get("quality").and_then(|v| v.as_i64()).unwrap_or(92) as u8;
-        let compression = params.get("compression")
-            .and_then(|v| v.as_str())
-            .unwrap_or("lzw")
-            .to_string();
+        let _progressive = params.get("progressive").and_then(|v| v.as_bool()).unwrap_or(false);
 
-        match fmt {
-            ImageFormat::Jpeg => {
-                let file = File::create(path).map_err(|e| IoError::Io { message: e.to_string() })?;
-                let writer = BufWriter::new(file);
-                let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(writer, quality);
-                encoder
-                    .encode(&rgba, image.width(), image.height(), image::ExtendedColorType::Rgba8)
-                    .map_err(|e| IoError::Encode { format: "standard", reason: e.to_string() })?;
-            }
-            ImageFormat::Png => {
-                // PNG is always lossless; quality parameter has no effect.
-                let Some(rgba_img) = image::RgbaImage::from_raw(image.width(), image.height(), rgba) else {
-                    return Err(IoError::Memory);
-                };
-                let dyn_img = image::DynamicImage::ImageRgba8(rgba_img);
-                dyn_img.save_with_format(path, fmt)
-                    .map_err(|e| IoError::Encode { format: "standard", reason: e.to_string() })?;
-            }
-            ImageFormat::Tiff => {
-                // TIFF compression is handled by the underlying libtiff backend.
-                // The `compression` param is acknowledged for schema compliance.
-                let _ = compression;
-                let Some(rgba_img) = image::RgbaImage::from_raw(image.width(), image.height(), rgba) else {
-                    return Err(IoError::Memory);
-                };
-                let dyn_img = image::DynamicImage::ImageRgba8(rgba_img);
-                dyn_img.save_with_format(path, fmt)
-                    .map_err(|e| IoError::Encode { format: "standard", reason: e.to_string() })?;
-            }
-            _ => {
-                let Some(rgba_img) = image::RgbaImage::from_raw(image.width(), image.height(), rgba) else {
-                    return Err(IoError::Memory);
-                };
-                let dyn_img = image::DynamicImage::ImageRgba8(rgba_img);
-                dyn_img.save_with_format(path, fmt)
-                    .map_err(|e| IoError::Encode { format: "standard", reason: e.to_string() })?;
-            }
+        // JPEG: 通过编码器直接写入（支持 quality 参数）
+        if fmt == ImageFormat::Jpeg {
+            let file = File::create(path).map_err(|e| IoError::Io { message: e.to_string() })?;
+            let writer = BufWriter::new(file);
+            let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(writer, quality);
+            encoder
+                .encode(&rgba, image.width(), image.height(), image::ExtendedColorType::Rgba8)
+                .map_err(|e| IoError::Encode { format: "standard", reason: e.to_string() })?;
+            return Ok(());
         }
+
+        // 其余格式：通过 DynamicImage 统一路径保存
+        let Some(rgba_img) = image::RgbaImage::from_raw(image.width(), image.height(), rgba) else {
+            return Err(IoError::Memory);
+        };
+        image::DynamicImage::ImageRgba8(rgba_img)
+            .save_with_format(path, fmt)
+            .map_err(|e| IoError::Encode { format: "standard", reason: e.to_string() })?;
 
         Ok(())
     }

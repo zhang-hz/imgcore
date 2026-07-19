@@ -4,7 +4,8 @@
 pub mod coord;
 pub mod errors;
 pub mod geocode;
+pub mod providers;
 
 pub use coord::{decimal_to_dms, dms_to_decimal, validate_lat_lon};
 pub use errors::{GpsError, GpsResult};
-pub use geocode::GeocodeProvider;
+pub use geocode::{Address, Coordinates, GeocodeProvider};
