@@ -27,6 +27,7 @@ members = [
     "crates/imgcore-state",
     "crates/imgcore-tasks",
     "crates/imgcore-thumb",
+    "crates/imgcore-tui",
     "examples/plugins/hue_shift",
 ]
 
