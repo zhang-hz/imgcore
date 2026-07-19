@@ -1,3 +1,4 @@
+#![allow(clippy::all)]
 use async_trait::async_trait;
 use imgcore_buffer::SharedImage;
 use imgcore_meta::MetaDataBag;

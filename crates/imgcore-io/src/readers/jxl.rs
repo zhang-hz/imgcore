@@ -5,7 +5,7 @@ use serde_json::Value;
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::{ImageReader, IoResult, IoError};
+use crate::{ImageReader, IoError, IoResult};
 
 /// JPEG-XL 图像解码器。
 ///
@@ -59,11 +59,28 @@ impl ImageReader for JpegXlReader {
                     for x in 0..width {
                         let idx = (y * width + x) as usize * src_channels;
                         let px = f32_img.pixel_mut(x, y);
-                        let r = if num_color >= 1 { get_f32(&pixels, idx) } else { 0.0 };
-                        let g = if num_color >= 2 { get_f32(&pixels, idx + 1) } else { r };
-                        let b = if num_color >= 3 { get_f32(&pixels, idx + 2) } else { r };
+                        let r = if num_color >= 1 {
+                            get_f32(&pixels, idx)
+                        } else {
+                            0.0
+                        };
+                        let g = if num_color >= 2 {
+                            get_f32(&pixels, idx + 1)
+                        } else {
+                            r
+                        };
+                        let b = if num_color >= 3 {
+                            get_f32(&pixels, idx + 2)
+                        } else {
+                            r
+                        };
                         let a = if has_alpha {
-                            let alpha_idx = idx + if num_color >= 3 { 3 } else { num_color as usize };
+                            let alpha_idx = idx
+                                + if num_color >= 3 {
+                                    3
+                                } else {
+                                    num_color as usize
+                                };
                             get_f32(&pixels, alpha_idx)
                         } else {
                             1.0
@@ -92,7 +109,12 @@ impl ImageReader for JpegXlReader {
                             r
                         };
                         let a = if has_alpha {
-                            let alpha_idx = idx + if num_color >= 3 { 3 } else { num_color as usize };
+                            let alpha_idx = idx
+                                + if num_color >= 3 {
+                                    3
+                                } else {
+                                    num_color as usize
+                                };
                             get_u8(&pixels, alpha_idx) as f32 / 255.0
                         } else {
                             1.0
@@ -121,7 +143,12 @@ impl ImageReader for JpegXlReader {
                             r
                         };
                         let a = if has_alpha {
-                            let alpha_idx = idx + if num_color >= 3 { 3 } else { num_color as usize };
+                            let alpha_idx = idx
+                                + if num_color >= 3 {
+                                    3
+                                } else {
+                                    num_color as usize
+                                };
                             get_u16(&pixels, alpha_idx) as f32 / 65535.0
                         } else {
                             1.0
@@ -150,7 +177,12 @@ impl ImageReader for JpegXlReader {
                             r
                         };
                         let a = if has_alpha {
-                            let alpha_idx = idx + if num_color >= 3 { 3 } else { num_color as usize };
+                            let alpha_idx = idx
+                                + if num_color >= 3 {
+                                    3
+                                } else {
+                                    num_color as usize
+                                };
                             pixels.get(alpha_idx).map(|p| p.to_f32()).unwrap_or(1.0)
                         } else {
                             1.0

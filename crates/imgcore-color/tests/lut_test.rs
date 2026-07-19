@@ -1,4 +1,4 @@
-use imgcore_color::{CubeLut, Lut3D, tri_linear};
+use imgcore_color::{tri_linear, CubeLut, Lut3D};
 
 #[test]
 fn test_identity_lut() {
@@ -7,12 +7,20 @@ fn test_identity_lut() {
     for r in 0..size {
         for g in 0..size {
             for b in 0..size {
-                data.push([r as f32/(size-1) as f32, g as f32/(size-1) as f32, b as f32/(size-1) as f32]);
+                data.push([
+                    r as f32 / (size - 1) as f32,
+                    g as f32 / (size - 1) as f32,
+                    b as f32 / (size - 1) as f32,
+                ]);
             }
         }
     }
     let lut = Lut3D {
-        title: "identity".into(), size, domain_min: [0.0; 3], domain_max: [1.0; 3], data
+        title: "identity".into(),
+        size,
+        domain_min: [0.0; 3],
+        domain_max: [1.0; 3],
+        data,
     };
     let result = tri_linear(&lut, 0.5, 0.5, 0.5);
     assert!((result[0] - 0.5).abs() < 0.01);

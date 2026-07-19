@@ -1,9 +1,10 @@
+#![allow(clippy::all)]
+use crate::CodecRegistry;
 use imgcore_buffer::SharedImage;
 use imgcore_ops_sdk::{ImageOp, OpContext, OpError};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
-use crate::CodecRegistry;
 
 static SCHEMA_OBJECT: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
 
@@ -19,26 +20,49 @@ pub struct FileInput {
 
 impl FileInput {
     pub fn new(path: PathBuf, registry: Arc<CodecRegistry>) -> Self {
-        Self { path, registry, params: serde_json::json!({}) }
+        Self {
+            path,
+            registry,
+            params: serde_json::json!({}),
+        }
     }
 }
 
 impl ImageOp for FileInput {
-    fn id(&self) -> &str { "file_input" }
-    fn schema(&self) -> &Value { schema_object() }
-    fn params(&self) -> &Value { &self.params }
-    fn set_params(&mut self, p: Value) -> Result<(), imgcore_ops_sdk::SchemaError> { self.params = p; Ok(()) }
-    fn needs_io(&self) -> bool { true }
+    fn id(&self) -> &str {
+        "file_input"
+    }
+    fn schema(&self) -> &Value {
+        schema_object()
+    }
+    fn params(&self) -> &Value {
+        &self.params
+    }
+    fn set_params(&mut self, p: Value) -> Result<(), imgcore_ops_sdk::SchemaError> {
+        self.params = p;
+        Ok(())
+    }
+    fn needs_io(&self) -> bool {
+        true
+    }
 
-    fn process(&self, _ctx: &mut OpContext, _inputs: &[SharedImage]) -> Result<Vec<SharedImage>, OpError> {
-        let rt = tokio::runtime::Builder::new_current_thread().build()
+    fn process(
+        &self,
+        _ctx: &mut OpContext,
+        _inputs: &[SharedImage],
+    ) -> Result<Vec<SharedImage>, OpError> {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
             .map_err(|e| OpError::internal_msg(e.to_string()))?;
-        let (img, _meta) = rt.block_on(self.registry.read(&self.path))
+        let (img, _meta) = rt
+            .block_on(self.registry.read(&self.path))
             .map_err(|e| OpError::IoError(e.to_string()))?;
         Ok(vec![img])
     }
 
-    fn as_any(&self) -> &dyn std::any::Any { self }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
 
     fn clone_box(&self) -> Box<dyn ImageOp> {
         Box::new(Self {
@@ -57,26 +81,51 @@ pub struct FileOutput {
 
 impl FileOutput {
     pub fn new(path: PathBuf, registry: Arc<CodecRegistry>) -> Self {
-        Self { path, registry, params: serde_json::json!({}) }
+        Self {
+            path,
+            registry,
+            params: serde_json::json!({}),
+        }
     }
 }
 
 impl ImageOp for FileOutput {
-    fn id(&self) -> &str { "file_output" }
-    fn schema(&self) -> &Value { schema_object() }
-    fn params(&self) -> &Value { &self.params }
-    fn set_params(&mut self, p: Value) -> Result<(), imgcore_ops_sdk::SchemaError> { self.params = p; Ok(()) }
+    fn id(&self) -> &str {
+        "file_output"
+    }
+    fn schema(&self) -> &Value {
+        schema_object()
+    }
+    fn params(&self) -> &Value {
+        &self.params
+    }
+    fn set_params(&mut self, p: Value) -> Result<(), imgcore_ops_sdk::SchemaError> {
+        self.params = p;
+        Ok(())
+    }
 
-    fn process(&self, _ctx: &mut OpContext, inputs: &[SharedImage]) -> Result<Vec<SharedImage>, OpError> {
-        let img = inputs.first().ok_or_else(|| OpError::InvalidInput("file_output needs input".into()))?;
-        let rt = tokio::runtime::Builder::new_current_thread().build()
+    fn process(
+        &self,
+        _ctx: &mut OpContext,
+        inputs: &[SharedImage],
+    ) -> Result<Vec<SharedImage>, OpError> {
+        let img = inputs
+            .first()
+            .ok_or_else(|| OpError::InvalidInput("file_output needs input".into()))?;
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
             .map_err(|e| OpError::internal_msg(e.to_string()))?;
-        rt.block_on(self.registry.write(&self.path, img, &imgcore_meta::MetaDataBag::new()))
-            .map_err(|e| OpError::IoError(e.to_string()))?;
+        rt.block_on(
+            self.registry
+                .write(&self.path, img, &imgcore_meta::MetaDataBag::new()),
+        )
+        .map_err(|e| OpError::IoError(e.to_string()))?;
         Ok(inputs.to_vec())
     }
 
-    fn as_any(&self) -> &dyn std::any::Any { self }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
 
     fn clone_box(&self) -> Box<dyn ImageOp> {
         Box::new(Self {

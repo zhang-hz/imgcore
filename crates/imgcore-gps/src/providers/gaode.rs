@@ -26,13 +26,12 @@ impl GeocodeProvider for GaodeProvider {
             "https://restapi.amap.com/v3/geocode/regeo?location={},{}&key={}&output=json",
             lon, lat, self.api_key
         );
-        let resp = reqwest::get(&url)
-            .await
-            .map_err(|e| GpsError::Network { reason: e.to_string() })?;
-        let json: serde_json::Value = resp
-            .json()
-            .await
-            .map_err(|e| GpsError::Network { reason: e.to_string() })?;
+        let resp = reqwest::get(&url).await.map_err(|e| GpsError::Network {
+            reason: e.to_string(),
+        })?;
+        let json: serde_json::Value = resp.json().await.map_err(|e| GpsError::Network {
+            reason: e.to_string(),
+        })?;
 
         if let Some(regeo) = json.get("regeocode") {
             let addr = regeo
@@ -73,34 +72,29 @@ impl GeocodeProvider for GaodeProvider {
             ("key", &self.api_key),
             ("output", "json"),
         ];
-        let url = reqwest::Url::parse_with_params(
-            "https://restapi.amap.com/v3/geocode/geo",
-            params,
-        )
-        .map_err(|e| GpsError::Network { reason: e.to_string() })?;
+        let url =
+            reqwest::Url::parse_with_params("https://restapi.amap.com/v3/geocode/geo", params)
+                .map_err(|e| GpsError::Network {
+                    reason: e.to_string(),
+                })?;
 
-        let resp = reqwest::get(url)
-            .await
-            .map_err(|e| GpsError::Network { reason: e.to_string() })?;
-        let json: serde_json::Value = resp
-            .json()
-            .await
-            .map_err(|e| GpsError::Network { reason: e.to_string() })?;
+        let resp = reqwest::get(url).await.map_err(|e| GpsError::Network {
+            reason: e.to_string(),
+        })?;
+        let json: serde_json::Value = resp.json().await.map_err(|e| GpsError::Network {
+            reason: e.to_string(),
+        })?;
 
         if let Some(geocodes) = json.get("geocodes").and_then(|v| v.as_array()) {
             if let Some(first) = geocodes.first() {
                 if let Some(location) = first.get("location").and_then(|v| v.as_str()) {
                     let parts: Vec<&str> = location.split(',').collect();
                     if parts.len() == 2 {
-                        let lon: f64 = parts[0].parse().map_err(|_| {
-                            GpsError::InvalidCoord {
-                                value: format!("invalid location: {}", location),
-                            }
+                        let lon: f64 = parts[0].parse().map_err(|_| GpsError::InvalidCoord {
+                            value: format!("invalid location: {}", location),
                         })?;
-                        let lat: f64 = parts[1].parse().map_err(|_| {
-                            GpsError::InvalidCoord {
-                                value: format!("invalid location: {}", location),
-                            }
+                        let lat: f64 = parts[1].parse().map_err(|_| GpsError::InvalidCoord {
+                            value: format!("invalid location: {}", location),
                         })?;
                         return Ok(Coordinates { lat, lon });
                     }

@@ -4,7 +4,7 @@ use imgcore_meta::MetaDataBag;
 use serde_json::Value;
 use std::path::Path;
 
-use crate::{ImageWriter, IoResult, IoError};
+use crate::{ImageWriter, IoError, IoResult};
 
 /// 基于 `image` crate 的标准图像编码器。
 pub struct StdImageWriter;
@@ -30,18 +30,27 @@ impl StdImageWriter {
 
 #[async_trait]
 impl ImageWriter for StdImageWriter {
-    fn format_name(&self) -> &'static str { "standard" }
+    fn format_name(&self) -> &'static str {
+        "standard"
+    }
 
     fn supported_extensions(&self) -> &[&'static str] {
         &["jpg", "jpeg", "png", "tif", "tiff", "webp", "bmp"]
     }
 
-    async fn write(&self, path: &Path, image: &SharedImage, _meta: &MetaDataBag, params: &Value) -> IoResult<()> {
+    async fn write(
+        &self,
+        path: &Path,
+        image: &SharedImage,
+        _meta: &MetaDataBag,
+        params: &Value,
+    ) -> IoResult<()> {
         use image::ImageFormat;
         use std::fs::File;
         use std::io::BufWriter;
 
-        let ext = path.extension()
+        let ext = path
+            .extension()
             .and_then(|s| s.to_str())
             .unwrap_or("png")
             .to_lowercase();
@@ -58,16 +67,29 @@ impl ImageWriter for StdImageWriter {
 
         // --- 读取编码参数 ---
         let quality = params.get("quality").and_then(|v| v.as_i64()).unwrap_or(92) as u8;
-        let _progressive = params.get("progressive").and_then(|v| v.as_bool()).unwrap_or(false);
+        let _progressive = params
+            .get("progressive")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
 
         // JPEG: 通过编码器直接写入（支持 quality 参数）
         if fmt == ImageFormat::Jpeg {
-            let file = File::create(path).map_err(|e| IoError::Io { message: e.to_string() })?;
+            let file = File::create(path).map_err(|e| IoError::Io {
+                message: e.to_string(),
+            })?;
             let writer = BufWriter::new(file);
             let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(writer, quality);
             encoder
-                .encode(&rgba, image.width(), image.height(), image::ExtendedColorType::Rgba8)
-                .map_err(|e| IoError::Encode { format: "standard", reason: e.to_string() })?;
+                .encode(
+                    &rgba,
+                    image.width(),
+                    image.height(),
+                    image::ExtendedColorType::Rgba8,
+                )
+                .map_err(|e| IoError::Encode {
+                    format: "standard",
+                    reason: e.to_string(),
+                })?;
             return Ok(());
         }
 
@@ -77,7 +99,10 @@ impl ImageWriter for StdImageWriter {
         };
         image::DynamicImage::ImageRgba8(rgba_img)
             .save_with_format(path, fmt)
-            .map_err(|e| IoError::Encode { format: "standard", reason: e.to_string() })?;
+            .map_err(|e| IoError::Encode {
+                format: "standard",
+                reason: e.to_string(),
+            })?;
 
         Ok(())
     }

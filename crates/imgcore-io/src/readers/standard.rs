@@ -5,7 +5,7 @@ use serde_json::Value;
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::{ImageReader, IoResult, IoError};
+use crate::{ImageReader, IoError, IoResult};
 
 /// 基于 `image` crate 的标准图像解码器。
 ///
@@ -35,19 +35,27 @@ impl StdImageReader {
 
 #[async_trait]
 impl ImageReader for StdImageReader {
-    fn format_name(&self) -> &'static str { "standard" }
+    fn format_name(&self) -> &'static str {
+        "standard"
+    }
 
     fn can_read(&self, path: &Path) -> bool {
         path.extension()
             .and_then(|s| s.to_str())
-            .map(|s| matches!(s.to_lowercase().as_str(),
-                "jpg" | "jpeg" | "png" | "tif" | "tiff" | "webp" | "bmp"))
+            .map(|s| {
+                matches!(
+                    s.to_lowercase().as_str(),
+                    "jpg" | "jpeg" | "png" | "tif" | "tiff" | "webp" | "bmp"
+                )
+            })
             .unwrap_or(false)
     }
 
     async fn read(&self, path: &Path, _params: &Value) -> IoResult<(SharedImage, MetaDataBag)> {
-        let img = image::open(path)
-            .map_err(|e| IoError::Decode { format: "standard", reason: e.to_string() })?;
+        let img = image::open(path).map_err(|e| IoError::Decode {
+            format: "standard",
+            reason: e.to_string(),
+        })?;
         let f32_img = Self::dynamic_to_f32(&img)?;
         Ok((Arc::new(f32_img), MetaDataBag::new()))
     }

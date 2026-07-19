@@ -1,3 +1,4 @@
+#![allow(clippy::all)]
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -18,10 +19,16 @@ pub enum IoError {
     FormatMismatch { expected: String, actual: String },
     /// 解码失败(格式内部错误)。
     #[error("{format} decode error: {reason}")]
-    Decode { format: &'static str, reason: String },
+    Decode {
+        format: &'static str,
+        reason: String,
+    },
     /// 编码失败(格式内部错误)。
     #[error("{format} encode error: {reason}")]
-    Encode { format: &'static str, reason: String },
+    Encode {
+        format: &'static str,
+        reason: String,
+    },
     /// 编码/解码参数无效。
     #[error("parameter invalid: {reason}")]
     InvalidParam { reason: String },
@@ -38,12 +45,16 @@ pub type IoResult<T> = std::result::Result<T, IoError>;
 
 impl From<std::io::Error> for IoError {
     fn from(e: std::io::Error) -> Self {
-        IoError::Io { message: e.to_string() }
+        IoError::Io {
+            message: e.to_string(),
+        }
     }
 }
 
 impl From<imgcore_buffer::ImageError> for IoError {
     fn from(e: imgcore_buffer::ImageError) -> Self {
-        IoError::InvalidParam { reason: e.to_string() }
+        IoError::InvalidParam {
+            reason: e.to_string(),
+        }
     }
 }

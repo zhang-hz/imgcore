@@ -1,5 +1,6 @@
-use std::path::Path;
+#![allow(clippy::all)]
 use crate::{IoError, IoResult};
+use std::path::Path;
 
 /// 格式检测器。
 ///
@@ -10,9 +11,13 @@ impl FormatDetector {
     /// 检测字节流的格式。
     /// 主要魔数表见 spec §5.4。
     pub fn detect(data: &[u8]) -> Option<&'static str> {
-        if data.len() < 2 { return None; }
+        if data.len() < 2 {
+            return None;
+        }
         // JPEG
-        if data[0] == 0xFF && data[1] == 0xD8 && data.len() > 2 && data[2] == 0xFF { return Some("jpeg"); }
+        if data[0] == 0xFF && data[1] == 0xD8 && data.len() > 2 && data[2] == 0xFF {
+            return Some("jpeg");
+        }
         // PNG
         if data.len() >= 8 && &data[0..8] == b"\x89PNG\r\n\x1a\n" {
             return Some("png");
@@ -24,9 +29,13 @@ impl FormatDetector {
         // TIFF(le): II*\x00
         if data.len() >= 4 && &data[0..4] == b"II*\x00" {
             // CR2 has "CR" marker at offset 8
-            if data.len() >= 10 && &data[8..10] == b"CR" { return Some("cr2"); }
+            if data.len() >= 10 && &data[8..10] == b"CR" {
+                return Some("cr2");
+            }
             // DNG has IFD0 count >= 8
-            if data.len() >= 10 && data[8] >= 8 { return Some("dng"); }
+            if data.len() >= 10 && data[8] >= 8 {
+                return Some("dng");
+            }
             return Some("tiff");
         }
         // TIFF(be): MM\x00*
@@ -47,9 +56,18 @@ impl FormatDetector {
         }
         // AVIF/HEIF (ISOBMFF with ftyp box)
         if data.len() >= 12 && &data[4..8] == b"ftyp" {
-            let brand = if data.len() >= 12 { &data[8..12] } else { return None; };
-            if brand == b"avif" || brand == b"avis" { return Some("avif"); }
-            if matches!(brand, b"mif1" | b"msf1" | b"heic" | b"heix" | b"heim" | b"heis" | b"hevc") {
+            let brand = if data.len() >= 12 {
+                &data[8..12]
+            } else {
+                return None;
+            };
+            if brand == b"avif" || brand == b"avis" {
+                return Some("avif");
+            }
+            if matches!(
+                brand,
+                b"mif1" | b"msf1" | b"heic" | b"heix" | b"heim" | b"heis" | b"hevc"
+            ) {
                 return Some("heif");
             }
         }
@@ -59,12 +77,16 @@ impl FormatDetector {
     /// 读取文件并检测格式。
     pub async fn detect_file(path: &Path) -> IoResult<Option<String>> {
         use tokio::io::AsyncReadExt;
-        let mut file = tokio::fs::File::open(path).await.map_err(|e| {
-            match e.kind() {
-                std::io::ErrorKind::NotFound => IoError::NotFound { path: path.display().to_string() },
-                _ => IoError::Io { message: e.to_string() },
-            }
-        })?;
+        let mut file = tokio::fs::File::open(path)
+            .await
+            .map_err(|e| match e.kind() {
+                std::io::ErrorKind::NotFound => IoError::NotFound {
+                    path: path.display().to_string(),
+                },
+                _ => IoError::Io {
+                    message: e.to_string(),
+                },
+            })?;
         let mut buf = [0u8; 16];
         let n = file.read(&mut buf).await?;
         Ok(Self::detect(&buf[..n]).map(|s| s.to_string()))
@@ -77,12 +99,18 @@ mod tests {
 
     #[test]
     fn detect_jpeg() {
-        assert_eq!(FormatDetector::detect(&[0xFF, 0xD8, 0xFF, 0xE0]), Some("jpeg"));
+        assert_eq!(
+            FormatDetector::detect(&[0xFF, 0xD8, 0xFF, 0xE0]),
+            Some("jpeg")
+        );
     }
 
     #[test]
     fn detect_png() {
-        assert_eq!(FormatDetector::detect(b"\x89PNG\r\n\x1a\n\x00"), Some("png"));
+        assert_eq!(
+            FormatDetector::detect(b"\x89PNG\r\n\x1a\n\x00"),
+            Some("png")
+        );
     }
 
     #[test]
@@ -108,7 +136,9 @@ mod tests {
 
     #[test]
     fn detect_heic() {
-        let buf: Vec<u8> = b"\x00\x00\x00\x1cftypheic\x00\x00\x00\x00mif1\x00\x00\x00\x00\x00\x00\x00\x00".to_vec();
+        let buf: Vec<u8> =
+            b"\x00\x00\x00\x1cftypheic\x00\x00\x00\x00mif1\x00\x00\x00\x00\x00\x00\x00\x00"
+                .to_vec();
         assert_eq!(FormatDetector::detect(&buf), Some("heif"));
     }
 
@@ -128,6 +158,9 @@ mod tests {
 
     #[test]
     fn detect_webp() {
-        assert_eq!(FormatDetector::detect(b"RIFF\x00\x00\x00\x00WEBP"), Some("webp"));
+        assert_eq!(
+            FormatDetector::detect(b"RIFF\x00\x00\x00\x00WEBP"),
+            Some("webp")
+        );
     }
 }

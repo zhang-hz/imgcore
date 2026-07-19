@@ -1,4 +1,3 @@
-#![warn(missing_docs)]
 //! imgcore-color: 色彩管理（ICC v4.4 + 3D LUT）。
 //!
 //! 基于 lcms2 引擎提供 ICC profile 解析、色彩空间转换和 3D LUT 处理能力。

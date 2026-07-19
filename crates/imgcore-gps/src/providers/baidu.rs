@@ -27,13 +27,12 @@ impl GeocodeProvider for BaiduProvider {
             "https://api.map.baidu.com/reverse_geocoding/v3/?ak={}&output=json&coordtype=wgs84ll&location={},{}",
             self.api_key, lat, lon
         );
-        let resp = reqwest::get(&url)
-            .await
-            .map_err(|e| GpsError::Network { reason: e.to_string() })?;
-        let json: serde_json::Value = resp
-            .json()
-            .await
-            .map_err(|e| GpsError::Network { reason: e.to_string() })?;
+        let resp = reqwest::get(&url).await.map_err(|e| GpsError::Network {
+            reason: e.to_string(),
+        })?;
+        let json: serde_json::Value = resp.json().await.map_err(|e| GpsError::Network {
+            reason: e.to_string(),
+        })?;
 
         if json.get("status").and_then(|v| v.as_i64()) == Some(0) {
             let result = json.get("result").ok_or(GpsError::MissingField {
@@ -60,13 +59,12 @@ impl GeocodeProvider for BaiduProvider {
             self.api_key,
             urlencoding::encode(address)
         );
-        let resp = reqwest::get(&url)
-            .await
-            .map_err(|e| GpsError::Network { reason: e.to_string() })?;
-        let json: serde_json::Value = resp
-            .json()
-            .await
-            .map_err(|e| GpsError::Network { reason: e.to_string() })?;
+        let resp = reqwest::get(&url).await.map_err(|e| GpsError::Network {
+            reason: e.to_string(),
+        })?;
+        let json: serde_json::Value = resp.json().await.map_err(|e| GpsError::Network {
+            reason: e.to_string(),
+        })?;
 
         if json.get("status").and_then(|v| v.as_i64()) == Some(0) {
             let loc = json["result"]["location"].clone();

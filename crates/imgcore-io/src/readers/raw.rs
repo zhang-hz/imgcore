@@ -5,7 +5,7 @@ use serde_json::Value;
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::{ImageReader, IoResult, IoError};
+use crate::{ImageReader, IoError, IoResult};
 
 /// LibRaw-based RAW image decoder.
 ///
@@ -25,8 +25,23 @@ impl ImageReader for LibRawReader {
             .map(|s| {
                 matches!(
                     s.to_lowercase().as_str(),
-                    "dng" | "cr2" | "cr3" | "nef" | "nrw" | "arw" | "raf" | "orf" | "rw2"
-                        | "pef" | "srw" | "x3f" | "3fr" | "fff" | "mef" | "mos" | "iiq"
+                    "dng"
+                        | "cr2"
+                        | "cr3"
+                        | "nef"
+                        | "nrw"
+                        | "arw"
+                        | "raf"
+                        | "orf"
+                        | "rw2"
+                        | "pef"
+                        | "srw"
+                        | "x3f"
+                        | "3fr"
+                        | "fff"
+                        | "mef"
+                        | "mos"
+                        | "iiq"
                 )
             })
             .unwrap_or(false)
@@ -42,25 +57,26 @@ impl ImageReader for LibRawReader {
             },
         })?;
 
-        let processed = libraw::Processor::new()
-            .process_16bit(&buf)
-            .map_err(|e| IoError::Decode {
-                format: "raw",
-                reason: format!("process: {e}"),
-            })?;
+        let processed =
+            libraw::Processor::new()
+                .process_16bit(&buf)
+                .map_err(|e| IoError::Decode {
+                    format: "raw",
+                    reason: format!("process: {e}"),
+                })?;
 
         let width = processed.width();
         let height = processed.height();
         let total_pixels = width * height;
         let total_components = processed.len() as u32;
-        let colors = total_components
-            .checked_div(total_pixels)
-            .unwrap_or(3);
+        let colors = total_components.checked_div(total_pixels).unwrap_or(3);
 
-        let mut f32_img = ImageF32::new(width, height, 4, ColorSpaceTag::LinearRgb)
-            .map_err(|e| IoError::Decode {
-                format: "raw",
-                reason: e.to_string(),
+        let mut f32_img =
+            ImageF32::new(width, height, 4, ColorSpaceTag::LinearRgb).map_err(|e| {
+                IoError::Decode {
+                    format: "raw",
+                    reason: e.to_string(),
+                }
             })?;
 
         // ProcessedImage<u16> derefs to [u16] — tightly packed pixel data.

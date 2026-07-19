@@ -4,7 +4,7 @@ use imgcore_meta::MetaDataBag;
 use serde_json::Value;
 use std::path::Path;
 
-use crate::{ImageReader, IoResult, IoError};
+use crate::{ImageReader, IoError, IoResult};
 
 /// AVIF 图像解码器。
 ///
@@ -33,8 +33,7 @@ impl ImageReader for AvifReader {
         // 目前，返回 Unsupported。
         Err(IoError::Decode {
             format: "avif",
-            reason: "AVIF decoder not fully implemented yet (requires dav1d integration)"
-                .into(),
+            reason: "AVIF decoder not fully implemented yet (requires dav1d integration)".into(),
         })
     }
 }

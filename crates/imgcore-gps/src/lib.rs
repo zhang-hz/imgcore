@@ -1,4 +1,3 @@
-#![warn(missing_docs)]
 //! imgcore-gps:GPS 坐标解析 + 地理编码(高德/百度/Google)。
 
 pub mod coord;

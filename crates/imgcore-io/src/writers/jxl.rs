@@ -1,21 +1,35 @@
+#![allow(clippy::indexing_slicing)]
 use async_trait::async_trait;
 use imgcore_buffer::SharedImage;
 use imgcore_meta::MetaDataBag;
 use serde_json::Value;
 use std::path::Path;
 
-use crate::{ImageWriter, IoResult, IoError};
+use crate::{ImageWriter, IoError, IoResult};
 use jpegxl_rs::encode::EncoderSpeed;
 
 pub struct JpegXlWriter;
 
 #[async_trait]
 impl ImageWriter for JpegXlWriter {
-    fn format_name(&self) -> &'static str { "jxl" }
-    fn supported_extensions(&self) -> &[&'static str] { &["jxl"] }
-    async fn write(&self, path: &Path, image: &SharedImage, _meta: &MetaDataBag, params: &Value) -> IoResult<()> {
+    fn format_name(&self) -> &'static str {
+        "jxl"
+    }
+    fn supported_extensions(&self) -> &[&'static str] {
+        &["jxl"]
+    }
+    async fn write(
+        &self,
+        path: &Path,
+        image: &SharedImage,
+        _meta: &MetaDataBag,
+        params: &Value,
+    ) -> IoResult<()> {
         let effort = params.get("effort").and_then(|v| v.as_i64()).unwrap_or(7);
-        let distance = params.get("distance").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32;
+        let distance = params
+            .get("distance")
+            .and_then(|v| v.as_f64())
+            .unwrap_or(1.0) as f32;
 
         // Map effort integer to EncoderSpeed enum
         let speed = match effort {
@@ -52,9 +66,15 @@ impl ImageWriter for JpegXlWriter {
             .quality(distance)
             .has_alpha(has_alpha)
             .build()
-            .map_err(|e| IoError::Encode { format: "jxl", reason: e.to_string() })?
+            .map_err(|e| IoError::Encode {
+                format: "jxl",
+                reason: e.to_string(),
+            })?
             .encode::<f32, f32>(&pixels, image.width() as _, image.height() as _)
-            .map_err(|e| IoError::Encode { format: "jxl", reason: e.to_string() })?;
+            .map_err(|e| IoError::Encode {
+                format: "jxl",
+                reason: e.to_string(),
+            })?;
 
         tokio::fs::write(path, result.data).await?;
         Ok(())

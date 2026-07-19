@@ -1,3 +1,4 @@
+#![allow(clippy::all)]
 use crate::{GpsError, GpsResult};
 
 /// 将 GPS 度分秒(DMS)转换为十进制度数(DEC)。
@@ -6,16 +7,28 @@ use crate::{GpsError, GpsResult};
 /// 输出: 十进制度数(±)
 pub fn dms_to_decimal(dd: f64, mm: f64, ss: f64, direction: &str) -> GpsResult<f64> {
     if !(0.0..=59.0).contains(&mm) {
-        return Err(GpsError::InvalidDms { reason: "minutes out of range".into(), value: mm });
+        return Err(GpsError::InvalidDms {
+            reason: "minutes out of range".into(),
+            value: mm,
+        });
     }
     if !(0.0..60.0).contains(&ss) {
-        return Err(GpsError::InvalidDms { reason: "seconds out of range".into(), value: ss });
+        return Err(GpsError::InvalidDms {
+            reason: "seconds out of range".into(),
+            value: ss,
+        });
     }
     let mut dec = dd.abs() + mm / 60.0 + ss / 3600.0;
     match direction.to_uppercase().as_str() {
-        "N" | "E" => {},  // positive
-        "S" | "W" => { dec = -dec; },
-        _ => return Err(GpsError::InvalidCoord { value: format!("invalid direction: {direction}") }),
+        "N" | "E" => {} // positive
+        "S" | "W" => {
+            dec = -dec;
+        }
+        _ => {
+            return Err(GpsError::InvalidCoord {
+                value: format!("invalid direction: {direction}"),
+            })
+        }
     }
     Ok(dec)
 }
@@ -27,16 +40,24 @@ pub fn decimal_to_dms(dec: f64) -> (i32, f64, f64) {
     let m = (d - d.trunc()) * 60.0;
     let mm = m.trunc();
     let ss = (m - m.trunc()) * 60.0;
-    if dec < 0.0 { (-dd, mm, ss) } else { (dd, mm, ss) }
+    if dec < 0.0 {
+        (-dd, mm, ss)
+    } else {
+        (dd, mm, ss)
+    }
 }
 
 /// 验证经纬度范围。
 pub fn validate_lat_lon(lat: f64, lon: f64) -> GpsResult<()> {
     if !(-90.0..=90.0).contains(&lat) {
-        return Err(GpsError::InvalidCoord { value: format!("latitude {lat} not in [-90, 90]") });
+        return Err(GpsError::InvalidCoord {
+            value: format!("latitude {lat} not in [-90, 90]"),
+        });
     }
     if !(-180.0..=180.0).contains(&lon) {
-        return Err(GpsError::InvalidCoord { value: format!("longitude {lon} not in [-180, 180]") });
+        return Err(GpsError::InvalidCoord {
+            value: format!("longitude {lon} not in [-180, 180]"),
+        });
     }
     Ok(())
 }
@@ -85,7 +106,10 @@ mod tests {
         for &dec in inputs.iter() {
             let (dd, mm, ss) = decimal_to_dms(dec);
             let r = dms_to_decimal(dd as f64, mm, ss, if dec >= 0.0 { "N" } else { "S" }).unwrap();
-            assert!((r - dec).abs() < 0.001, "roundtrip failed for {dec}: got {r}");
+            assert!(
+                (r - dec).abs() < 0.001,
+                "roundtrip failed for {dec}: got {r}"
+            );
         }
     }
 

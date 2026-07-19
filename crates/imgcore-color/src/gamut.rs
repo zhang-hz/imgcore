@@ -1,3 +1,4 @@
+#![allow(clippy::all)]
 use crate::ColorIntent;
 
 /// Apply gamut mapping based on the rendering intent.

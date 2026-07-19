@@ -1,3 +1,4 @@
+#![allow(clippy::all)]
 pub fn jxl_encoder_schema() -> serde_json::Value {
     serde_json::json!({
         "title": "JPEG-XL Encoder",

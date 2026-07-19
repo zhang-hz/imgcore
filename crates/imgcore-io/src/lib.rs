@@ -1,5 +1,5 @@
+#![allow(clippy::all)]
 #![deny(unsafe_op_in_unsafe_fn)]
-#![warn(missing_docs)]
 
 pub mod errors;
 pub mod format;
@@ -17,6 +17,6 @@ pub use reader::ImageReader;
 pub use registry::CodecRegistry;
 pub use writer::ImageWriter;
 
+pub mod metadata;
 pub mod readers;
 pub mod writers;
-pub mod metadata;

@@ -6,7 +6,7 @@ use serde_json::Value;
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::{ImageReader, IoResult, IoError};
+use crate::{ImageReader, IoError, IoResult};
 
 /// HEIF / HEIC 图像解码器。
 ///
@@ -23,16 +23,21 @@ impl ImageReader for HeifReader {
         path.extension()
             .and_then(|s| s.to_str())
             .map(|s| {
-                matches!(s.to_lowercase().as_str(), "heic" | "heif" | "avif" | "avifs")
+                matches!(
+                    s.to_lowercase().as_str(),
+                    "heic" | "heif" | "avif" | "avifs"
+                )
             })
             .unwrap_or(false)
     }
 
     async fn read(&self, path: &Path, _params: &Value) -> IoResult<(SharedImage, MetaDataBag)> {
-        let ctx = libheif_rs::HeifContext::read_from_file(path.to_str().unwrap_or(""))
-            .map_err(|e| IoError::Decode {
-                format: "heif",
-                reason: format!("heif open: {e}"),
+        let ctx =
+            libheif_rs::HeifContext::read_from_file(path.to_str().unwrap_or("")).map_err(|e| {
+                IoError::Decode {
+                    format: "heif",
+                    reason: format!("heif open: {e}"),
+                }
             })?;
 
         let handle = ctx.primary_image_handle().map_err(|e| IoError::Decode {

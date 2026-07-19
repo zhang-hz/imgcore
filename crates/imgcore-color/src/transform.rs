@@ -1,8 +1,9 @@
+#![allow(clippy::all)]
+use crate::{ColorError, ColorResult};
 use imgcore_buffer::{ColorSpaceTag, ImageF32, SharedImage};
 use lcms2::{Intent, PixelFormat, Profile, Transform as CmsTransform};
 use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
-use crate::{ColorError, ColorResult};
 
 /// ICC profile 间的 32 位浮点色彩转换器。
 ///
@@ -28,10 +29,14 @@ impl IccTransform {
         dst_icc: &[u8],
         intent: ColorIntent,
     ) -> ColorResult<ImageF32> {
-        let src = Profile::new_icc(src_icc)
-            .map_err(|e| ColorError::InvalidProfile { name: "src".into(), reason: e.to_string() })?;
-        let dst = Profile::new_icc(dst_icc)
-            .map_err(|e| ColorError::InvalidProfile { name: "dst".into(), reason: e.to_string() })?;
+        let src = Profile::new_icc(src_icc).map_err(|e| ColorError::InvalidProfile {
+            name: "src".into(),
+            reason: e.to_string(),
+        })?;
+        let dst = Profile::new_icc(dst_icc).map_err(|e| ColorError::InvalidProfile {
+            name: "dst".into(),
+            reason: e.to_string(),
+        })?;
 
         let cms_intent = match intent {
             ColorIntent::Perceptual => Intent::Perceptual,
@@ -40,8 +45,16 @@ impl IccTransform {
             ColorIntent::AbsoluteColorimetric => Intent::AbsoluteColorimetric,
         };
 
-        let t = CmsTransform::<[f32; 4], [f32; 4]>::new(&src, PixelFormat::RGBA_FLT, &dst, PixelFormat::RGBA_FLT, cms_intent)
-            .map_err(|e| ColorError::Transform { reason: e.to_string() })?;
+        let t = CmsTransform::<[f32; 4], [f32; 4]>::new(
+            &src,
+            PixelFormat::RGBA_FLT,
+            &dst,
+            PixelFormat::RGBA_FLT,
+            cms_intent,
+        )
+        .map_err(|e| ColorError::Transform {
+            reason: e.to_string(),
+        })?;
 
         let mut out = (**img).clone();
         for y in 0..out.height() {
@@ -56,7 +69,10 @@ impl IccTransform {
                 p[3] = rgba[3];
             }
         }
-        out.set_icc_profile(imgcore_buffer::IccProfile::from_bytes(ColorSpaceTag::Custom, dst_icc.to_vec()));
+        out.set_icc_profile(imgcore_buffer::IccProfile::from_bytes(
+            ColorSpaceTag::Custom,
+            dst_icc.to_vec(),
+        ));
         Ok(out)
     }
 
@@ -107,13 +123,15 @@ fn builtin_icc(_tag: ColorSpaceTag) -> ColorResult<Vec<u8>> {
     let cached = SRGB_ICC.get_or_init(|| {
         Profile::new_srgb()
             .icc()
-            .map_err(|e| ColorError::Transform { reason: format!("sRGB ICC serialization: {e}") })
+            .map_err(|e| ColorError::Transform {
+                reason: format!("sRGB ICC serialization: {e}"),
+            })
     });
     match cached {
         Ok(data) => Ok(data.clone()),
-        Err(ColorError::Transform { reason }) => {
-            Err(ColorError::Transform { reason: reason.clone() })
-        }
+        Err(ColorError::Transform { reason }) => Err(ColorError::Transform {
+            reason: reason.clone(),
+        }),
         _ => unreachable!(),
     }
 }

@@ -27,22 +27,22 @@ impl GeocodeProvider for GoogleProvider {
             "https://maps.googleapis.com/maps/api/geocode/json?latlng={},{}&key={}",
             lat, lon, self.api_key
         );
-        let resp = reqwest::get(&url)
-            .await
-            .map_err(|e| GpsError::Network { reason: e.to_string() })?;
-        let json: serde_json::Value = resp
-            .json()
-            .await
-            .map_err(|e| GpsError::Network { reason: e.to_string() })?;
+        let resp = reqwest::get(&url).await.map_err(|e| GpsError::Network {
+            reason: e.to_string(),
+        })?;
+        let json: serde_json::Value = resp.json().await.map_err(|e| GpsError::Network {
+            reason: e.to_string(),
+        })?;
 
         if json.get("status").and_then(|v| v.as_str()) != Some("OK") {
             return Err(GpsError::Auth);
         }
-        let results = json.get("results").and_then(|v| v.as_array()).ok_or(
-            GpsError::MissingField {
-                name: "results".into(),
-            },
-        )?;
+        let results =
+            json.get("results")
+                .and_then(|v| v.as_array())
+                .ok_or(GpsError::MissingField {
+                    name: "results".into(),
+                })?;
         let first = results.first().ok_or(GpsError::MissingField {
             name: "first result".into(),
         })?;
@@ -64,13 +64,12 @@ impl GeocodeProvider for GoogleProvider {
             urlencoding::encode(address),
             self.api_key
         );
-        let resp = reqwest::get(&url)
-            .await
-            .map_err(|e| GpsError::Network { reason: e.to_string() })?;
-        let json: serde_json::Value = resp
-            .json()
-            .await
-            .map_err(|e| GpsError::Network { reason: e.to_string() })?;
+        let resp = reqwest::get(&url).await.map_err(|e| GpsError::Network {
+            reason: e.to_string(),
+        })?;
+        let json: serde_json::Value = resp.json().await.map_err(|e| GpsError::Network {
+            reason: e.to_string(),
+        })?;
 
         let loc = &json["results"][0]["geometry"]["location"];
         let lat = loc["lat"].as_f64().unwrap_or(0.0);
