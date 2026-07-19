@@ -197,7 +197,9 @@ pub async fn run_batch(
                     .library
                     .file(*id)
                     .map(|f| {
-                        let filename = f.path.file_name()
+                        let filename = f
+                            .path
+                            .file_name()
                             .and_then(|s| s.to_str())
                             .unwrap_or("output");
                         (
@@ -260,7 +262,10 @@ pub async fn set_settings(
 // ---------------------------------------------------------------------------
 
 #[tauri::command]
-pub async fn delete_group(group_id: Uuid, wrapper: State<'_, AppStateWrapper>) -> Result<(), String> {
+pub async fn delete_group(
+    group_id: Uuid,
+    wrapper: State<'_, AppStateWrapper>,
+) -> Result<(), String> {
     wrapper.0.state.write().library.delete_group(group_id);
     Ok(())
 }

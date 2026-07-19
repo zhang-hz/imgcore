@@ -86,9 +86,9 @@ impl BatchTask {
         _preset: &Preset,
         _meta: &mut MetaDataBag,
     ) -> Result<Arc<ImageF32>, BatchError> {
+        use crate::parallel::execute_layer_parallel;
         use imgcore_dag::Graph;
         use imgcore_ops_sdk::MemoryInput;
-        use crate::parallel::execute_layer_parallel;
 
         // Build a simple DAG from preset, add input node
         let mut graph = Graph::new();

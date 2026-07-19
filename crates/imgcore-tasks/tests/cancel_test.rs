@@ -5,7 +5,7 @@ use std::thread;
 fn test_cancel_token_thread_safe() {
     let token = CancelToken::new();
     let t2 = token.clone();
-    let h = thread::spawn(move || { t2.is_cancelled() });
+    let h = thread::spawn(move || t2.is_cancelled());
     assert!(!h.join().unwrap());
     token.cancel();
     assert!(token.is_cancelled());
