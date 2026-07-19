@@ -9,7 +9,7 @@ default = ["std", "raw", "jxl", "avif", "heif", "meta"]
 raw = ["dep:libraw-rs"]
 std = ["dep:image"]
 jxl = ["dep:jpegxl-rs"]
-avif = []
+avif = ["dep:ravif"]
 heif = ["dep:libheif-rs"]
 meta = ["dep:exif"]
 
@@ -27,7 +27,7 @@ chrono = { workspace = true }
 
 libraw-rs = { version = "0.0", optional = true }
 jpegxl-rs = { version = "0.15", optional = true, features = ["vendored"] }
-ravif = { version = "0.13", optional = true }
+ravif = { version = "0.13", optional = true, default-features = false }
 libheif-rs = { version = "2", optional = true }
 image = { version = "0.25", optional = true, default-features = false, features = ["jpeg", "png", "tiff", "webp"] }
 exif = { package = "kamadak-exif", version = "0.6", optional = true }

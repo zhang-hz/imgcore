@@ -74,8 +74,13 @@ impl ImageWriter for StdImageWriter {
 
         // JPEG: 通过编码器直接写入（支持 quality 参数）
         if fmt == ImageFormat::Jpeg {
-            let file = File::create(path).map_err(|e| IoError::Io {
-                message: e.to_string(),
+            let file = File::create(path).map_err(|e| {
+                let os_error = e.raw_os_error();
+                IoError::Io {
+                    message: e.to_string(),
+                    kind: format!("{:?}", e.kind()),
+                    os_error,
+                }
             })?;
             let writer = BufWriter::new(file);
             let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(writer, quality);

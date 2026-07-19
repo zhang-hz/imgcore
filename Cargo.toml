@@ -55,6 +55,9 @@ imgcore-buffer = { path = "crates/imgcore-buffer" }
 imgcore-dag = { path = "crates/imgcore-dag" }
 imgcore-ops-builtin = { path = "crates/imgcore-ops-builtin" }
 imgcore-ops-sdk = { path = "crates/imgcore-ops-sdk" }
+imgcore-io = { path = "crates/imgcore-io" }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 insta = { version = "1", features = ["yaml"] }
 proptest = "1"
 
@@ -66,4 +69,9 @@ harness = false
 [[bench]]
 name = "dag_bench"
 path = "benches/dag_bench.rs"
+harness = false
+
+[[bench]]
+name = "io_bench"
+path = "benches/io_bench.rs"
 harness = false

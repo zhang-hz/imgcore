@@ -25,7 +25,7 @@ impl ImageWriter for AvifWriter {
     ) -> IoResult<()> {
         Err(IoError::Encode {
             format: "avif",
-            reason: "AVIF encoder not fully implemented yet (requires ravif/rav1e)".into(),
+            reason: "AVIF encoder not available; use ravif if the avif feature is enabled".into(),
         })
     }
 }

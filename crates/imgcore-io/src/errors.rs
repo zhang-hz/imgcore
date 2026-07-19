@@ -32,8 +32,12 @@ pub enum IoError {
     #[error("parameter invalid: {reason}")]
     InvalidParam { reason: String },
     /// 底层系统 I/O 错误。
-    #[error("I/O error: {message}")]
-    Io { message: String },
+    #[error("I/O error: {message} (kind: {kind:?}, os: {os_error:?})")]
+    Io {
+        message: String,
+        kind: String,
+        os_error: Option<i32>,
+    },
     /// 内存分配失败(图像太大)。
     #[error("memory allocation failed")]
     Memory,
@@ -44,8 +48,11 @@ pub type IoResult<T> = std::result::Result<T, IoError>;
 
 impl From<std::io::Error> for IoError {
     fn from(e: std::io::Error) -> Self {
+        let os_error = e.raw_os_error();
         IoError::Io {
             message: e.to_string(),
+            kind: format!("{:?}", e.kind()),
+            os_error,
         }
     }
 }

@@ -33,7 +33,7 @@ impl ImageReader for AvifReader {
         // 目前，返回 Unsupported。
         Err(IoError::Decode {
             format: "avif",
-            reason: "AVIF decoder not fully implemented yet (requires dav1d integration)".into(),
+            reason: "AVIF decoder not available; use HEIF reader for AVIF files".into(),
         })
     }
 }

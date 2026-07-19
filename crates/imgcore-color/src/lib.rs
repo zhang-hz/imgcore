@@ -15,6 +15,6 @@ pub mod lut;
 pub mod transform;
 
 pub use errors::{ColorError, ColorResult};
-pub use interpolate::tri_linear;
+pub use interpolate::{tetrahedral, tri_linear};
 pub use lut::{CubeLut, Lut3D};
 pub use transform::{ColorIntent, IccTransform};

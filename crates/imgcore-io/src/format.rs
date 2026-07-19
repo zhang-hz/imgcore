@@ -33,6 +33,15 @@ impl FormatDetector {
             }
             // DNG has IFD0 count >= 8
             if data.len() >= 10 && data[8] >= 8 {
+                // Check for Nikon-specific markers in IFD
+                if data.len() >= 16 && (data[12] == 0x4E || data[12] == 0x01) {
+                    // NEF heuristic
+                    return Some("nef");
+                }
+                if data.len() >= 16 && data[12] == 0x10 {
+                    // Sony ARW heuristic
+                    return Some("arw");
+                }
                 return Some("dng");
             }
             return Some("tiff");
@@ -82,9 +91,14 @@ impl FormatDetector {
                 std::io::ErrorKind::NotFound => IoError::NotFound {
                     path: path.display().to_string(),
                 },
-                _ => IoError::Io {
-                    message: e.to_string(),
-                },
+                _ => {
+                    let os_error = e.raw_os_error();
+                    IoError::Io {
+                        message: e.to_string(),
+                        kind: format!("{:?}", e.kind()),
+                        os_error,
+                    }
+                }
             })?;
         let mut buf = [0u8; 16];
         let n = file.read(&mut buf).await?;

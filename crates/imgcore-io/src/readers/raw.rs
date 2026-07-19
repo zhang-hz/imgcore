@@ -52,9 +52,14 @@ impl ImageReader for LibRawReader {
             std::io::ErrorKind::NotFound => IoError::NotFound {
                 path: path.to_string_lossy().to_string(),
             },
-            _ => IoError::Io {
-                message: e.to_string(),
-            },
+            _ => {
+                let os_error = e.raw_os_error();
+                IoError::Io {
+                    message: e.to_string(),
+                    kind: format!("{:?}", e.kind()),
+                    os_error,
+                }
+            }
         })?;
 
         let processed =
