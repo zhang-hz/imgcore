@@ -55,3 +55,18 @@ async fn test_std_read_nonexistent() {
     let r = reader.read(Path::new("/nonexistent/file.jpg"), &serde_json::json!({})).await;
     assert!(r.is_err());
 }
+
+#[tokio::test]
+async fn test_jpegxl_decode() {
+    let reader = imgcore_io::readers::jxl::JpegXlReader;
+    let path = Path::new("tests/fixtures/sample.jxl");
+    if !path.exists() {
+        eprintln!("skip: sample.jxl fixture not found");
+        return;
+    }
+    let result = reader.read(path, &serde_json::json!({})).await;
+    assert!(result.is_ok(), "JXL decode: {:?}", result.err());
+    let (img, _) = result.unwrap();
+    assert!(img.width() > 0);
+    assert_eq!(img.channels(), 4);
+}
