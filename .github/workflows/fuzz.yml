@@ -10,4 +10,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@nightly
       - run: cargo install cargo-fuzz
-      - run: cargo fuzz run schema_parser -- -runs=100000 || true
+      - name: "Run fuzz target: schema_parser"
+        run: cargo fuzz run schema_parser -- -runs=100000
+      - name: "Run fuzz target: manifest_parser"
+        run: cargo fuzz run manifest_parser -- -runs=100000
+      - name: "Run fuzz target: dag_serde"
+        run: cargo fuzz run dag_serde -- -runs=100000
+      - name: "Run fuzz target: abi_parser"
+        run: cargo fuzz run abi_parser -- -runs=100000
+      - name: "Run fuzz target: exif_parser"
+        run: cargo fuzz run exif_parser -- -runs=100000
+      - name: "Run fuzz target: color_space_lcms"
+        run: cargo fuzz run color_space_lcms -- -runs=100000

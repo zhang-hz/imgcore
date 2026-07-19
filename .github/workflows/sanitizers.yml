@@ -1,0 +1,58 @@
+name: Sanitizers
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Run weekly on Sundays
+    - cron: "0 4 * * 0"
+
+jobs:
+  asan:
+    name: AddressSanitizer
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: rust-src
+      - name: Install Linux deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lcms2-dev
+      - name: Build with ASAN
+        env:
+          RUSTFLAGS: "-Z sanitizer=address"
+          # Use stable ABI for std
+          RUSTDOCFLAGS: "-Z sanitizer=address"
+        run: |
+          cargo +nightly build --workspace --all-targets
+      - name: Test with ASAN
+        env:
+          RUSTFLAGS: "-Z sanitizer=address"
+          ASAN_OPTIONS: "detect_odr_violation=0"
+        run: |
+          cargo +nightly test --workspace
+
+  tsan:
+    name: ThreadSanitizer
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: rust-src
+      - name: Install Linux deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lcms2-dev
+      - name: Build with TSAN
+        env:
+          RUSTFLAGS: "-Z sanitizer=thread"
+        run: |
+          cargo +nightly build --workspace --all-targets
+      - name: Test with TSAN
+        env:
+          RUSTFLAGS: "-Z sanitizer=thread"
+          TSAN_OPTIONS: "halt_on_error=1"
+        run: |
+          cargo +nightly test --workspace
