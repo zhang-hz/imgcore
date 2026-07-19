@@ -4,7 +4,7 @@
 //! error paths for invalid manifests and missing plugins. Implemented per
 //! spec §8.10.
 
-use imgcore_plugin::{ABI_VERSION, LoadedPlugin, PluginManifest, PluginRegistry};
+use imgcore_plugin::{LoadedPlugin, PluginManifest, PluginRegistry, ABI_VERSION};
 use imgcore_test_utils::MockPlugin;
 use std::path::Path;
 
@@ -28,7 +28,8 @@ fn e2e_c1_manifest_supports_abi_correct() {
 #[test]
 fn e2e_c1_manifest_min_max_range() {
     let mp = MockPlugin::create("wide_abi");
-    let manifest_json = r#"{"name":"wide_abi","version":"0.1.0","abi_min":1,"abi_max":5,"provides":[]}"#;
+    let manifest_json =
+        r#"{"name":"wide_abi","version":"0.1.0","abi_min":1,"abi_max":5,"provides":[]}"#;
     std::fs::write(&mp.manifest_path, manifest_json).expect("write manifest");
     let bytes = std::fs::read(&mp.manifest_path).expect("read manifest");
     let m = PluginManifest::from_json(&bytes).expect("parse manifest");
@@ -48,7 +49,10 @@ fn e2e_c1_plugin_registry_insert_get() {
     // Construct an empty registry; insertion requires a real `LoadedPlugin`,
     // but we exercise the empty/iter paths here.
     let registry = PluginRegistry::new();
-    assert!(registry.iter().next().is_none(), "empty registry has no plugins");
+    assert!(
+        registry.iter().next().is_none(),
+        "empty registry has no plugins"
+    );
     assert!(registry.get("any").is_none(), "missing name returns None");
 }
 

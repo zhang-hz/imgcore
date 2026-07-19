@@ -16,8 +16,7 @@ fn make_test_img() -> Arc<ImageF32> {
     let mut img = ImageF32::new(8, 8, 4, ColorSpaceTag::LinearRgb).unwrap();
     for y in 0..8u32 {
         for x in 0..8u32 {
-            img.pixel_mut(x, y)
-                .copy_from_slice(&[0.5, 0.5, 0.5, 1.0]);
+            img.pixel_mut(x, y).copy_from_slice(&[0.5, 0.5, 0.5, 1.0]);
         }
     }
     Arc::new(img)
@@ -91,7 +90,10 @@ fn e2e_c2_cache_reuse() {
     let input = g.add_node(Box::new(MemoryInput::new("in", img)));
     executor::evaluate_graph(&mut g).expect("first eval");
     let cached_first = g.get_node(input).unwrap().cached.clone();
-    assert!(cached_first.is_some(), "after eval, cache should be populated");
+    assert!(
+        cached_first.is_some(),
+        "after eval, cache should be populated"
+    );
     executor::evaluate_graph(&mut g).expect("second eval");
     let cached_second = g.get_node(input).unwrap().cached.clone();
     assert!(cached_second.is_some(), "second eval still populated");

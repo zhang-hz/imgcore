@@ -12,7 +12,10 @@ fn e2e_c6_histogram_all_zeros() {
     let img = ImageF32::new(8, 8, 4, ColorSpaceTag::LinearRgb).unwrap();
     let h = ImageInspector::histogram(&img, 64);
     assert_eq!(h.bins, 64);
-    assert_eq!(h.red[0], 64, "all-zero image should have all red samples in bin 0");
+    assert_eq!(
+        h.red[0], 64,
+        "all-zero image should have all red samples in bin 0"
+    );
     assert_eq!(h.red[63], 0, "no samples in the top bin");
 }
 
@@ -22,8 +25,7 @@ fn e2e_c6_histogram_all_ones() {
     let mut img = ImageF32::new(8, 8, 4, ColorSpaceTag::LinearRgb).unwrap();
     for y in 0..8u32 {
         for x in 0..8u32 {
-            img.pixel_mut(x, y)
-                .copy_from_slice(&[1.0, 1.0, 1.0, 1.0]);
+            img.pixel_mut(x, y).copy_from_slice(&[1.0, 1.0, 1.0, 1.0]);
         }
     }
     let h = ImageInspector::histogram(&img, 64);
@@ -69,8 +71,7 @@ fn e2e_c6_region_stats_roi_partial() {
     // Fill top-left 4x4 with 0.5 RGB, alpha 1.0; leave the rest at zero.
     for y in 0..4u32 {
         for x in 0..4u32 {
-            img.pixel_mut(x, y)
-                .copy_from_slice(&[0.5, 0.5, 0.5, 1.0]);
+            img.pixel_mut(x, y).copy_from_slice(&[0.5, 0.5, 0.5, 1.0]);
         }
     }
     let roi = Rect {
@@ -125,5 +126,9 @@ fn e2e_c6_region_stats_extreme_roi() {
         height: 100,
     };
     let stats = ImageInspector::region_stats(&img, Some(roi));
-    assert_eq!(stats.count, 4 * 4 * 4, "clamped ROI should cover whole image");
+    assert_eq!(
+        stats.count,
+        4 * 4 * 4,
+        "clamped ROI should cover whole image"
+    );
 }

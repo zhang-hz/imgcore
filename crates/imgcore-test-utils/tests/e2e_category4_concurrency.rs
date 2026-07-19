@@ -31,8 +31,7 @@ fn e2e_c4_shared_image_multi_reader() {
 
 #[test]
 fn e2e_c4_cow_clone_for_write_single_owner_zero_copy() {
-    let img: SharedImage =
-        Arc::new(ImageF32::new(10, 10, 4, ColorSpaceTag::LinearRgb).unwrap());
+    let img: SharedImage = Arc::new(ImageF32::new(10, 10, 4, ColorSpaceTag::LinearRgb).unwrap());
     assert_eq!(Arc::strong_count(&img), 1);
     let cloned = imgcore_buffer::cow_clone_for_write(&img).unwrap();
     // Single-owner: cow_clone_for_write hands back the same Arc.
@@ -42,8 +41,7 @@ fn e2e_c4_cow_clone_for_write_single_owner_zero_copy() {
 
 #[test]
 fn e2e_c4_cow_clone_for_write_multi_owner_clones() {
-    let img: SharedImage =
-        Arc::new(ImageF32::new(10, 10, 4, ColorSpaceTag::LinearRgb).unwrap());
+    let img: SharedImage = Arc::new(ImageF32::new(10, 10, 4, ColorSpaceTag::LinearRgb).unwrap());
     // Hold an extra reference so strong_count > 1.
     let _s2 = Arc::clone(&img);
     let cloned = imgcore_buffer::cow_clone_for_write(&img).unwrap();

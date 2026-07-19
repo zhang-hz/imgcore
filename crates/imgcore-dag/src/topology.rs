@@ -25,7 +25,13 @@ pub fn topo_layers(graph: &Graph) -> DagResult<Vec<Vec<NodeId>>> {
     // predecessors (decremented as we assign layers).
     let mut remaining: HashMap<petgraph::graph::NodeIndex, usize> = HashMap::new();
     for idx in graph.inner.node_indices() {
-        remaining.insert(idx, graph.inner.neighbors_directed(idx, petgraph::Direction::Incoming).count());
+        remaining.insert(
+            idx,
+            graph
+                .inner
+                .neighbors_directed(idx, petgraph::Direction::Incoming)
+                .count(),
+        );
     }
 
     let mut layers: Vec<Vec<NodeId>> = Vec::new();
@@ -48,7 +54,10 @@ pub fn topo_layers(graph: &Graph) -> DagResult<Vec<Vec<NodeId>>> {
             visited.insert(idx);
             layer_ids.push(graph.inner[idx]);
             // decrement remaining in-degree of downstream nodes
-            for succ in graph.inner.neighbors_directed(idx, petgraph::Direction::Outgoing) {
+            for succ in graph
+                .inner
+                .neighbors_directed(idx, petgraph::Direction::Outgoing)
+            {
                 if let Some(d) = remaining.get_mut(&succ) {
                     *d = d.saturating_sub(1);
                 }
