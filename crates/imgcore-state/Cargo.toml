@@ -1,0 +1,19 @@
+# crates/imgcore-state/Cargo.toml
+[package]
+name = "imgcore-state"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = "1"
+thiserror = { workspace = true }
+tracing = { workspace = true }
+chrono = { workspace = true }
+uuid = { version = "1", features = ["v4", "serde"] }
+imgcore-meta = { path = "../imgcore-meta" }
+imgcore-dag = { path = "../imgcore-dag" }
+
+[dev-dependencies]
+tempfile = "3"
