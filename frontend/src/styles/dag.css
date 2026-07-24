@@ -1,0 +1,81 @@
+/* ===== React Flow DAG Editor Styles ===== */
+
+.react-flow {
+  --xy-node-border-default: var(--color-border-default);
+  --xy-node-background-color-default: var(--color-bg-secondary);
+  --xy-node-color-default: var(--color-text-primary);
+  --xy-handle-background-color-default: var(--color-accent);
+  --xy-handle-border-color-default: var(--color-accent);
+  --xy-selection-background-color-default: var(--color-accent-subtle);
+  --xy-selection-border-color-default: var(--color-accent);
+  --xy-edge-stroke-default: var(--color-border-hover);
+  --xy-edge-stroke-selected-default: var(--color-accent);
+  --xy-attribution-background-color-default: transparent;
+  --xy-minimap-background-color-default: var(--color-bg-primary);
+  --xy-minimap-node-color-default: var(--color-bg-tertiary);
+  --xy-background-color-default: var(--color-bg-primary);
+  --xy-background-pattern-dot-color-default: var(--color-canvas-dot);
+}
+
+.react-flow__node {
+  cursor: pointer;
+  border-radius: var(--border-radius-m);
+  border: var(--border-width-default) solid var(--color-border-default);
+  font-family: var(--font-family);
+  font-size: var(--font-size-m);
+  min-width: 120px;
+}
+
+.react-flow__node.selected {
+  border-color: var(--color-border-focus);
+  box-shadow: var(--shadow-s);
+}
+
+.react-flow__handle {
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--color-accent);
+  background: var(--color-bg-primary);
+}
+
+.react-flow__handle:hover {
+  background: var(--color-accent);
+}
+
+.react-flow__edge-path {
+  stroke-width: 2;
+}
+
+.react-flow__edge.selected .react-flow__edge-path {
+  stroke: var(--color-accent);
+  stroke-width: 3;
+}
+
+.react-flow__controls {
+  box-shadow: var(--shadow-m);
+  border-radius: var(--border-radius-m);
+  overflow: hidden;
+}
+
+.react-flow__controls-button {
+  background: var(--color-bg-secondary);
+  border: none;
+  color: var(--color-text-primary);
+  fill: var(--color-text-primary);
+  width: 28px;
+  height: 28px;
+}
+
+.react-flow__controls-button:hover {
+  background: var(--color-bg-hover);
+}
+
+.react-flow__minimap {
+  border-radius: var(--border-radius-m);
+  box-shadow: var(--shadow-m);
+  overflow: hidden;
+}
+
+.react-flow__background {
+  background-color: var(--color-bg-primary);
+}

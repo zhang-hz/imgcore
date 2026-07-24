@@ -1,1 +1,113 @@
-/* Theme styles for imgcore frontend */
+/* ===== imgcore Design Tokens ===== */
+/* Spec §3 — all color/border/text tokens */
+
+:root {
+  /* --- Colors --- */
+  --color-bg-primary: #1a1a1e;
+  --color-bg-secondary: #252529;
+  --color-bg-tertiary: #2e2e34;
+  --color-bg-surface: #3a3a40;
+  --color-bg-hover: #45454d;
+  --color-bg-active: #50505a;
+
+  --color-text-primary: #f0f0f0;
+  --color-text-secondary: #b0b0b8;
+  --color-text-tertiary: #808088;
+  --color-text-disabled: #55555e;
+
+  --color-accent: #4a9eff;
+  --color-accent-hover: #3a8eef;
+  --color-accent-active: #2a7edf;
+  --color-accent-subtle: rgba(74, 158, 255, 0.15);
+
+  --color-success: #34c759;
+  --color-warning: #ff9f0a;
+  --color-error: #ff453a;
+  --color-info: #5ac8fa;
+
+  --color-override: #ffd60a;
+  --color-override-bg: rgba(255, 214, 10, 0.12);
+
+  --color-border-default: #3a3a40;
+  --color-border-hover: #50505a;
+  --color-border-focus: #4a9eff;
+  --color-border-error: #ff453a;
+
+  --color-canvas-dot: #2e2e34;
+  --color-canvas-grid: #252529;
+
+  /* --- Spacing --- */
+  --spacing-xxs: 2px;
+  --spacing-xs: 4px;
+  --spacing-s: 8px;
+  --spacing-m: 12px;
+  --spacing-l: 16px;
+  --spacing-xl: 24px;
+  --spacing-xxl: 32px;
+
+  /* --- Typography --- */
+  --font-family: 'Segoe UI', 'SF Pro Text', system-ui, -apple-system, sans-serif;
+  --font-size-xs: 10px;
+  --font-size-s: 11px;
+  --font-size-m: 12px;
+  --font-size-l: 13px;
+  --font-size-xl: 14px;
+  --font-size-xxl: 16px;
+  --font-size-title: 20px;
+
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 700;
+
+  /* --- Borders --- */
+  --border-radius-s: 3px;
+  --border-radius-m: 6px;
+  --border-radius-l: 8px;
+  --border-radius-circle: 50%;
+
+  --border-width-default: 1px;
+  --border-width-focus: 2px;
+
+  /* --- Shadows --- */
+  --shadow-s: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-m: 0 2px 8px rgba(0, 0, 0, 0.4);
+  --shadow-l: 0 4px 16px rgba(0, 0, 0, 0.5);
+
+  /* --- Transitions --- */
+  --transition-fast: 100ms ease;
+  --transition-normal: 200ms ease;
+
+  /* --- Layout --- */
+  --titlebar-height: 32px;
+  --statusbar-height: 24px;
+  --toolbar-height: 36px;
+  --filmstrip-width: 240px;
+  --panel-width: 320px;
+  --sidebar-collapsed-width: 0px;
+}
+
+/* --- Scrollbar --- */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--color-bg-primary);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--color-bg-surface);
+  border-radius: var(--border-radius-m);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-bg-hover);
+}
+
+/* --- Selection --- */
+::selection {
+  background: var(--color-accent-subtle);
+  color: var(--color-text-primary);
+}
