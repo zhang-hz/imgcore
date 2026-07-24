@@ -1,6 +1,6 @@
 import { makeStyles } from '@fluentui/react-components';
 import type { FunctionComponent } from 'react';
-import { useCallback, useRef } from 'react';
+import { useCallback, useRef, useEffect } from 'react';
 import {
   ReactFlow,
   ReactFlowProvider,
@@ -108,17 +108,20 @@ export const PipelineEditor: FunctionComponent = () => {
   );
 
   // Sync store -> ReactFlow when store changes externally
-  const storeVersion = JSON.stringify(storeNodes) + JSON.stringify(storeEdges);
-  const prevStoreVersion = useRef(storeVersion);
-  if (storeVersion !== prevStoreVersion.current) {
-    prevStoreVersion.current = storeVersion;
-    setNodesState(
-      storeNodes.map((n) =>
-        toRfNode(n as unknown as { id: string; type: string; position: { x: number; y: number }; data: DagNodeData }),
-      ),
-    );
-    setEdgesState(storeEdges.map((e) => toRfEdge(e)));
-  }
+  const prevStoreVersion = useRef('');
+
+  useEffect(() => {
+    const storeVersion = JSON.stringify(storeNodes) + JSON.stringify(storeEdges);
+    if (storeVersion !== prevStoreVersion.current) {
+      prevStoreVersion.current = storeVersion;
+      setNodesState(
+        storeNodes.map((n) =>
+          toRfNode(n as unknown as { id: string; type: string; position: { x: number; y: number }; data: DagNodeData }),
+        ),
+      );
+      setEdgesState(storeEdges.map((e) => toRfEdge(e)));
+    }
+  }, [storeNodes, storeEdges, setNodesState, setEdgesState]);
 
   // Wrap onNodesChange to sync structural changes (remove) back to store
   const handleNodesChange = useCallback(
