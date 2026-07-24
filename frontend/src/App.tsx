@@ -6,9 +6,11 @@ import { EditLayout } from './components/layout/EditLayout';
 import { BatchLayout } from './components/layout/BatchLayout';
 import { SettingsDialog } from './components/settings/SettingsDialog';
 import { useAppStore } from './stores/useAppStore';
+import { useSettingsStore } from './stores/useSettingsStore';
 import { useKeyboard, type KeyBinding } from './hooks/useKeyboard';
 import { usePipelineStore } from './stores/usePipelineStore';
 import { useFilmstripStore } from './stores/useFilmstripStore';
+import { useAppEvents } from './hooks/useTauriEvent';
 
 const useStyles = makeStyles({
   root: {
@@ -38,6 +40,24 @@ export function App() {
     const handler = () => setSettingsOpen(true);
     window.addEventListener('imgcore:open-settings', handler);
     return () => window.removeEventListener('imgcore:open-settings', handler);
+  }, []);
+
+  // Wire up all Tauri events to their respective Zustand stores
+  useAppEvents();
+
+  // Tauri backend initialization — load initial data
+  useEffect(() => {
+    const initialize = async () => {
+      try {
+        const { invoke } = await import('@tauri-apps/api/core');
+        const files = await invoke('list_files');
+        useAppStore.getState().setLibrary(files as any[]);
+        await useSettingsStore.getState().loadSettings();
+      } catch (e) {
+        console.warn('Tauri backend not available, running in standalone mode:', e);
+      }
+    };
+    initialize();
   }, []);
 
   // Keyboard shortcut store selectors

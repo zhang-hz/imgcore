@@ -1,6 +1,10 @@
-import { useEffect, useRef, useCallback } from 'react';
+import { useEffect, useRef } from 'react';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type { AppEvent } from '../types/events';
+import { useBatchStore } from '../stores/useBatchStore';
+import { useAppStore } from '../stores/useAppStore';
+import { useSettingsStore } from '../stores/useSettingsStore';
+import { useFilmstripStore } from '../stores/useFilmstripStore';
 
 export type EventHandler<T = unknown> = (payload: T) => void;
 
@@ -25,16 +29,49 @@ export function useTauriEvent<T = unknown>(eventName: string, handler: EventHand
   }, [eventName]);
 }
 
-/** Listen to all imgcore app events */
+/** Listen to all imgcore app events and route to respective stores */
 export function useAppEvents() {
-  const handleBatchProgress = useCallback((payload: unknown) => {
-    const event = payload as AppEvent;
-    if (event.kind === 'batch_progress') {
-      // Will be wired to useBatchStore in T30
+  useTauriEvent<AppEvent>('app_event', (payload) => {
+    switch (payload.kind) {
+      case 'batch_progress': {
+        const { batchId, success, failed } = payload.progress;
+        useBatchStore.getState().updateJobState(batchId, 'running');
+        for (let i = 0; i < success; i++) {
+          useBatchStore.getState().incrementCompleted(batchId);
+        }
+        for (let i = 0; i < failed; i++) {
+          useBatchStore.getState().incrementFailed(batchId);
+        }
+        break;
+      }
+      case 'preview_updated': {
+        console.debug(`Preview updated: node=${payload.nodeId} status=${payload.status}`);
+        break;
+      }
+      case 'thumbnail_ready': {
+        useFilmstripStore.getState().setThumbnail(payload.fileId, `image://${payload.imageId}`);
+        break;
+      }
+      case 'log_error': {
+        useBatchStore.getState().addLogEntry({
+          id: `err_${Date.now()}`,
+          timestamp: Date.now(),
+          level: 'error',
+          message: payload.error,
+          fileId: payload.fileId,
+        });
+        break;
+      }
+      case 'state_changed': {
+        useAppStore.getState().setIsDirty(true);
+        break;
+      }
+      case 'settings_changed': {
+        useSettingsStore.getState().loadSettings();
+        break;
+      }
     }
-  }, []);
-
-  useTauriEvent('app_event', handleBatchProgress);
+  });
 }
 
 /** Typed event listener for specific event kinds */
