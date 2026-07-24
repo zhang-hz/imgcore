@@ -28,7 +28,13 @@ const useStyles = makeStyles({
   },
   processing: {
     backgroundColor: 'var(--color-accent)',
-    animation: 'pulse 1.5s ease-in-out infinite',
+    animationName: {
+      '0%, 100%': { opacity: 1, transform: 'scale(1)' },
+      '50%': { opacity: 0.5, transform: 'scale(0.8)' },
+    },
+    animationDuration: '1.5s',
+    animationTimingFunction: 'ease-in-out',
+    animationIterationCount: 'infinite',
   },
 });
 
