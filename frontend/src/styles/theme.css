@@ -37,13 +37,22 @@
   --color-canvas-grid: #252529;
 
   /* --- Spacing --- */
-  --spacing-xxs: 2px;
-  --spacing-xs: 4px;
-  --spacing-s: 8px;
-  --spacing-m: 12px;
-  --spacing-l: 16px;
-  --spacing-xl: 24px;
-  --spacing-xxl: 32px;
+  /* --spacing-* aliases provided for readability; --sp-* is the canonical form */
+  --sp-xxs: 2px;
+  --sp-xs: 4px;
+  --sp-s: 8px;
+  --sp-m: 12px;
+  --sp-l: 16px;
+  --sp-xl: 24px;
+  --sp-xxl: 32px;
+
+  --spacing-xxs: var(--sp-xxs);
+  --spacing-xs: var(--sp-xs);
+  --spacing-s: var(--sp-s);
+  --spacing-m: var(--sp-m);
+  --spacing-l: var(--sp-l);
+  --spacing-xl: var(--sp-xl);
+  --spacing-xxl: var(--sp-xxl);
 
   /* --- Typography --- */
   --font-family: 'Segoe UI', 'SF Pro Text', system-ui, -apple-system, sans-serif;
