@@ -1,4 +1,4 @@
-import { makeStyles, tokens, Button, Dropdown, Option, Text } from '@fluentui/react-components';
+import { makeStyles, tokens, Button, Text } from '@fluentui/react-components';
 import {
   Play24Regular,
   Square24Regular,
@@ -24,9 +24,6 @@ const useStyles = makeStyles({
     fontSize: tokens.fontSizeBase200,
     color: tokens.colorNeutralForeground2,
     minWidth: '60px',
-  },
-  dropdown: {
-    flex: 1,
   },
   toolbar: {
     display: 'flex',
@@ -97,9 +94,7 @@ export const BatchControls: FunctionComponent = () => {
     <div className={styles.root}>
       <div className={styles.row}>
         <span className={styles.label}>Preset:</span>
-        <Dropdown className={styles.dropdown} value={pipelineName} placeholder="Current pipeline..." size="small">
-          <Option>{pipelineName}</Option>
-        </Dropdown>
+        <Text size={200}>{pipelineName}</Text>
       </div>
       <div className={styles.row}>
         <span className={styles.label}>Files:</span>
