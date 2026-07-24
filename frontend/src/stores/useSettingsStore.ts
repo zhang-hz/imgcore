@@ -15,7 +15,7 @@ export interface SettingsState {
 export const useSettingsStore = create<SettingsState>()((set, get) => ({
   settings: { ...DefaultSettings },
   setSettings: (partial) =>
-    set((s) => ({ settings: { ...s.settings, ...partial }, isDirty: true })),
+    set((s) => ({ settings: { ...s.settings, ...partial } })),
   resetSettings: () => set({ settings: { ...DefaultSettings } }),
   isLoading: false,
   setIsLoading: (loading) => set({ isLoading: loading }),
