@@ -1,4 +1,4 @@
-import { makeStyles, tokens, Text } from '@fluentui/react-components';
+import { makeStyles, tokens, Text, mergeClasses } from '@fluentui/react-components';
 import type { FunctionComponent } from 'react';
 import { OverrideDot } from '../common/OverrideDot';
 import { SliderWidget } from '../widgets/SliderWidget';
@@ -8,6 +8,8 @@ import { BoolWidget } from '../widgets/BoolWidget';
 import { TextWidget } from '../widgets/TextWidget';
 import { CurveWidget } from '../widgets/CurveWidget';
 import type { ParamSchema } from '../../types/schema';
+
+export type OverrideMode = 'inherited' | 'override' | 'expression';
 
 const useStyles = makeStyles({
   root: {
@@ -20,6 +22,14 @@ const useStyles = makeStyles({
       backgroundColor: tokens.colorNeutralBackground1Hover,
     },
   },
+  rootOverride: {
+    borderLeft: `3px solid var(--color-override)`,
+    backgroundColor: tokens.colorNeutralBackground1Hover,
+  },
+  rootExpression: {
+    borderLeft: `3px solid var(--color-brand-foreground1)`,
+    backgroundColor: tokens.colorNeutralBackground1Hover,
+  },
   topRow: {
     display: 'flex',
     alignItems: 'center',
@@ -30,12 +40,28 @@ const useStyles = makeStyles({
     color: tokens.colorNeutralForeground2,
     flex: 1,
   },
-  overrideActive: {
+  labelOverride: {
     color: 'var(--color-override)',
+  },
+  labelExpression: {
+    color: 'var(--color-brand-foreground1)',
   },
   description: {
     fontSize: tokens.fontSizeBase100,
     color: tokens.colorNeutralForeground3,
+  },
+  inheritedHint: {
+    fontSize: tokens.fontSizeBase100,
+    color: tokens.colorNeutralForeground4,
+    fontStyle: 'italic',
+  },
+  expressionHint: {
+    fontSize: tokens.fontSizeBase100,
+    color: 'var(--color-brand-foreground1)',
+    fontFamily: 'monospace',
+  },
+  disabled: {
+    opacity: 0.6,
   },
 });
 
@@ -43,6 +69,7 @@ export interface ParamRowProps {
   schema: ParamSchema;
   value: unknown;
   hasOverride: boolean;
+  overrideMode?: OverrideMode;
   disabled?: boolean;
   onChange: (value: unknown) => void;
 }
@@ -51,16 +78,31 @@ export const ParamRow: FunctionComponent<ParamRowProps> = ({
   schema,
   value,
   hasOverride,
+  overrideMode = hasOverride ? 'override' : 'inherited',
   disabled = false,
   onChange,
 }) => {
   const styles = useStyles();
-  const labelClass = hasOverride ? `${styles.label} ${styles.overrideActive}` : styles.label;
+
+  const isDisabled = disabled || schema.visible === false;
+
+  const rootClass = mergeClasses(
+    styles.root,
+    overrideMode === 'override' && styles.rootOverride,
+    overrideMode === 'expression' && styles.rootExpression,
+    isDisabled && styles.disabled,
+  );
+
+  const labelClass = mergeClasses(
+    styles.label,
+    overrideMode === 'override' && styles.labelOverride,
+    overrideMode === 'expression' && styles.labelExpression,
+  );
 
   const renderWidget = () => {
     const commonProps = {
       label: schema.label ?? schema.key,
-      disabled: disabled || (schema.visible === false),
+      disabled: isDisabled,
     };
 
     switch (schema.type) {
@@ -139,16 +181,36 @@ export const ParamRow: FunctionComponent<ParamRowProps> = ({
     }
   };
 
+  const renderModeHint = () => {
+    if (overrideMode === 'inherited') {
+      return (
+        <Text className={styles.inheritedHint}>
+          Inherited from base
+        </Text>
+      );
+    }
+    if (overrideMode === 'expression') {
+      const displayValue = typeof value === 'string' ? value : JSON.stringify(value);
+      return (
+        <Text className={styles.expressionHint}>
+          = {displayValue}
+        </Text>
+      );
+    }
+    return null;
+  };
+
   return (
-    <div className={styles.root}>
+    <div className={rootClass}>
       <div className={styles.topRow}>
-        {hasOverride && <OverrideDot size="small" />}
+        {overrideMode === 'override' && <OverrideDot size="small" />}
         <Text className={labelClass}>{schema.label ?? schema.key}</Text>
       </div>
       {schema.description && !schema.label?.includes('tone curve') && (
         <Text className={styles.description}>{schema.description}</Text>
       )}
-      {renderWidget()}
+      {overrideMode !== 'expression' && renderWidget()}
+      {renderModeHint()}
     </div>
   );
 };

@@ -3,8 +3,11 @@ import {
   PanelLeftContract24Regular,
   AppsList24Regular,
   BookmarkMultiple24Regular,
+  Group24Regular,
 } from '@fluentui/react-icons';
 import type { FunctionComponent } from 'react';
+import { useAppStore } from '../../stores/useAppStore';
+import { useFilmstripStore } from '../../stores/useFilmstripStore';
 
 const useStyles = makeStyles({
   root: {
@@ -17,6 +20,22 @@ const useStyles = makeStyles({
   },
   spacer: {
     flex: 1,
+  },
+  scopeButton: {
+    fontSize: tokens.fontSizeBase100,
+  },
+  groupButton: {
+    fontSize: tokens.fontSizeBase100,
+    maxWidth: '80px',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  },
+  scopeSection: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: tokens.spacingHorizontalXS,
+    marginLeft: tokens.spacingHorizontalXS,
   },
 });
 
@@ -32,6 +51,13 @@ export const ContextBar: FunctionComponent<ContextBarProps> = ({
   overrideEnabled = false,
 }) => {
   const styles = useStyles();
+  const groups = useAppStore((s) => s.groups);
+  const filterMode = useFilmstripStore((s) => s.filterMode);
+  const filterGroupId = useFilmstripStore((s) => s.filterGroupId);
+  const setFilterMode = useFilmstripStore((s) => s.setFilterMode);
+  const setFilterGroupId = useFilmstripStore((s) => s.setFilterGroupId);
+
+  const hasGroups = groups.length > 0;
 
   return (
     <div className={styles.root}>
@@ -54,6 +80,37 @@ export const ContextBar: FunctionComponent<ContextBarProps> = ({
           Override
         </ToggleButton>
       </Toolbar>
+      {hasGroups && (
+        <div className={styles.scopeSection}>
+          <ToolbarDivider />
+          <ToolbarButton
+            icon={<Group24Regular />}
+            className={styles.scopeButton}
+            title="Show all images"
+            appearance={filterMode === 'all' ? 'primary' : 'subtle'}
+            onClick={() => {
+              setFilterMode('all');
+              setFilterGroupId(null);
+            }}
+          >
+            All
+          </ToolbarButton>
+          {groups.map((g) => (
+            <ToolbarButton
+              key={g.id}
+              className={styles.groupButton}
+              title={g.name}
+              appearance={filterMode === 'group' && filterGroupId === g.id ? 'primary' : 'subtle'}
+              onClick={() => {
+                setFilterMode('group');
+                setFilterGroupId(g.id);
+              }}
+            >
+              {g.name}
+            </ToolbarButton>
+          ))}
+        </div>
+      )}
       <div className={styles.spacer} />
       <Toolbar size="small">
         <ToolbarButton

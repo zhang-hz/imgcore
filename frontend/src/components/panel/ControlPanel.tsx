@@ -5,6 +5,7 @@ import { ParamSection } from './ParamSection';
 import { ParamRow } from './ParamRow';
 import { useOverrideStore } from '../../stores/useOverrideStore';
 import type { ParamSchema } from '../../types/schema';
+import type { OverrideMode } from './ParamRow';
 
 const useStyles = makeStyles({
   root: {
@@ -88,6 +89,12 @@ export const ControlPanel: FunctionComponent<ControlPanelProps> = ({
     return params[key] ?? defaultValue;
   };
 
+  const getOverrideMode = (key: string): OverrideMode => {
+    if (!overrideEnabled) return 'inherited';
+    if (activeImageId && hasOverride(activeImageId, key)) return 'override';
+    return 'inherited';
+  };
+
   const handleParamChange = (key: string, value: unknown) => {
     if (overrideEnabled && activeImageId) {
       const originalValue = params[key] ?? null;
@@ -104,15 +111,20 @@ export const ControlPanel: FunctionComponent<ControlPanelProps> = ({
     <div className={styles.root}>
       {Array.from(groups.entries()).map(([groupName, groupSchemas]) => (
         <ParamSection key={groupName} title={groupName}>
-          {groupSchemas.map((schema) => (
-            <ParamRow
-              key={schema.key}
-              schema={schema}
-              value={getParamValue(schema.key, schema.default_value)}
-              hasOverride={overrideEnabled && activeImageId ? hasOverride(activeImageId, schema.key) : false}
-              onChange={(v) => handleParamChange(schema.key, v)}
-            />
-          ))}
+          {groupSchemas.map((schema) => {
+            const mode = getOverrideMode(schema.key);
+            return (
+              <ParamRow
+                key={schema.key}
+                schema={schema}
+                value={getParamValue(schema.key, schema.default_value)}
+                hasOverride={mode === 'override'}
+                overrideMode={mode}
+                disabled={mode === 'inherited' && overrideEnabled}
+                onChange={(v) => handleParamChange(schema.key, v)}
+              />
+            );
+          })}
         </ParamSection>
       ))}
     </div>
