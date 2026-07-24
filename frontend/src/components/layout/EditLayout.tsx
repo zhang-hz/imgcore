@@ -1,6 +1,6 @@
 import { makeStyles, tokens } from '@fluentui/react-components';
 import type { FunctionComponent } from 'react';
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { FilmstripPanel } from '../filmstrip/FilmstripPanel';
 import { PreviewView } from '../preview/PreviewView';
 import { ParameterPanel } from '../panel/ParameterPanel';
@@ -61,44 +61,46 @@ export const EditLayout: FunctionComponent = () => {
   const [leftWidth, setLeftWidth] = useState(240);
   const [rightWidth, setRightWidth] = useState(320);
   const [showPluginBrowser, setShowPluginBrowser] = useState(false);
+  const [isDragging, setIsDragging] = useState<'left' | 'right' | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const dragStart = useRef({ x: 0, width: 0 });
 
-  const handleLeftDividerMouseDown = useCallback((e: React.MouseEvent) => {
-    e.preventDefault();
-    const startX = e.clientX;
-    const startWidth = leftWidth;
+  // Manage document-level mouse listeners while dragging, with cleanup on unmount
+  useEffect(() => {
+    if (!isDragging) return;
 
-    const handleMouseMove = (ev: MouseEvent) => {
-      const delta = ev.clientX - startX;
-      setLeftWidth(Math.max(160, Math.min(480, startWidth + delta)));
+    const handleMouseMove = (e: MouseEvent) => {
+      const delta = e.clientX - dragStart.current.x;
+      if (isDragging === 'left') {
+        setLeftWidth(Math.max(160, Math.min(480, dragStart.current.width + delta)));
+      } else {
+        setRightWidth(Math.max(200, Math.min(480, dragStart.current.width - delta)));
+      }
     };
 
     const handleMouseUp = () => {
-      document.removeEventListener('mousemove', handleMouseMove);
-      document.removeEventListener('mouseup', handleMouseUp);
+      setIsDragging(null);
     };
 
     document.addEventListener('mousemove', handleMouseMove);
     document.addEventListener('mouseup', handleMouseUp);
+
+    return () => {
+      document.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [isDragging]);
+
+  const handleLeftDividerMouseDown = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    dragStart.current = { x: e.clientX, width: leftWidth };
+    setIsDragging('left');
   }, [leftWidth]);
 
   const handleRightDividerMouseDown = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
-    const startX = e.clientX;
-    const startWidth = rightWidth;
-
-    const handleMouseMove = (ev: MouseEvent) => {
-      const delta = startX - ev.clientX;
-      setRightWidth(Math.max(200, Math.min(480, startWidth + delta)));
-    };
-
-    const handleMouseUp = () => {
-      document.removeEventListener('mousemove', handleMouseMove);
-      document.removeEventListener('mouseup', handleMouseUp);
-    };
-
-    document.addEventListener('mousemove', handleMouseMove);
-    document.addEventListener('mouseup', handleMouseUp);
+    dragStart.current = { x: e.clientX, width: rightWidth };
+    setIsDragging('right');
   }, [rightWidth]);
 
   return (
