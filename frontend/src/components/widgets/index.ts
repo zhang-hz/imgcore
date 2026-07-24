@@ -11,4 +11,4 @@ export type { TextWidgetProps } from './TextWidget';
 export { FilePathWidget } from './FilePathWidget';
 export type { FilePathWidgetProps } from './FilePathWidget';
 export { CurveWidget } from './CurveWidget';
-export type { CurveWidgetProps } from './CurveWidget';
+export type { CurveWidgetProps, CurvePoint } from './CurveWidget';
