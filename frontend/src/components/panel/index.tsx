@@ -1,6 +1,12 @@
 export { ParameterPanel } from './ParameterPanel';
+export type { ParameterPanelProps } from './ParameterPanel';
 export { ContextBar } from './ContextBar';
+export type { ContextBarProps } from './ContextBar';
 export { PluginHeader } from './PluginHeader';
+export type { PluginHeaderProps } from './PluginHeader';
 export { ControlPanel } from './ControlPanel';
+export type { ControlPanelProps } from './ControlPanel';
 export { ParamSection } from './ParamSection';
+export type { ParamSectionProps } from './ParamSection';
 export { ParamRow } from './ParamRow';
+export type { ParamRowProps } from './ParamRow';
