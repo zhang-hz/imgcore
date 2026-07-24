@@ -4,4 +4,4 @@ export { SortBar } from './SortBar';
 export { MultiSelectBar } from './MultiSelectBar';
 export { ImageCard } from './ImageCard';
 export { FilterBar } from './FilterBar';
-export { EmptyState } from './EmptyState';
+export { FilmstripEmptyState } from './EmptyState';
