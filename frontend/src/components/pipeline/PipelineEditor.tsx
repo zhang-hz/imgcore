@@ -3,6 +3,7 @@ import type { FunctionComponent } from 'react';
 import { useCallback, useRef } from 'react';
 import {
   ReactFlow,
+  ReactFlowProvider,
   Background,
   Controls,
   MiniMap,
@@ -20,12 +21,19 @@ import {
 import '@xyflow/react/dist/style.css';
 import { DagNode, type DagNodeData } from './DagNode';
 import { DagEdge } from './DagEdge';
+import { PipelineToolbar } from './PipelineToolbar';
 import { usePipelineStore } from '../../stores/usePipelineStore';
 
 const useStyles = makeStyles({
   root: {
     width: '100%',
     height: '100%',
+    minHeight: 0,
+    display: 'flex',
+    flexDirection: 'column',
+  },
+  canvas: {
+    flex: 1,
     minHeight: 0,
   },
 });
@@ -206,52 +214,57 @@ export const PipelineEditor: FunctionComponent = () => {
   }, []);
 
   return (
-    <div ref={reactFlowWrapper} className={styles.root}>
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        onNodesChange={handleNodesChange}
-        onEdgesChange={handleEdgesChange}
-        onConnect={onConnect}
-        onNodeClick={onNodeClick}
-        onPaneClick={onPaneClick}
-        onDragOver={onDragOver}
-        onDrop={onDrop}
-        nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
-        defaultEdgeOptions={defaultEdgeOptions}
-        selectionMode={SelectionMode.Partial}
-        fitView
-        minZoom={0.1}
-        maxZoom={4}
-        deleteKeyCode="Delete"
-        multiSelectionKeyCode="Shift"
-        snapToGrid
-        snapGrid={[20, 20]}
-      >
-        <Background
-          variant={BackgroundVariant.Dots}
-          gap={20}
-          size={1}
-          color="var(--color-canvas-dot)"
-        />
-        <Controls
-          showInteractive={false}
-          className="react-flow__controls"
-        />
-        <MiniMap
-          nodeStrokeWidth={3}
-          pannable
-          zoomable
-          style={{
-            width: 150,
-            height: 80,
-            backgroundColor: 'var(--color-bg-primary)',
-          }}
-          nodeColor="var(--color-bg-tertiary)"
-          maskColor="rgba(0,0,0,0.3)"
-        />
-      </ReactFlow>
-    </div>
+    <ReactFlowProvider>
+      <div className={styles.root}>
+        <PipelineToolbar />
+        <div ref={reactFlowWrapper} className={styles.canvas}>
+          <ReactFlow
+            nodes={nodes}
+            edges={edges}
+            onNodesChange={handleNodesChange}
+            onEdgesChange={handleEdgesChange}
+            onConnect={onConnect}
+            onNodeClick={onNodeClick}
+            onPaneClick={onPaneClick}
+            onDragOver={onDragOver}
+            onDrop={onDrop}
+            nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
+            defaultEdgeOptions={defaultEdgeOptions}
+            selectionMode={SelectionMode.Partial}
+            fitView
+            minZoom={0.1}
+            maxZoom={4}
+            deleteKeyCode="Delete"
+            multiSelectionKeyCode="Shift"
+            snapToGrid
+            snapGrid={[20, 20]}
+          >
+            <Background
+              variant={BackgroundVariant.Dots}
+              gap={20}
+              size={1}
+              color="var(--color-canvas-dot)"
+            />
+            <Controls
+              showInteractive={false}
+              className="react-flow__controls"
+            />
+            <MiniMap
+              nodeStrokeWidth={3}
+              pannable
+              zoomable
+              style={{
+                width: 150,
+                height: 80,
+                backgroundColor: 'var(--color-bg-primary)',
+              }}
+              nodeColor="var(--color-bg-tertiary)"
+              maskColor="rgba(0,0,0,0.3)"
+            />
+          </ReactFlow>
+        </div>
+      </div>
+    </ReactFlowProvider>
   );
 };
