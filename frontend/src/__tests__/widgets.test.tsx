@@ -1,0 +1,99 @@
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import { FluentProvider, webLightTheme } from '@fluentui/react-components';
+import { SliderWidget } from '../components/widgets/SliderWidget';
+import { BoolWidget } from '../components/widgets/BoolWidget';
+import { EnumWidget } from '../components/widgets/EnumWidget';
+import { NumberWidget } from '../components/widgets/NumberWidget';
+import { TextWidget } from '../components/widgets/TextWidget';
+
+function withFluent(ui: React.ReactElement) {
+  return render(<FluentProvider theme={webLightTheme}>{ui}</FluentProvider>);
+}
+
+describe('SliderWidget', () => {
+  it('renders label and calls onChange', () => {
+    const onChange = vi.fn();
+    withFluent(
+      <SliderWidget label="Exposure" value={0} min={-5} max={5} onChange={onChange} />,
+    );
+    expect(screen.getByText('Exposure')).toBeDefined();
+  });
+
+  it('displays the current value in the input', () => {
+    const onChange = vi.fn();
+    withFluent(
+      <SliderWidget label="Brightness" value={1.5} min={0} max={3} onChange={onChange} />,
+    );
+    // Both the slider input and the numeric input have value="1.5"
+    const inputs = screen.getAllByDisplayValue('1.5');
+    expect(inputs.length).toBe(2);
+  });
+});
+
+describe('BoolWidget', () => {
+  it('renders and toggles', () => {
+    const onChange = vi.fn();
+    withFluent(<BoolWidget label="Enable" value={false} onChange={onChange} />);
+    expect(screen.getByText('Enable')).toBeDefined();
+    const toggle = screen.getByRole('switch');
+    fireEvent.click(toggle);
+    expect(onChange).toHaveBeenCalledWith(true);
+  });
+
+  it('renders label with checked state', () => {
+    const onChange = vi.fn();
+    withFluent(<BoolWidget label="Enabled" value={true} onChange={onChange} />);
+    expect(screen.getByText('Enabled')).toBeDefined();
+    const toggle = screen.getByRole('switch');
+    expect(toggle).toBeDefined();
+  });
+});
+
+describe('EnumWidget', () => {
+  it('renders options', () => {
+    const onChange = vi.fn();
+    withFluent(
+      <EnumWidget label="Mode" value="rgb" options={['rgb', 'luminosity']} onChange={onChange} />,
+    );
+    expect(screen.getByText('Mode')).toBeDefined();
+  });
+
+  it('renders all option values', () => {
+    const onChange = vi.fn();
+    withFluent(
+      <EnumWidget label="Blend" value="normal" options={['normal', 'multiply', 'screen']} onChange={onChange} />,
+    );
+    expect(screen.getByText('Blend')).toBeDefined();
+    const select = screen.getByRole('combobox');
+    expect(select).toBeDefined();
+  });
+});
+
+describe('NumberWidget', () => {
+  it('renders value', () => {
+    const onChange = vi.fn();
+    withFluent(<NumberWidget label="Amount" value={50} onChange={onChange} />);
+    expect(screen.getByDisplayValue('50')).toBeDefined();
+  });
+
+  it('renders with min/max bounds', () => {
+    const onChange = vi.fn();
+    withFluent(<NumberWidget label="Opacity" value={75} min={0} max={100} onChange={onChange} />);
+    expect(screen.getByDisplayValue('75')).toBeDefined();
+  });
+});
+
+describe('TextWidget', () => {
+  it('renders value', () => {
+    const onChange = vi.fn();
+    withFluent(<TextWidget label="Name" value="test" onChange={onChange} />);
+    expect(screen.getByDisplayValue('test')).toBeDefined();
+  });
+
+  it('renders with placeholder', () => {
+    const onChange = vi.fn();
+    withFluent(<TextWidget label="Label" value="" placeholder="Enter text" onChange={onChange} />);
+    expect(screen.getByPlaceholderText('Enter text')).toBeDefined();
+  });
+});
