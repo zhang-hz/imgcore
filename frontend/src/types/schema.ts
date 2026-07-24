@@ -2,6 +2,8 @@
 
 export type ParamType = 'f32' | 'i32' | 'u32' | 'bool' | 'string' | 'enum' | 'color' | 'curve' | 'point';
 
+export type OpCategoryKind = 'Input' | 'Output' | 'Filter' | 'Transform' | 'Geometry' | 'Color' | 'Metadata';
+
 export interface ParamSchema {
   key: string;
   label: string;
@@ -22,7 +24,7 @@ export interface OpSchema {
   op_id: string;
   name: string;
   description: string;
-  category: string;
+  category: OpCategoryKind;
   icon?: string;
   params: ParamSchema[];
   input_ports: string[];

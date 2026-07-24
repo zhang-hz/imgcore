@@ -1,4 +1,4 @@
-import type { ParamSchema } from './schema';
+import type { OpCategoryKind, ParamSchema } from './schema';
 
 export type OperatorId = string;
 
@@ -6,17 +6,12 @@ export interface OperatorDescriptor {
   id: OperatorId;
   name: string;
   description: string;
-  category: string;
+  category: OpCategoryKind;
   icon?: string;
   params: ParamSchema[];
   inputPorts: string[];
   outputPorts: string[];
   version: string;
-}
-
-export interface OperatorParam {
-  key: string;
-  value: unknown;
 }
 
 export interface OperatorInstance {

@@ -23,7 +23,7 @@ export interface BatchJob {
   preset: PipelinePreset;
   items: BatchItem[];
   state: 'idle' | 'running' | 'paused' | 'completed' | 'cancelled';
-  createdAt: number;
+  createdAt: string; // ISO 8601
   totalItems: number;
   completedItems: number;
   failedItems: number;

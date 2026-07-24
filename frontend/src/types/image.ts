@@ -5,7 +5,7 @@ export interface FileEntry {
   path: string;
   name: string;
   size: number;
-  mtime: number;
+  mtime: number; // epoch milliseconds
   width?: number;
   height?: number;
   format?: string;

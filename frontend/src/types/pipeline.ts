@@ -4,7 +4,7 @@ export type PipelineId = string;
 
 export interface PipelineNode {
   id: string;
-  type: 'operator';
+  type: string; // 'operator' | 'input' | 'output' | ...
   position: { x: number; y: number };
   data: OperatorInstance;
 }
