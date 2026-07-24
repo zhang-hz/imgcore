@@ -3,6 +3,7 @@ import { TitleBar } from './components/layout/TitleBar';
 import { StatusBar } from './components/layout/StatusBar';
 import { EditLayout } from './components/layout/EditLayout';
 import { BatchLayout } from './components/layout/BatchLayout';
+import { useAppStore } from './stores/useAppStore';
 
 const useStyles = makeStyles({
   root: {
@@ -25,8 +26,7 @@ const useStyles = makeStyles({
 
 export function App() {
   const styles = useStyles();
-  // Placeholder: will be driven by useAppStore in T7
-  const mode: 'edit' | 'batch' = 'edit';
+  const mode = useAppStore((s) => s.mode);
 
   return (
     <div className={styles.root}>
