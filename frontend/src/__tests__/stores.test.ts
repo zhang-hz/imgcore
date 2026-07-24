@@ -116,7 +116,7 @@ describe('usePipelineStore', () => {
     expect(usePipelineStore.getState().nodes.length).toBe(0);
     expect(usePipelineStore.getState().edges.length).toBe(0);
     expect(usePipelineStore.getState().selectedNodeId).toBeNull();
-    expect(usePipelineStore.getState().isDirty).toBe(false);
+    expect(useAppStore.getState().isDirty).toBe(false);
   });
 
   it('should update node params', () => {
