@@ -11,7 +11,12 @@
     "format": "prettier --write src/",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:e2e": "playwright test --project=imgcore-e2e",
+    "test:e2e:ui": "playwright test --ui --project=imgcore-e2e",
+    "test:e2e:debug": "playwright test --debug --project=imgcore-e2e",
+    "test:e2e:ci": "playwright test --project=imgcore-e2e --reporter=json",
+    "test:e2e:report": "playwright show-report e2e-report/"
   },
   "dependencies": {
     "@fluentui/react-components": "^9.56.0",
@@ -27,6 +32,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",
+    "@playwright/test": "^1.62.0",
     "@testing-library/jest-dom": "^7.0.0",
     "@testing-library/react": "^16.3.2",
     "@types/react": "^19.0.0",
