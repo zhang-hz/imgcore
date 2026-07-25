@@ -2,6 +2,9 @@ import { Page } from '@playwright/test';
 import { ConsoleMonitor } from './ConsoleMonitor';
 import { ProcessMonitor } from './ProcessMonitor';
 import { TimeoutWatchdog } from './TimeoutWatchdog';
+import { DOMMonitor } from './DOMMonitor';
+import { LogKeywordMonitor } from './LogKeywordMonitor';
+import { BehaviorMonitor } from './BehaviorMonitor';
 
 export interface TerminateReason {
   monitor: string;
@@ -36,6 +39,9 @@ export class Watchdog {
       new ConsoleMonitor(this.page),
       new ProcessMonitor(this.page),
       new TimeoutWatchdog(this.page),
+      new DOMMonitor(),
+      new LogKeywordMonitor(),
+      new BehaviorMonitor(),
     ];
     for (const m of this.monitors) {
       await m.start(this.page);
