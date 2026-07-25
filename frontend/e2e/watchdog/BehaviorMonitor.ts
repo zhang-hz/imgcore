@@ -1,16 +1,6 @@
 import { Page } from '@playwright/test';
 import { BaseMonitor, StateSnapshot } from './Watchdog';
 
-function simpleHash(str: string): string {
-  let hash = 0;
-  for (let i = 0; i < str.length; i++) {
-    const char = str.charCodeAt(i);
-    hash = ((hash << 5) - hash) + char;
-    hash |= 0;
-  }
-  return hash.toString(36);
-}
-
 export class BehaviorMonitor extends BaseMonitor {
   async start(_page: Page) {}
 
@@ -88,11 +78,22 @@ export class BehaviorMonitor extends BaseMonitor {
   }
 
   private async captureSnapshot(page: Page): Promise<StateSnapshot> {
-    return page.evaluate(() => ({
-      digest: simpleHash(document.body?.innerHTML || ''),
-      visibleCount: document.querySelectorAll('*:not([hidden])').length,
-      interactiveCount: document.querySelectorAll('button, input, select, [role="button"]').length,
-      mode: document.querySelector('[data-testid="status-mode"]')?.textContent || null,
-    }));
+    return page.evaluate(() => {
+      const hash = (str: string): string => {
+        let h = 0;
+        for (let i = 0; i < str.length; i++) {
+          const char = str.charCodeAt(i);
+          h = ((h << 5) - h) + char;
+          h |= 0;
+        }
+        return h.toString(36);
+      };
+      return {
+        digest: hash(document.body?.innerHTML || ''),
+        visibleCount: document.querySelectorAll('*:not([hidden])').length,
+        interactiveCount: document.querySelectorAll('button, input, select, [role="button"]').length,
+        mode: document.querySelector('[data-testid="status-mode"]')?.textContent || null,
+      };
+    });
   }
 }
