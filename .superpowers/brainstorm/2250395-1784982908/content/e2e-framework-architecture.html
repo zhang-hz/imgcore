@@ -1,0 +1,140 @@
+<h2>🧪 imgcore E2E 测试框架架构</h2>
+<p class="subtitle">分层设计 — 测试运行 / GUI 监控 / 实时检测 / 阻塞处理</p>
+
+<h3>一、整体架构</h3>
+
+<div style="background: #f5f5f5; padding: 16px; border-radius: 8px; font-family: monospace; font-size: 12px; line-height: 1.6;">
+┌─────────────────────────────────────────────────────────────────────┐
+│  📋 <strong style="color:#1565C0;">测试定义层</strong>                                           │
+│  e2e/specs/*.spec.ts  (308 验证项 → 组织为 ~40 个测试文件)            │
+│  按区域分组: app | filmstrip | pipeline | params | batch | settings  │
+└──────────────────────────┬──────────────────────────────────────────┘
+                           │
+┌──────────────────────────▼──────────────────────────────────────────┐
+│  🚀 <strong style="color:#2E7D32;">测试执行层</strong> (Playwright + tauri-driver)                     │
+│  ┌─────────────────────────────────────────────────────────────┐    │
+│  │  Test Orchestrator                                          │    │
+│  │  ├─ 启动/关闭 Tauri 应用                                     │    │
+│  │  ├─ 测试依赖管理: setup → test body → teardown               │    │
+│  │  ├─ 超时管控: 每个步骤 30s 硬超时                              │    │
+│  │  ├─ 失败策略: fail-fast / continue-on-fail 可配置             │    │
+│  │  └─ 截图策略: 每步截图 / 仅失败截图 / 按需截图                  │    │
+│  └─────────────────────────────────────────────────────────────┘    │
+└──────────────────────────┬──────────────────────────────────────────┘
+                           │ WebSocket / Events
+┌──────────────────────────▼──────────────────────────────────────────┐
+│  🖥️ <strong style="color:#F57C00;">GUI 监控层</strong> (React App / Playwright UI Mode)                │
+│  ┌──────────┐ ┌──────────────┐ ┌────────────┐ ┌─────────────┐      │
+│  │ 测试列表  │ │ 实时进度条    │ │ 截图流     │ │ 日志面板    │      │
+│  │ ✅✅🔄❌ │ │ [████░░]     │ │ 📸📸📸   │ │ 📝 log     │      │
+│  └──────────┘ └──────────────┘ └────────────┘ └─────────────┘      │
+│  ┌─────────────────────────────────────────────────────────────┐    │
+│  │  <strong style="color:#D32F2F;">🛑 降级检测器</strong> — 实时异常告警                              │    │
+│  │  检测: 静默失败 / 进度卡死 / 断言偏离 / 日志错误 / 超时        │    │
+│  └─────────────────────────────────────────────────────────────┘    │
+└──────────────────────────┬──────────────────────────────────────────┘
+                           │ WebDriver 协议
+┌──────────────────────────▼──────────────────────────────────────────┐
+│  📸 <strong style="color:#6A1B9A;">被测应用层</strong> (imgcore Tauri App)                             │
+│  tauri-driver 控制 webview 的全部操作                               │
+│  截图比对 / DOM 查询 / Console 拦截 / Event 监听                    │
+└─────────────────────────────────────────────────────────────────────┘
+</div>
+
+<h3>二、测试执行流程</h3>
+
+<div style="background: #FFF8E1; padding: 12px; border-radius: 6px; margin-top: 8px;">
+  <pre style="font-size: 11px; line-height: 1.7; margin: 0;">
+<span style="color:#1565C0;">[Orchestrator]</span> 读取测试清单 (308项)
+      │
+      ▼
+<span style="color:#1565C0;">[Orchestrator]</span> 启动 tauri-driver + imgcore 应用
+      │
+      ▼
+<span style="color:#1565C0;">[Orchestrator]</span> 分组执行测试
+      │
+      ├── <span style="color:#2E7D32;">setup()</span>       打开测试图片, 等待应用就绪
+      ├── <span style="color:#2E7D32;">test body()</span>   执行操作 + 断言 + 降级检测
+      │     ├── step 1: 点击胶片条的第一张图
+      │     ├── step 2: 等待预览加载完成 (截图)
+      │     ├── step 3: 验证缩略图高亮 (断言)
+      │     ├── step 4: <span style="color:#D32F2F;">🛑 降级检测</span>: 预览是否更新? 控制台有无错误?
+      │     └── step 5: 截图标记 (test-select-image.png)
+      ├── <span style="color:#2E7D32;">teardown()</span>    清理状态, 准备下一个测试
+      │
+      ▼
+<span style="color:#156C0;">[Orchestrator]</span> 生成报告 (HTML + JSON)
+      │
+      ▼
+<span style="color:#156C0;">[Orchestrator]</span> 关闭应用
+  </pre>
+</div>
+
+<h3 style="margin-top: 16px;">三、GUI 监控布局</h3>
+
+<div style="display: grid; grid-template-columns: 280px 1fr 320px; gap: 1px; background: #ddd; border: 1px solid #ccc; border-radius: 6px; overflow: hidden;">
+  <!-- 左侧 -->
+  <div style="background: #1E293B; color: white; padding: 12px;">
+    <div style="font-size: 11px; font-weight: bold; margin-bottom: 8px;">📋 测试清单</div>
+    <div style="font-size: 11px; line-height: 1.8;">
+      <div>✅ <span style="color:#4CAF50;">app.spec.ts</span> (12/12)</div>
+      <div>✅ <span style="color:#4CAF50;">filmstrip.spec.ts</span> (18/18)</div>
+      <div>🔄 <span style="color:#FFC107;">pipeline.spec.ts</span> (15/28)</div>
+      <div>⏳ params.spec.ts (0/24)</div>
+      <div>⏳ batch.spec.ts (0/22)</div>
+      <div>⏳ override.spec.ts (0/16)</div>
+      <div>⏳ settings.spec.ts (0/12)</div>
+      <div>⏳ degradation.spec.ts (0/39)</div>
+    </div>
+    <div style="margin-top: 12px; font-size: 11px;">
+      <strong style="color: #90CAF9;">总计:</strong> 45/308 ✅<br/>
+      <strong style="color: #FFC107;">耗时:</strong> 02:34 / 预计 15:00<br/>
+      <strong style="color: #EF5350;">失败:</strong> 0<br/>
+      <strong style="color: #D32F2F;">🛑 降级:</strong> 0
+    </div>
+  </div>
+  <!-- 中间 -->
+  <div style="background: #0F172A; padding: 12px; min-height: 300px;">
+    <div style="font-size: 11px; color: #94A3B8; margin-bottom: 8px;">📸 实时截图流</div>
+    <div style="border: 1px solid #333; border-radius: 4px; background: #1E293B; aspect-ratio: 16/9; display: flex; align-items: center; justify-content: center; color: #666; font-size: 11px;">
+      [imgcore 应用窗口实时截图]
+    </div>
+    <div style="margin-top: 6px; display: flex; gap: 4px;">
+      <div style="width: 48px; height: 36px; background: #1E293B; border: 1px solid #333; border-radius: 2px; display: flex; align-items: center; justify-content: center; font-size: 8px; color: #666;">📸</div>
+      <div style="width: 48px; height: 36px; background: #1E293B; border: 1px solid #333; border-radius: 2px; display: flex; align-items: center; justify-content: center; font-size: 8px; color: #666;">📸</div>
+      <div style="width: 48px; height: 36px; background: #1E293B; border: 1px solid #333; border-radius: 2px; display: flex; align-items: center; justify-content: center; font-size: 8px; color: #666;">📸</div>
+      <div style="width: 48px; height: 36px; background: #1E293B; border: 1px solid #4CAF50; border-radius: 2px; display: flex; align-items: center; justify-content: center; font-size: 8px; color: #4CAF50;">✅</div>
+    </div>
+    <div style="margin-top: 8px; font-size: 10px; color: #94A3B8;">
+      当前步骤: 调整曝光度滑块 → 1.5EV
+    </div>
+  </div>
+  <!-- 右侧 -->
+  <div style="background: #1E293B; color: white; padding: 12px;">
+    <div style="font-size: 11px; font-weight: bold; margin-bottom: 8px; display: flex; justify-content: space-between;">
+      <span>📝 日志</span>
+      <span style="color: #FFC107; font-weight: normal;">过滤: <select style="background: #333; color: white; border: 1px solid #555; font-size: 10px;"><option>全部</option><option>错误</option><option>警告</option><option>降级</option></select></span>
+    </div>
+    <div style="font-size: 10px; line-height: 1.6; font-family: monospace;">
+      <div style="color: #4CAF50;">[OK]  打开测试图片完成</div>
+      <div style="color: #4CAF50;">[OK]  点击胶片条第1张</div>
+      <div style="color: #4CAF50;">[OK]  预览加载 (1.2s)</div>
+      <div style="color: #4CAF50;">[OK]  打开插件浏览器</div>
+      <div style="color: #4CAF50;">[OK]  添加曝光度节点到 DAG</div>
+      <div style="color: #4CAF50;">[OK]  节点渲染通过</div>
+      <div style="color: #FFC107;">[WARN] 参数面板加载耗时 800ms</div>
+      <div style="color: #90CAF9;">[STEP] 调整曝光度滑块→1.5EV</div>
+      <div style="color: #4CAF50;">[OK]  滑块值已设定</div>
+      <div style="color: #D32F2F;">[🛑]  降级检测: 滑块变更为1.5EV但预览未更新!</div>
+      <div style="color: #D32F2F;">[FAIL] 断言失败: preview.src 应包含 updated</div>
+      <div style="color: #FF5722;">[⚠️]  截图已保存: failure-pipeline-exposure.png</div>
+    </div>
+  </div>
+</div>
+
+<div style="margin-top: 16px; padding: 12px; background: #E3F2FD; border-radius: 6px;">
+  <p style="margin: 0; font-size: 12px; color: #1565C0;">
+    <strong>🤔 这个整体架构方向你觉得合适吗？</strong><br/>
+    接下来展开各个子系统的详细设计：测试用例组织方式、GUI 监控组件、降级检测引擎、阻塞处理策略。可以一口气看完再确认。
+  </p>
+</div>

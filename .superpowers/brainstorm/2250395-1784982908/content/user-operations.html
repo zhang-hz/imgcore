@@ -1,0 +1,278 @@
+<h2>🗺️ imgcore 用户操作全景图</h2>
+<p class="subtitle">遍历所有可能操作 — 按应用区域分类。点击有遗漏的卡片区域补充操作。</p>
+
+<div style="display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px;">
+  <!-- 文件操作 -->
+  <div style="flex: 1; min-width: 280px; border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px; background: #fafafa;">
+    <h3 style="margin: 0 0 4px 0; font-size: 14px;">📂 文件操作</h3>
+    <p style="margin: 0 0 8px 0; font-size: 11px; color: #888;">File Operations</p>
+    <ul style="font-size: 12px; padding-left: 16px; margin: 0; line-height: 1.8;">
+      <li>打开单张图片</li>
+      <li>打开文件夹（批量导入）</li>
+      <li>从 OS 拖放文件</li>
+      <li>从库中移除文件</li>
+      <li>排序（名称/日期/大小/分组）</li>
+      <li>过滤（分组/状态/搜索）</li>
+      <li>文件导航（点击/箭头键/滚轮）</li>
+      <li>单选 / 多选（Shift/Ctrl/全选）</li>
+      <li>清空选择</li>
+      <li>文件在外部被删除</li>
+      <li>打开损坏文件</li>
+      <li>打开不支持格式</li>
+      <li>打开超大文件</li>
+      <li>重新扫描文件夹</li>
+      <li>空文件库（无文件）</li>
+      <li>拖放非图片文件（拒绝）</li>
+    </ul>
+  </div>
+
+  <!-- 预览 -->
+  <div style="flex: 1; min-width: 280px; border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px; background: #fafafa;">
+    <h3 style="margin: 0 0 4px 0; font-size: 14px;">🖼️ 预览</h3>
+    <p style="margin: 0 0 8px 0; font-size: 11px; color: #888;">Preview</p>
+    <ul style="font-size: 12px; padding-left: 16px; margin: 0; line-height: 1.8;">
+      <li>查看大图</li>
+      <li>放大 / 缩小</li>
+      <li>适应窗口 (Fit)</li>
+      <li>100% 实际像素 (1:1)</li>
+      <li>放大后平移（拖拽/抓手）</li>
+      <li>前后对比（Before/After 切换）</li>
+      <li>Before/After 分割视图</li>
+      <li>缩放滑条</li>
+      <li>缩放快捷键（Ctrl+±/滚轮）</li>
+      <li>无图片选中（空状态）</li>
+      <li>加载中（Spinner）</li>
+      <li>渲染失败（错误状态）</li>
+      <li>右键菜单（缩放到/复制到...）</li>
+    </ul>
+  </div>
+
+  <!-- Filmstrip -->
+  <div style="flex: 1; min-width: 280px; border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px; background: #fafafa;">
+    <h3 style="margin: 0 0 4px 0; font-size: 14px;">🎞️ 胶片条</h3>
+    <p style="margin: 0 0 8px 0; font-size: 11px; color: #888;">Filmstrip</p>
+    <ul style="font-size: 12px; padding-left: 16px; margin: 0; line-height: 1.8;">
+      <li>缩略图网格视图</li>
+      <li>列表视图（文件名+详情）</li>
+      <li>调节缩略图大小</li>
+      <li>滚动浏览缩略图</li>
+      <li>点击选择图片</li>
+      <li>右键菜单（删除/复制路径）</li>
+      <li>多选（Ctrl+点击, Shift+首尾）</li>
+      <li>排序模式切换</li>
+      <li>排序方向切换（升/降）</li>
+      <li>按分组过滤（Filter Chips）</li>
+      <li>搜索文本过滤</li>
+      <li>清除过滤</li>
+      <li>缩略图加载 Spinner</li>
+      <li>缩略图加载失败（占位图）</li>
+      <li>空文件夹提示</li>
+    </ul>
+  </div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px;">
+  <!-- Pipeline DAG -->
+  <div style="flex: 1; min-width: 280px; border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px; background: #fafafa;">
+    <h3 style="margin: 0 0 4px 0; font-size: 14px;">🔧 管道编辑器 (DAG)</h3>
+    <p style="margin: 0 0 8px 0; font-size: 11px; color: #888;">Pipeline Editor</p>
+    <ul style="font-size: 12px; padding-left: 16px; margin: 0; line-height: 1.8;">
+      <li>初始空画布（拖放提示）</li>
+      <li>拖拽插件到 DAG 画布</li>
+      <li>双击插件添加到 DAG</li>
+      <li>点击节点选中</li>
+      <li>拖拽节点移动位置</li>
+      <li>删除节点（Delete 键/按钮）</li>
+      <li>连接节点（输出口→输入口）</li>
+      <li>断开连接（删除连线）</li>
+      <li>框选多个节点</li>
+      <li>复制/粘贴节点</li>
+      <li>撤销操作</li>
+      <li>重做操作</li>
+      <li>清空整个管道</li>
+      <li>加载预设管道模板</li>
+      <li>保存当前管道为模板</li>
+      <li>启用/禁用节点（旁路）</li>
+      <li>自动排列节点</li>
+      <li>Minimap 导航</li>
+      <li>缩放画布</li>
+      <li>适应画面（Fit View）</li>
+      <li>对齐到网格</li>
+      <li>无效连接（红色高亮）</li>
+      <li>不兼容插件拖放（被拒绝）</li>
+      <li>管道未保存指示器（脏标记）</li>
+    </ul>
+  </div>
+
+  <!-- 参数面板 -->
+  <div style="flex: 1; min-width: 280px; border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px; background: #fafafa;">
+    <h3 style="margin: 0 0 4px 0; font-size: 14px;">⚙️ 参数面板</h3>
+    <p style="margin: 0 0 8px 0; font-size: 11px; color: #888;">Parameter Panel</p>
+    <ul style="font-size: 12px; padding-left: 16px; margin: 0; line-height: 1.8;">
+      <li>未选节点（空状态提示）</li>
+      <li>选中节点→显示参数</li>
+      <li>拖动滑块调整数值</li>
+      <li>手动输入精确数值</li>
+      <li>切换布尔开关</li>
+      <li>下拉选择枚举值</li>
+      <li>输入文本参数</li>
+      <li>文件路径选择器</li>
+      <li>色调曲线编辑器（点拖拽）</li>
+      <li>复位参数到默认值</li>
+      <li>插件头信息（名称/图标）</li>
+      <li>启用/禁用插件</li>
+      <li>折叠/展开参数分组</li>
+      <li>多分组滚动</li>
+      <li>参数有无效值（红色边框）</li>
+      <li>参数值超出范围（裁剪）</li>
+    </ul>
+  </div>
+
+  <!-- Override -->
+  <div style="flex: 1; min-width: 280px; border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px; background: #fafafa;">
+    <h3 style="margin: 0 0 4px 0; font-size: 14px;">🔵 Override 覆盖系统</h3>
+    <p style="margin: 0 0 8px 0; font-size: 11px; color: #888;">Override System</p>
+    <ul style="font-size: 12px; padding-left: 16px; margin: 0; line-height: 1.8;">
+      <li>单图级别设置 Override</li>
+      <li>分组级别设置 Override</li>
+      <li>批处理级别设置 Override</li>
+      <li>查看继承值（有效值推理）</li>
+      <li>Override 指示点状态切换</li>
+      <li>表达式 Override</li>
+      <li>清除 Override</li>
+      <li>ContextBar 切换作用域</li>
+      <li>多级 Override 冲突解决</li>
+      <li>Override 不被继承（隔离）</li>
+    </ul>
+  </div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px;">
+  <!-- 批处理 -->
+  <div style="flex: 1; min-width: 280px; border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px; background: #fafafa;">
+    <h3 style="margin: 0 0 4px 0; font-size: 14px;">📦 批处理</h3>
+    <p style="margin: 0 0 8px 0; font-size: 11px; color: #888;">Batch Processing</p>
+    <ul style="font-size: 12px; padding-left: 16px; margin: 0; line-height: 1.8;">
+      <li>进入批处理模式</li>
+      <li>选择待处理图片</li>
+      <li>创建批处理任务</li>
+      <li>开始处理</li>
+      <li>暂停进行中的任务</li>
+      <li>恢复暂停的任务</li>
+      <li>取消进行中的任务</li>
+      <li>重试失败项</li>
+      <li>重试全部失败项</li>
+      <li>查看进度条</li>
+      <li>逐项状态（队列中/处理中/成功/失败）</li>
+      <li>查看处理日志</li>
+      <li>过滤日志级别</li>
+      <li>清空日志</li>
+      <li>空队列状态</li>
+      <li>全部处理完成状态</li>
+      <li>部分失败状态</li>
+      <li>未配置管道时启动批处理</li>
+      <li>输出路径无效时启动</li>
+      <li>磁盘空间不足警告</li>
+      <li>预计处理时间</li>
+      <li>处理中途关闭应用</li>
+    </ul>
+  </div>
+
+  <!-- 设置 + 快捷键 -->
+  <div style="flex: 1; min-width: 280px; border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px; background: #fafafa;">
+    <h3 style="margin: 0 0 4px 0; font-size: 14px;">⚡ 设置 &amp; 快捷键</h3>
+    <p style="margin: 0 0 8px 0; font-size: 11px; color: #888;">Settings &amp; Keyboard</p>
+    <ul style="font-size: 12px; padding-left: 16px; margin: 0; line-height: 1.8;">
+      <li>打开设置对话框</li>
+      <li>切换设置选项卡（4 个）</li>
+      <li>修改常规设置</li>
+      <li>修改处理设置</li>
+      <li>修改显示设置</li>
+      <li>修改快捷键绑定</li>
+      <li>保存设置</li>
+      <li>取消修改（不保存）</li>
+      <li>恢复默认设置</li>
+      <li>未保存离开（确认提示）</li>
+      <li>快捷键冲突检测</li>
+      <li>模式相关的快捷键限制</li>
+      <li>对话框打开时快捷键屏蔽</li>
+      <li>快捷键总览</li>
+    </ul>
+  </div>
+
+  <!-- 模式切换 -->
+  <div style="flex: 1; min-width: 280px; border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px; background: #fafafa;">
+    <h3 style="margin: 0 0 4px 0; font-size: 14px;">🔄 模式切换</h3>
+    <p style="margin: 0 0 8px 0; font-size: 11px; color: #888;">Mode Switching</p>
+    <ul style="font-size: 12px; padding-left: 16px; margin: 0; line-height: 1.8;">
+      <li>Edit → Batch 切换</li>
+      <li>Batch → Edit 切换</li>
+      <li>管道未保存时切换（提示保存）</li>
+      <li>批处理运行中切换（确认中断）</li>
+      <li>模式切换的 UI 过渡</li>
+      <li>TitleBar 模式选择器操作</li>
+      <li>快捷键切换模式</li>
+    </ul>
+  </div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px;">
+  <!-- 状态栏 -->
+  <div style="flex: 1; min-width: 280px; border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px; background: #fafafa;">
+    <h3 style="margin: 0 0 4px 0; font-size: 14px;">📊 状态栏</h3>
+    <p style="margin: 0 0 8px 0; font-size: 11px; color: #888;">StatusBar</p>
+    <ul style="font-size: 12px; padding-left: 16px; margin: 0; line-height: 1.8;">
+      <li>模式指示器（Edit/Batch）</li>
+      <li>文件计数</li>
+      <li>未保存指示器</li>
+      <li>管道处理状态</li>
+      <li>批处理进度迷你条</li>
+      <li>错误/警告汇总</li>
+      <li>Elapsed time（批处理耗时）</li>
+    </ul>
+  </div>
+
+  <!-- 错误恢复 -->
+  <div style="flex: 1; min-width: 280px; border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px; background: #fafafa;">
+    <h3 style="margin: 0 0 4px 0; font-size: 14px;">💥 错误 &amp; 恢复</h3>
+    <p style="margin: 0 0 8px 0; font-size: 11px; color: #888;">Error &amp; Recovery</p>
+    <ul style="font-size: 12px; padding-left: 16px; margin: 0; line-height: 1.8;">
+      <li>后端命令失败（Tauri invoke）</li>
+      <li>后端事件丢失</li>
+      <li>文件系统错误</li>
+      <li>权限被拒绝</li>
+      <li>磁盘满</li>
+      <li>插件不存在</li>
+      <li>无效参数值</li>
+      <li>管道验证错误</li>
+      <li>管道循环依赖</li>
+      <li>应用崩溃恢复</li>
+      <li>未保存工作丢失</li>
+    </ul>
+  </div>
+
+  <!-- 边界情况 -->
+  <div style="flex: 1; min-width: 280px; border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px; background: #fafafa;">
+    <h3 style="margin: 0 0 4px 0; font-size: 14px;">🫸 边界情况</h3>
+    <p style="margin: 0 0 8px 0; font-size: 11px; color: #888;">Edge Cases</p>
+    <ul style="font-size: 12px; padding-left: 16px; margin: 0; line-height: 1.8;">
+      <li>超大型库（10000+）性能</li>
+      <li>重复快速点击</li>
+      <li>文件外部重命名</li>
+      <li>文件名含特殊字符</li>
+      <li>路径超长</li>
+      <li>启动时状态文件损坏</li>
+      <li>系统休眠/唤醒（批处理中）</li>
+      <li>外接显示器变化（窗口大小）</li>
+      <li>应用最小化数小时</li>
+      <li>同时打开多个实例</li>
+    </ul>
+  </div>
+</div>
+
+<div style="margin-top: 20px; padding: 12px; border: 2px dashed #2196F3; border-radius: 8px; text-align: center;">
+  <p style="margin: 0; font-size: 13px; color: #2196F3;">
+    <strong>⚠️ 以上共约 100+ 个操作点。哪些类别有遗漏？哪些需要深入展开？</strong><br/>
+    <span style="font-size: 11px;">请回复中直接说：如"文件操作还少了重命名"、"管道编辑少了保存/另存为"</span>
+  </p>
+</div>

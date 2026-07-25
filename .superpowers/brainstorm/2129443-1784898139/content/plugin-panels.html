@@ -1,0 +1,369 @@
+<h2 style="margin-bottom: 4px;">插件参数面板 — 3 个代表插件展示</h2>
+<p class="subtitle" style="margin-top: 0;">所有插件面板 Schema 驱动，此处展示最具代表性的 3 个差异化面板</p>
+
+<div class="section">
+  <p style="color: #8899aa; font-size: 13px;">
+    14 个插件均遵循 <strong>ParameterSchema + GuiSchema</strong> 驱动渲染，<br>
+    此处展示 RAW Input(多分区+折叠)、Transform(参数密集型)、AI Denoise(特殊UI)。
+  </p>
+</div>
+
+<!-- ===== Plugin 1: RAW Input ===== -->
+<h3>#01 RAW Input — 多分区+CollapsibleCard</h3>
+<div class="mockup">
+  <div class="mockup-body">
+    <div style="background: #1a1a2e; border-radius: 6px; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: #e0e0e0; width: 380px; margin: 0 auto;">
+
+      <!-- ContextBar -->
+      <div style="display: flex; gap: 2px; padding: 6px 10px; background: #16213e; border-bottom: 1px solid #0f3460; font-size: 10px;">
+        <span style="flex:1;text-align:center;background:#0f3460;border-radius:3px;padding:2px 0;color:#8899aa;">Template</span>
+        <span style="flex:1;text-align:center;border-radius:3px;padding:2px 0;color:#556677;">Group</span>
+        <span style="flex:1;text-align:center;border-radius:3px;padding:2px 0;color:#d4a74d;border-bottom:2px solid #d4a74d;">Image ●</span>
+        <span style="flex:1;text-align:center;border-radius:3px;padding:2px 0;color:#556677;">Manual</span>
+      </div>
+
+      <!-- Plugin Header -->
+      <div style="display: flex; gap: 10px; padding: 10px 12px; border-bottom: 1px solid #0f3460;">
+        <div style="width: 40px; height: 40px; background: rgba(239,68,68,0.12); border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 20px;">📷</div>
+        <div style="flex: 1;">
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <span style="font-size: 14px; font-weight: 600;">RAW Input</span>
+            <span style="font-size: 10px; color: #556677;">v1.0.0</span>
+          </div>
+          <div style="font-size: 9px; color: #667788; margin-top: 2px;">photopipeline.plugins.raw_input</div>
+          <div style="display: flex; gap: 4px; margin-top: 4px;">
+            <span style="background: rgba(239,68,68,0.12); color: #ef4444; border-radius: 3px; padding: 0 6px; font-size: 8px;">Input</span>
+            <span style="background: #0f3460; color: #667788; border-radius: 3px; padding: 0 6px; font-size: 8px;">raw</span>
+            <span style="background: #0f3460; color: #667788; border-radius: 3px; padding: 0 6px; font-size: 8px;">decode</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Parameters -->
+      <div style="padding: 10px 12px;">
+
+        <!-- Section: RAW Format (Card, expanded) -->
+        <div style="background: #16213e; border-radius: 5px; margin-bottom: 8px; overflow: hidden;">
+          <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; background: #0d0d1a;">
+            <span style="font-weight: 600; font-size: 11px;">▼ RAW Format</span>
+            <span style="font-size: 9px; color: #667788;">inherited</span>
+          </div>
+          <div style="padding: 8px 10px; display: flex; flex-direction: column; gap: 10px;">
+            <div>
+              <div style="font-size: 10px; color: #8899aa; margin-bottom: 3px;">Decode Mode</div>
+              <select style="width: 100%; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 4px; color: #e0e0e0; font-size: 11px; padding: 5px 8px;">
+                <option selected>Auto ★</option><option>dcraw</option><option>LibRaw</option><option>RawTherapee</option>
+              </select>
+            </div>
+            <div>
+              <div style="font-size: 10px; color: #8899aa; margin-bottom: 3px;">White Balance</div>
+              <select style="width: 100%; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 4px; color: #e0e0e0; font-size: 11px; padding: 5px 8px;">
+                <option selected>Camera ●</option><option>Auto</option><option>Daylight</option><option>Cloudy</option>
+              </select>
+            </div>
+            <div>
+              <div style="font-size: 10px; color: #8899aa; margin-bottom: 3px;">Color Temperature</div>
+              <div style="display: flex; gap: 6px; align-items: center;">
+                <input type="range" style="flex:1;" value="5500" min="2000" max="10000">
+                <input value="5500" style="width: 50px; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 4px; padding: 3px 6px; color: #e0e0e0; font-size: 11px; text-align: center;">
+                <span style="color: #667788; font-size: 10px;">K</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Section: Output (Card, expanded) -->
+        <div style="background: #16213e; border-radius: 5px; margin-bottom: 8px; overflow: hidden;">
+          <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; background: #0d0d1a;">
+            <span style="font-weight: 600; font-size: 11px;">▼ Output</span>
+            <span style="font-size: 9px; color: #d4a74d;">1 override</span>
+          </div>
+          <div style="padding: 8px 10px; display: flex; flex-direction: column; gap: 10px;">
+            <div>
+              <div style="font-size: 10px; color: #8899aa; margin-bottom: 3px;">Bit Depth</div>
+              <select style="width: 100%; background: #0d0d1a; border: 1px solid #d4a74d; border-radius: 4px; color: #e0e0e0; font-size: 11px; padding: 5px 8px;">
+                <option>8-bit</option><option selected>16-bit 🟡</option><option>32-bit float</option>
+              </select>
+              <div style="font-size: 9px; color: #d4a74d; margin-top: 2px;">🟡 Override at Image layer</div>
+            </div>
+            <div>
+              <div style="font-size: 10px; color: #8899aa; margin-bottom: 3px;">Output Colorspace</div>
+              <select style="width: 100%; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 4px; color: #e0e0e0; font-size: 11px; padding: 5px 8px;">
+                <option selected>Camera Native</option><option>sRGB</option><option>ProPhoto RGB</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Section: dcraw Options (CollapsibleCard, collapsed) -->
+        <div style="background: #16213e; border-radius: 5px; overflow: hidden;">
+          <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; cursor: pointer;">
+            <span style="font-weight: 600; font-size: 11px; color: #667788;">▶ dcraw Options</span>
+            <span style="font-size: 9px; color: #556677;">advanced</span>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</div>
+
+<div style="margin: 16px 0; text-align: center; color: #0f3460; font-size: 18px;">⬇ ⬇ ⬇</div>
+
+<!-- ===== Plugin 2: Transform ===== -->
+<h3>#02 Transform — 参数密集型 (Sliders + Dropdowns + SpinButton)</h3>
+<div class="mockup">
+  <div class="mockup-body">
+    <div style="background: #1a1a2e; border-radius: 6px; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: #e0e0e0; width: 380px; margin: 0 auto;">
+
+      <!-- ContextBar -->
+      <div style="display: flex; gap: 2px; padding: 6px 10px; background: #16213e; border-bottom: 1px solid #0f3460; font-size: 10px;">
+        <span style="flex:1;text-align:center;background:#0f3460;border-radius:3px;padding:2px 0;color:#8899aa;">Template</span>
+        <span style="flex:1;text-align:center;border-radius:3px;padding:2px 0;color:#d4a74d;border-bottom:2px solid #d4a74d;">High ISO ●</span>
+        <span style="flex:1;text-align:center;border-radius:3px;padding:2px 0;color:#556677;">DSC_0034</span>
+      </div>
+
+      <!-- Header -->
+      <div style="display: flex; gap: 10px; padding: 10px 12px; border-bottom: 1px solid #0f3460;">
+        <div style="width: 40px; height: 40px; background: rgba(6,182,212,0.12); border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 20px;">🔩</div>
+        <div>
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <span style="font-size: 14px; font-weight: 600;">Transform</span>
+            <span style="font-size: 10px; color: #556677;">v1.0.0</span>
+          </div>
+          <div style="font-size: 9px; color: #667788;">Resize, rotate, and crop images</div>
+        </div>
+      </div>
+
+      <div style="padding: 10px 12px;">
+
+        <!-- Resize -->
+        <div style="background: #16213e; border-radius: 5px; margin-bottom: 8px; overflow: hidden;">
+          <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; background: #0d0d1a;">
+            <span style="font-weight: 600; font-size: 11px;">▼ Resize</span>
+            <span style="font-size: 9px; color: #667788;">inherited</span>
+          </div>
+          <div style="padding: 8px 10px; display: flex; flex-direction: column; gap: 10px;">
+            <div>
+              <div style="font-size: 10px; color: #8899aa; margin-bottom: 3px;">Mode</div>
+              <select style="width: 100%; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 4px; color: #e0e0e0; font-size: 11px; padding: 5px 8px;">
+                <option selected>Scale %</option><option>Long Edge</option><option>Width × Height</option><option>None</option>
+              </select>
+            </div>
+            <div>
+              <div style="font-size: 10px; color: #8899aa; margin-bottom: 3px;">Scale</div>
+              <div style="display: flex; gap: 6px; align-items: center;">
+                <input type="range" style="flex:1;" value="100" min="1" max="400">
+                <input value="100" style="width: 50px; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 4px; padding: 3px 6px; color: #e0e0e0; font-size: 11px; text-align: center;">
+                <span style="color: #667788; font-size: 10px;">%</span>
+              </div>
+            </div>
+            <div>
+              <div style="font-size: 10px; color: #8899aa; margin-bottom: 3px;">Filter</div>
+              <select style="width: 100%; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 4px; color: #e0e0e0; font-size: 11px; padding: 5px 8px;">
+                <option selected>Lanczos3</option><option>Mitchell</option><option>Cubic</option><option>Bilinear</option><option>Nearest</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Rotation -->
+        <div style="background: #16213e; border-radius: 5px; margin-bottom: 8px; overflow: hidden;">
+          <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; background: #0d0d1a;">
+            <span style="font-weight: 600; font-size: 11px;">▼ Rotation</span>
+            <span style="font-size: 9px; color: #667788;">inherited</span>
+          </div>
+          <div style="padding: 8px 10px;">
+            <div>
+              <div style="font-size: 10px; color: #8899aa; margin-bottom: 3px;">Angle</div>
+              <div style="display: flex; gap: 6px; align-items: center;">
+                <input type="range" style="flex:1;" value="0" min="-180" max="180">
+                <input value="0.0" style="width: 50px; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 4px; padding: 3px 6px; color: #e0e0e0; font-size: 11px; text-align: center;">
+                <span style="color: #667788; font-size: 10px;">°</span>
+              </div>
+            </div>
+            <div style="display: flex; gap: 16px; margin-top: 8px;">
+              <label style="display: flex; align-items: center; gap: 4px; font-size: 10px;"><input type="checkbox"> Flip H</label>
+              <label style="display: flex; align-items: center; gap: 4px; font-size: 10px;"><input type="checkbox"> Flip V</label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Crop (collapsed) -->
+        <div style="background: #16213e; border-radius: 5px; overflow: hidden;">
+          <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; cursor: pointer;">
+            <span style="font-weight: 600; font-size: 11px;">▶ Crop</span>
+            <span style="font-size: 9px; color: #667788;">inherited</span>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</div>
+
+<div style="margin: 16px 0; text-align: center; color: #0f3460; font-size: 18px;">⬇ ⬇ ⬇</div>
+
+<!-- ===== Plugin 3: AI Denoise ===== -->
+<h3>#06 AI Denoise — 特殊 UI：ModelInfo + 刻度 Slider + 辅助视图</h3>
+<div class="mockup">
+  <div class="mockup-body">
+    <div style="background: #1a1a2e; border-radius: 6px; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: #e0e0e0; width: 380px; margin: 0 auto;">
+
+      <!-- ContextBar -->
+      <div style="display: flex; gap: 2px; padding: 6px 10px; background: #16213e; border-bottom: 1px solid #0f3460; font-size: 10px;">
+        <span style="flex:1;text-align:center;background:#0f3460;border-radius:3px;padding:2px 0;color:#8899aa;">Template</span>
+        <span style="flex:1;text-align:center;border-radius:3px;padding:2px 0;color:#556677;">Group</span>
+        <span style="flex:1;text-align:center;border-radius:3px;padding:2px 0;color:#d4a74d;border-bottom:2px solid #d4a74d;">Image ●</span>
+      </div>
+
+      <!-- Header -->
+      <div style="display: flex; gap: 10px; padding: 10px 12px; border-bottom: 1px solid #0f3460;">
+        <div style="width: 40px; height: 40px; background: rgba(168,85,247,0.12); border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 20px;">🧠</div>
+        <div>
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <span style="font-size: 14px; font-weight: 600;">AI Denoise</span>
+            <span style="font-size: 10px; color: #556677;">v1.0.0</span>
+          </div>
+          <div style="font-size: 9px; color: #667788;">AI-powered image denoising using ONNX Runtime</div>
+          <div style="display: flex; gap: 4px; margin-top: 4px;">
+            <span style="background: rgba(168,85,247,0.12); color: #a855f7; border-radius: 3px; padding: 0 6px; font-size: 8px;">AI</span>
+            <span style="background: #0f3460; color: #667788; border-radius: 3px; padding: 0 6px; font-size: 8px;">GPU Recommended</span>
+          </div>
+        </div>
+      </div>
+
+      <div style="padding: 10px 12px;">
+
+        <!-- Model Selection -->
+        <div style="background: #16213e; border-radius: 5px; margin-bottom: 8px; overflow: hidden;">
+          <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; background: #0d0d1a;">
+            <span style="font-weight: 600; font-size: 11px;">▼ Model</span>
+          </div>
+          <div style="padding: 8px 10px;">
+            <select style="width: 100%; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 4px; color: #e0e0e0; font-size: 11px; padding: 5px 8px;">
+              <option>Lightweight v1 (fast)</option>
+              <option selected>Standard v2 (balanced) ★</option>
+              <option>High Quality v2 (slow)</option>
+              <option>RAW Denoise v1</option>
+            </select>
+            <!-- ModelInfo Card -->
+            <div style="margin-top: 8px; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 4px; padding: 8px; font-size: 10px;">
+              <div style="font-weight: 600; font-size: 11px; color: #a855f7;">PhotoPipeline Denoise Standard v2</div>
+              <div style="color: #667788; margin-top: 2px;">v2.0.0 · HuggingFace · ONNX Runtime</div>
+              <div style="color: #556677; margin-top: 2px;">Balanced denoising for ISO 100-12800</div>
+              <div style="color: #556677;">Input: [1,3,1024,1024] · VRAM: ~2GB</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Strength -->
+        <div style="background: #16213e; border-radius: 5px; margin-bottom: 8px; overflow: hidden;">
+          <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; background: #0d0d1a;">
+            <span style="font-weight: 600; font-size: 11px;">▼ Strength</span>
+            <span style="font-size: 9px; color: #667788;">inherited</span>
+          </div>
+          <div style="padding: 8px 10px; display: flex; flex-direction: column; gap: 10px;">
+            <div>
+              <div style="font-size: 10px; color: #8899aa; margin-bottom: 3px;">Denoise Strength</div>
+              <div style="display: flex; gap: 6px; align-items: center;">
+                <input type="range" style="flex:1;" value="50" min="0" max="100">
+                <input value="50" style="width: 40px; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 4px; padding: 3px 6px; color: #e0e0e0; font-size: 11px; text-align: center;">
+              </div>
+              <div style="display: flex; justify-content: space-between; font-size: 8px; color: #556677; margin-top: 1px;">
+                <span>0</span><span>25</span><span>50</span><span>75</span><span>100</span>
+              </div>
+            </div>
+            <div>
+              <div style="font-size: 10px; color: #8899aa; margin-bottom: 3px;">Detail Preservation</div>
+              <div style="display: flex; gap: 6px; align-items: center;">
+                <input type="range" style="flex:1;" value="50" min="0" max="100">
+                <input value="50" style="width: 40px; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 4px; padding: 3px 6px; color: #e0e0e0; font-size: 11px; text-align: center;">
+              </div>
+              <div style="display: flex; justify-content: space-between; font-size: 8px; color: #556677; margin-top: 1px;">
+                <span>0</span><span>25</span><span>50</span><span>75</span><span>100</span>
+              </div>
+            </div>
+            <div>
+              <div style="font-size: 10px; color: #8899aa; margin-bottom: 3px;">Color Noise Reduction <span style="background: #0f3460; border-radius: 2px; padding: 0 4px; font-size: 8px;">advanced</span></div>
+              <div style="display: flex; gap: 6px; align-items: center;">
+                <input type="range" style="flex:1;" value="75" min="0" max="100">
+                <input value="75" style="width: 40px; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 4px; padding: 3px 6px; color: #e0e0e0; font-size: 11px; text-align: center;">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- HW (collapsed) -->
+        <div style="background: #16213e; border-radius: 5px; overflow: hidden;">
+          <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; cursor: pointer;">
+            <span style="font-weight: 600; font-size: 11px; color: #667788;">▶ Hardware</span>
+            <span style="font-size: 9px; color: #556677;">advanced</span>
+          </div>
+        </div>
+
+        <!-- AuxViews indicator -->
+        <div style="margin-top: 8px; background: #0d0d1a; border-radius: 5px; padding: 8px; border: 1px dashed #0f3460; font-size: 10px; color: #667788; text-align: center;">
+          AuxViews: 📊 Histogram · 📈 ProgressBar · ℹ️ StatusText<br>
+          <span style="font-size: 9px;">(显示在参数面板下方)</span>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section" style="margin-top: 16px;">
+  <h3>14 个插件清单 & 面板特征</h3>
+  <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+    <tr style="background: #0d0d1a;"><th style="padding: 6px 10px; border-bottom: 1px solid #0f3460; text-align: left;">#</th><th style="padding: 6px 10px; border-bottom: 1px solid #0f3460; text-align: left;">插件</th><th style="padding: 6px 10px; border-bottom: 1px solid #0f3460; text-align: left;">分类</th><th style="padding: 6px 10px; border-bottom: 1px solid #0f3460; text-align: left;">特殊控件</th><th style="padding: 6px 10px; border-bottom: 1px solid #0f3460; text-align: left;">预览模式</th></tr>
+    <tr><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">01</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">RAW Input</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">Input</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">Dropdown, Slider, SpinButton, FilePath</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">None</td></tr>
+    <tr><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">02</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">Transform</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">Adjust</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">Slider, Dropdown, Switch, SpinButton</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">BeforeAfter</td></tr>
+    <tr><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">03</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">Colorspace</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">Color</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">Dropdown ×4, FilePath(ICC)</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">ColorGamut</td></tr>
+    <tr><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">04</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">LUT 3D</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">Color</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">FilePath(.cube), Slider(opacity), LUT Preview</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">BeforeAfter</td></tr>
+    <tr><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">05</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">Lens Correct</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">Adjust</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">Dropdown(×2级联), Slider×3, FilePath(LCP)</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">BeforeAfter</td></tr>
+    <tr><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">06</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">AI Denoise</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">Enhance</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">Dropdown(Model), Slider(ticks), ModelInfo, Switch</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">BeforeAfter+Histogram</td></tr>
+    <tr><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">07</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">EXIF RW</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">Meta</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">TextInput×N, Switch×N</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">Metadata</td></tr>
+    <tr><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">08</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">GPS Set</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">Meta</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">CoordinateInput(lat/lon), Map Picker</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">Map</td></tr>
+    <tr><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">09</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">Time Shift</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">Meta</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">DateTimePicker, SpinButton(hours)</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">None</td></tr>
+    <tr><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">10</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">HEIF Encoder</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">Export</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">Slider(quality), Dropdown(chroma), Switch×2</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">None</td></tr>
+    <tr><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">11</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">JXL Encoder</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">Export</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">Slider(quality, lossless), Dropdown(effort)</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">None</td></tr>
+    <tr><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">12</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">AVIF Encoder</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">Export</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">Slider(quality), Dropdown(chroma/pixel), Switch</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">None</td></tr>
+    <tr><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">13</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">TIFF Encoder</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">Export</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">Dropdown(compression), Dropdown(bitdepth)</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">None</td></tr>
+    <tr><td style="padding: 5px 10px;">14</td><td style="padding: 5px 10px;">PNG Encoder</td><td style="padding: 5px 10px;">Export</td><td style="padding: 5px 10px;">Dropdown(bitdepth), Switch(interlace)</td><td style="padding: 5px 10px;">None</td></tr>
+  </table>
+</div>
+
+<div class="section" style="margin-top: 16px;">
+  <p style="font-size: 12px; color: #8899aa;">
+    所有 14 个插件面板均遵循 `ParamSection → ParamRow` 模板渲染，<br>
+    差异化仅体现在：控件类型组合、特殊渲染器(Custom renderers)、预览模式、辅助视图。
+  </p>
+  <div class="options">
+    <div class="option" data-choice="approve" onclick="toggleSelect(this)">
+      <div class="content"><h3>✅ 插件面板设计确认</h3></div>
+    </div>
+    <div class="option" data-choice="adjust" onclick="toggleSelect(this)">
+      <div class="content"><h3>🔧 需要查看特定插件的详细设计</h3></div>
+    </div>
+  </div>
+</div>
+
+<div class="section" style="margin-top: 24px;">
+  <div style="padding: 20px; background: #1a1a2e; border-radius: 8px; border: 1px solid #0f3460;">
+    <h3 style="margin-top: 0; margin-bottom: 4px;">✏️ 自定义输入</h3>
+    <textarea id="ci10_text" rows="3" placeholder="需要详细查看哪个插件的面板？" style="width: 100%; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 4px; padding: 8px 10px; color: #e0e0e0; font-size: 13px; box-sizing: border-box; resize: vertical;"></textarea>
+    <div id="ci10_status" style="font-size: 12px; color: #4a6fa5; min-height: 20px; display: none;"></div>
+    <button onclick="submitCI10()" style="margin-top: 8px; background: #4a6fa5; border: none; border-radius: 4px; padding: 10px 24px; color: white; font-size: 14px; font-weight: 500; cursor: pointer;">提交</button>
+  </div>
+</div>
+
+<script>
+window.submitCI10 = function() {
+  var t = document.getElementById('ci10_text'); var text = t.value.trim();
+  if (!text) { var s = document.getElementById('ci10_status'); s.textContent = '⚠️ 请输入内容'; s.style.color = '#d46a6a'; s.style.display = 'block'; setTimeout(function(){ s.style.display = 'none'; }, 3000); return; }
+  if (window.brainstorm && window.brainstorm.send) { window.brainstorm.send({ type: 'custom_input', question: 'plugin-detail', text: text }); }
+  var s = document.getElementById('ci10_status'); s.textContent = '✅ 已提交'; s.style.color = '#4a6fa5'; s.style.display = 'block'; t.value = '';
+  setTimeout(function(){ s.style.display = 'none'; }, 4000);
+};
+</script>

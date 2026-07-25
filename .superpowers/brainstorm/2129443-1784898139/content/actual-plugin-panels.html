@@ -1,0 +1,361 @@
+<h2 style="margin-bottom: 4px;">插件参数面板 — 基于后端实际 Schema</h2>
+<p class="subtitle" style="margin-top: 0;">来自 crates/imgcore-schema/src/builtin_schemas.rs 的 10 个真实算子</p>
+
+<div class="section">
+  <p style="color: #8899aa; font-size: 13px;">
+    后端注册了 <strong>10 个算子</strong> (crates/imgcore-ops-builtin/src/registry.rs)，<br>
+    每个通过 <code>OpDescriptor { id, display_name, category, schema_json }</code> 暴露给前端。<br>
+    前端根据 JSON Schema 的 <code>type + minimum/maximum/enum/default</code> 自动映射控件类型。
+  </p>
+</div>
+
+<h3>控件自动映射规则（Schema → Widget）</h3>
+<div class="mockup">
+  <div class="mockup-body">
+    <div style="background: #1a1a2e; border-radius: 6px; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: #e0e0e0; padding: 12px; font-size: 11px;">
+      <table style="width: 100%; border-collapse: collapse;">
+        <tr><th style="padding: 6px 10px; border-bottom: 1px solid #0f3460; text-align: left;">JSON Schema 条件</th><th style="padding: 6px 10px; border-bottom: 1px solid #0f3460; text-align: left;">映射控件</th><th style="padding: 6px 10px; border-bottom: 1px solid #0f3460; text-align: left;">示例参数</th></tr>
+        <tr><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;"><code>"type": "number" + minimum + maximum</code></td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">Slider + NumberInput</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">ev, temperature, contrast</td></tr>
+        <tr><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;"><code>"type": "integer" + minimum + maximum</code></td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">Slider(整数步进) + SpinButton</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">x, y, width, height</td></tr>
+        <tr><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;"><code>"type": "string" + enum</code></td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">Dropdown</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">format, from, intent</td></tr>
+        <tr><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;"><code>"type": "boolean"</code></td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">Switch (Toggle)</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">flip_h, flip_v</td></tr>
+        <tr><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;"><code>"type": "string"</code></td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">TextInput (FilePath)</td><td style="padding: 5px 10px; border-bottom: 1px solid #0f3460;">source, destination</td></tr>
+        <tr><td style="padding: 5px 10px;"><code>"type": "array"</code></td><td style="padding: 5px 10px;">Curve 编辑器 (特殊渲染器)</td><td style="padding: 5px 10px;">curve_r, curve_g</td></tr>
+      </table>
+    </div>
+  </div>
+</div>
+
+<h3 style="margin-top: 20px;">10 个真实后端的算子面板（按注册顺序）</h3>
+
+<div class="split" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+
+  <!-- 1: Image Input -->
+  <div class="mockup" style="margin-bottom: 0;">
+    <div style="background: #1a1a2e; border-radius: 5px; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: #e0e0e0; font-size: 11px;">
+      <div style="padding: 6px 10px; background: #16213e; border-bottom: 1px solid #0f3460; display: flex; align-items: center; gap: 6px;">
+        <span style="background: #1a3a6a; width: 20px; height: 20px; border-radius: 3px; display: flex; align-items: center; justify-content: center; font-size: 12px;">📷</span>
+        <span style="font-weight: 600; font-size: 11px;">Image Input</span>
+        <span style="font-size: 8px; color: #556677;">image.input</span>
+        <span style="margin-left: auto; background: #1a3a6a; color: #4a8ada; border-radius: 2px; padding: 0 5px; font-size: 8px;">Input</span>
+      </div>
+      <div style="padding: 8px 10px;">
+        <div style="font-size: 10px; color: #8899aa; margin-bottom: 3px;">Source</div>
+        <div style="display: flex; gap: 4px;">
+          <input value="/photos/dsc_0034.arw" style="flex:1; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 3px; padding: 4px 6px; color: #e0e0e0; font-size: 10px;">
+          <span style="background: #0f3460; border-radius: 3px; padding: 4px 6px; font-size: 10px; color: #8899aa;">📂</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2: File Output -->
+  <div class="mockup" style="margin-bottom: 0;">
+    <div style="background: #1a1a2e; border-radius: 5px; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: #e0e0e0; font-size: 11px;">
+      <div style="padding: 6px 10px; background: #16213e; border-bottom: 1px solid #0f3460; display: flex; align-items: center; gap: 6px;">
+        <span style="background: #1a3a2a; width: 20px; height: 20px; border-radius: 3px; display: flex; align-items: center; justify-content: center; font-size: 12px;">💾</span>
+        <span style="font-weight: 600; font-size: 11px;">File Output</span>
+        <span style="font-size: 8px; color: #556677;">image.output</span>
+        <span style="margin-left: auto; background: #1a3a2a; color: #4a8a5a; border-radius: 2px; padding: 0 5px; font-size: 8px;">Output</span>
+      </div>
+      <div style="padding: 8px 10px; display: flex; flex-direction: column; gap: 8px;">
+        <div>
+          <div style="font-size: 10px; color: #8899aa; margin-bottom: 3px;">Destination</div>
+          <div style="display: flex; gap: 4px;">
+            <input value="/output/" style="flex:1; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 3px; padding: 4px 6px; color: #e0e0e0; font-size: 10px;">
+            <span style="background: #0f3460; border-radius: 3px; padding: 4px 6px; font-size: 10px; color: #8899aa;">📂</span>
+          </div>
+        </div>
+        <div>
+          <div style="font-size: 10px; color: #8899aa; margin-bottom: 3px;">Format</div>
+          <select style="width: 100%; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 3px; color: #e0e0e0; font-size: 10px; padding: 4px 6px;">
+            <option>png</option><option>jpeg</option><option>tiff</option><option>webp</option><option>jpeg-xl</option><option>avif</option><option selected>heif</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3: Exposure -->
+  <div class="mockup" style="margin-bottom: 0;">
+    <div style="background: #1a1a2e; border-radius: 5px; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: #e0e0e0; font-size: 11px;">
+      <div style="padding: 6px 10px; background: #16213e; border-bottom: 1px solid #0f3460; display: flex; align-items: center; gap: 6px;">
+        <span style="background: #1a2a1a; width: 20px; height: 20px; border-radius: 3px; display: flex; align-items: center; justify-content: center; font-size: 12px;">☀️</span>
+        <span style="font-weight: 600; font-size: 11px;">Exposure</span>
+        <span style="font-size: 8px; color: #556677;">image.exposure</span>
+        <span style="margin-left: auto; background: #2a3a1a; color: #8aba6a; border-radius: 2px; padding: 0 5px; font-size: 8px;">Filter</span>
+      </div>
+      <div style="padding: 8px 10px;">
+        <div style="font-size: 10px; color: #8899aa; margin-bottom: 3px;">EV Compensation <span style="color: #d4a74d; font-size: 8px;">●</span></div>
+        <div style="display: flex; gap: 4px; align-items: center;">
+          <input type="range" style="flex:1;" value="70" min="0" max="200">
+          <input value="+0.7" style="width: 50px; background: #0d0d1a; border: 1px solid #d4a74d; border-radius: 3px; padding: 4px 6px; color: #e0e0e0; font-size: 10px; text-align: center;">
+          <span style="color: #667788; font-size: 9px;">EV</span>
+        </div>
+        <div style="font-size: 9px; color: #667788; margin-top: 2px;">range: -10.0 ~ 10.0</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4: Tone Curve -->
+  <div class="mockup" style="margin-bottom: 0;">
+    <div style="background: #1a1a2e; border-radius: 5px; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: #e0e0e0; font-size: 11px;">
+      <div style="padding: 6px 10px; background: #16213e; border-bottom: 1px solid #0f3460; display: flex; align-items: center; gap: 6px;">
+        <span style="background: #2a1a1a; width: 20px; height: 20px; border-radius: 3px; display: flex; align-items: center; justify-content: center; font-size: 12px;">〰️</span>
+        <span style="font-weight: 600; font-size: 11px;">Tone Curve</span>
+        <span style="font-size: 8px; color: #556677;">image.tone_curve</span>
+        <span style="margin-left: auto; background: #2a3a1a; color: #8aba6a; border-radius: 2px; padding: 0 5px; font-size: 8px;">Transform</span>
+      </div>
+      <div style="padding: 8px 10px;">
+        <div style="font-size: 10px; color: #8899aa; margin-bottom: 4px;">Curve (R/G/B)</div>
+        <div style="height: 100px; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 4px; position: relative;">
+          <div style="position: absolute; inset: 10px; border-left: 1px solid #0f3460; border-bottom: 1px solid #0f3460;">
+            <svg width="100%" height="100%" viewBox="0 0 100 80" preserveAspectRatio="none">
+              <polyline points="0,80 15,60 40,40 70,25 100,10" fill="none" stroke="#d4a74d" stroke-width="1.5"/>
+              <polyline points="0,80 18,65 38,50 65,35 100,20" fill="none" stroke="#ef4444" stroke-width="1" opacity="0.5"/>
+              <polyline points="0,80 20,70 35,55 60,40 100,30" fill="none" stroke="#4a6fa5" stroke-width="1" opacity="0.5"/>
+            </svg>
+          </div>
+          <div style="position: absolute; bottom: 2px; left: 4px; font-size: 8px; color: #556677;">RGB</div>
+        </div>
+        <div style="display: flex; gap: 8px; margin-top: 4px; font-size: 9px;">
+          <label style="display: flex; align-items: center; gap: 2px; color: #d4a74d;"><input type="checkbox" checked> R</label>
+          <label style="display: flex; align-items: center; gap: 2px; color: #ef4444;"><input type="checkbox"> G</label>
+          <label style="display: flex; align-items: center; gap: 2px; color: #4a6fa5;"><input type="checkbox"> B</label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5: Levels -->
+  <div class="mockup" style="margin-bottom: 0;">
+    <div style="background: #1a1a2e; border-radius: 5px; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: #e0e0e0; font-size: 11px;">
+      <div style="padding: 6px 10px; background: #16213e; border-bottom: 1px solid #0f3460; display: flex; align-items: center; gap: 6px;">
+        <span style="background: #2a2a1a; width: 20px; height: 20px; border-radius: 3px; display: flex; align-items: center; justify-content: center; font-size: 12px;">📊</span>
+        <span style="font-weight: 600; font-size: 11px;">Levels</span>
+        <span style="font-size: 8px; color: #556677;">image.levels</span>
+        <span style="margin-left: auto; background: #2a3a1a; color: #8aba6a; border-radius: 2px; padding: 0 5px; font-size: 8px;">Transform</span>
+      </div>
+      <div style="padding: 8px 10px; display: flex; flex-direction: column; gap: 8px;">
+        <div>
+          <div style="font-size: 10px; color: #8899aa; margin-bottom: 3px;">Black Point</div>
+          <div style="display: flex; gap: 4px; align-items: center;">
+            <input type="range" style="flex:1;" value="0" min="0" max="100">
+            <input value="0.0" style="width: 45px; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 3px; padding: 3px 6px; color: #e0e0e0; font-size: 10px; text-align: center;">
+          </div>
+        </div>
+        <div>
+          <div style="font-size: 10px; color: #8899aa; margin-bottom: 3px;">White Point</div>
+          <div style="display: flex; gap: 4px; align-items: center;">
+            <input type="range" style="flex:1;" value="100" min="0" max="100">
+            <input value="1.0" style="width: 45px; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 3px; padding: 3px 6px; color: #e0e0e0; font-size: 10px; text-align: center;">
+          </div>
+        </div>
+        <div>
+          <div style="font-size: 10px; color: #8899aa; margin-bottom: 3px;">Gamma</div>
+          <div style="display: flex; gap: 4px; align-items: center;">
+            <input type="range" style="flex:1;" value="50" min="0" max="100" step="1">
+            <input value="1.0" style="width: 45px; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 3px; padding: 3px 6px; color: #e0e0e0; font-size: 10px; text-align: center;">
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6: White Balance -->
+  <div class="mockup" style="margin-bottom: 0;">
+    <div style="background: #1a1a2e; border-radius: 5px; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: #e0e0e0; font-size: 11px;">
+      <div style="padding: 6px 10px; background: #16213e; border-bottom: 1px solid #0f3460; display: flex; align-items: center; gap: 6px;">
+        <span style="background: #2a1a2a; width: 20px; height: 20px; border-radius: 3px; display: flex; align-items: center; justify-content: center; font-size: 12px;">🌡️</span>
+        <span style="font-weight: 600; font-size: 11px;">White Balance</span>
+        <span style="font-size: 8px; color: #556677;">image.white_balance</span>
+        <span style="margin-left: auto; background: #1a2a3a; color: #6a8ada; border-radius: 2px; padding: 0 5px; font-size: 8px;">Color</span>
+      </div>
+      <div style="padding: 8px 10px; display: flex; flex-direction: column; gap: 8px;">
+        <div>
+          <div style="font-size: 10px; color: #8899aa; margin-bottom: 3px;">Temperature</div>
+          <div style="display: flex; gap: 4px; align-items: center;">
+            <input type="range" style="flex:1;" value="55" min="20" max="100">
+            <input value="5500" style="width: 50px; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 3px; padding: 3px 6px; color: #e0e0e0; font-size: 10px; text-align: center;">
+            <span style="color: #667788; font-size: 9px;">K</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; font-size: 8px; color: #556677;"><span>2000K</span><span>5500K</span><span>10000K</span></div>
+        </div>
+        <div>
+          <div style="font-size: 10px; color: #8899aa; margin-bottom: 3px;">Tint</div>
+          <div style="display: flex; gap: 4px; align-items: center;">
+            <input type="range" style="flex:1;" value="50" min="0" max="100">
+            <input value="0" style="width: 45px; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 3px; padding: 3px 6px; color: #e0e0e0; font-size: 10px; text-align: center;">
+            <span style="color: #667788; font-size: 9px;">%</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; font-size: 8px; color: #556677;"><span>Green -100</span><span>Magenta +100</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7: Contrast -->
+  <div class="mockup" style="margin-bottom: 0;">
+    <div style="background: #1a1a2e; border-radius: 5px; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: #e0e0e0; font-size: 11px;">
+      <div style="padding: 6px 10px; background: #16213e; border-bottom: 1px solid #0f3460; display: flex; align-items: center; gap: 6px;">
+        <span style="background: #2a2a1a; width: 20px; height: 20px; border-radius: 3px; display: flex; align-items: center; justify-content: center; font-size: 12px;">🎚️</span>
+        <span style="font-weight: 600; font-size: 11px;">Contrast</span>
+        <span style="font-size: 8px; color: #556677;">image.contrast</span>
+        <span style="margin-left: auto; background: #2a3a1a; color: #8aba6a; border-radius: 2px; padding: 0 5px; font-size: 8px;">Filter</span>
+      </div>
+      <div style="padding: 8px 10px; display: flex; flex-direction: column; gap: 8px;">
+        <div>
+          <div style="font-size: 10px; color: #8899aa; margin-bottom: 3px;">Contrast</div>
+          <div style="display: flex; gap: 4px; align-items: center;">
+            <input type="range" style="flex:1;" value="50" min="0" max="100">
+            <input value="0.0" style="width: 45px; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 3px; padding: 3px 6px; color: #e0e0e0; font-size: 10px; text-align: center;">
+          </div>
+          <div style="font-size: 8px; color: #556677;"><span>range: -1.0 ~ 1.0</span></div>
+        </div>
+        <div>
+          <div style="font-size: 10px; color: #8899aa; margin-bottom: 3px;">Saturation</div>
+          <div style="display: flex; gap: 4px; align-items: center;">
+            <input type="range" style="flex:1;" value="50" min="0" max="100">
+            <input value="1.0" style="width: 45px; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 3px; padding: 3px 6px; color: #e0e0e0; font-size: 10px; text-align: center;">
+          </div>
+          <div style="font-size: 8px; color: #556677;">range: 0.0 ~ 2.0</div>
+        </div>
+        <div>
+          <div style="font-size: 10px; color: #8899aa; margin-bottom: 3px;">Vibrance</div>
+          <div style="display: flex; gap: 4px; align-items: center;">
+            <input type="range" style="flex:1;" value="50" min="0" max="100">
+            <input value="1.0" style="width: 45px; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 3px; padding: 3px 6px; color: #e0e0e0; font-size: 10px; text-align: center;">
+          </div>
+          <div style="font-size: 8px; color: #556677;">range: 0.0 ~ 2.0</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 8: Crop / Rotate / Flip -->
+  <div class="mockup" style="margin-bottom: 0;">
+    <div style="background: #1a1a2e; border-radius: 5px; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: #e0e0e0; font-size: 11px;">
+      <div style="padding: 6px 10px; background: #16213e; border-bottom: 1px solid #0f3460; display: flex; align-items: center; gap: 6px;">
+        <span style="background: #1a2a2a; width: 20px; height: 20px; border-radius: 3px; display: flex; align-items: center; justify-content: center; font-size: 12px;">✂️</span>
+        <span style="font-weight: 600; font-size: 11px;">Crop / Rotate / Flip</span>
+        <span style="font-size: 8px; color: #556677;">image.crop_rotate_flip</span>
+        <span style="margin-left: auto; background: #2a2a1a; color: #8a8a4a; border-radius: 2px; padding: 0 5px; font-size: 8px;">Geometry</span>
+      </div>
+      <div style="padding: 8px 10px; display: flex; flex-direction: column; gap: 8px;">
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
+          <div><div style="font-size: 9px; color: #8899aa;">X</div><input value="0" style="width:100%; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 3px; padding: 3px 6px; color: #e0e0e0; font-size: 10px;"></div>
+          <div><div style="font-size: 9px; color: #8899aa;">Y</div><input value="0" style="width:100%; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 3px; padding: 3px 6px; color: #e0e0e0; font-size: 10px;"></div>
+          <div><div style="font-size: 9px; color: #8899aa;">Width</div><input value="1920" style="width:100%; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 3px; padding: 3px 6px; color: #e0e0e0; font-size: 10px;"></div>
+          <div><div style="font-size: 9px; color: #8899aa;">Height</div><input value="1080" style="width:100%; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 3px; padding: 3px 6px; color: #e0e0e0; font-size: 10px;"></div>
+        </div>
+        <div>
+          <div style="font-size: 10px; color: #8899aa; margin-bottom: 3px;">Angle</div>
+          <div style="display: flex; gap: 4px; align-items: center;">
+            <input type="range" style="flex:1;" value="0" min="0" max="360">
+            <input value="0.0" style="width: 45px; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 3px; padding: 3px 6px; color: #e0e0e0; font-size: 10px; text-align: center;">
+            <span style="color: #667788; font-size: 9px;">°</span>
+          </div>
+        </div>
+        <div style="display: flex; gap: 16px;">
+          <label style="display: flex; align-items: center; gap: 4px; font-size: 10px;"><input type="checkbox"> Flip H</label>
+          <label style="display: flex; align-items: center; gap: 4px; font-size: 10px;"><input type="checkbox"> Flip V</label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 9: Metadata -->
+  <div class="mockup" style="margin-bottom: 0;">
+    <div style="background: #1a1a2e; border-radius: 5px; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: #e0e0e0; font-size: 11px;">
+      <div style="padding: 6px 10px; background: #16213e; border-bottom: 1px solid #0f3460; display: flex; align-items: center; gap: 6px;">
+        <span style="background: #2a2a3a; width: 20px; height: 20px; border-radius: 3px; display: flex; align-items: center; justify-content: center; font-size: 12px;">🏷️</span>
+        <span style="font-weight: 600; font-size: 11px;">Metadata</span>
+        <span style="font-size: 8px; color: #556677;">image.metadata</span>
+        <span style="margin-left: auto; background: #2a2a2a; color: #8a8a8a; border-radius: 2px; padding: 0 5px; font-size: 8px;">Metadata</span>
+      </div>
+      <div style="padding: 8px 10px; display: flex; flex-direction: column; gap: 8px;">
+        <div>
+          <div style="font-size: 10px; color: #8899aa; margin-bottom: 3px;">Tag</div>
+          <input value="Copyright" style="width:100%; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 3px; padding: 4px 6px; color: #e0e0e0; font-size: 10px;">
+        </div>
+        <div>
+          <div style="font-size: 10px; color: #8899aa; margin-bottom: 3px;">Value</div>
+          <input value="© 2026 Zhang Haozhi" style="width:100%; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 3px; padding: 4px 6px; color: #e0e0e0; font-size: 10px;">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 10: Color Space -->
+  <div class="mockup" style="margin-bottom: 0;">
+    <div style="background: #1a1a2e; border-radius: 5px; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: #e0e0e0; font-size: 11px;">
+      <div style="padding: 6px 10px; background: #16213e; border-bottom: 1px solid #0f3460; display: flex; align-items: center; gap: 6px;">
+        <span style="background: #1a2a3a; width: 20px; height: 20px; border-radius: 3px; display: flex; align-items: center; justify-content: center; font-size: 12px;">🎨</span>
+        <span style="font-weight: 600; font-size: 11px;">Color Space</span>
+        <span style="font-size: 8px; color: #556677;">image.color_space</span>
+        <span style="margin-left: auto; background: #1a2a3a; color: #6a8ada; border-radius: 2px; padding: 0 5px; font-size: 8px;">Color</span>
+      </div>
+      <div style="padding: 8px 10px; display: flex; flex-direction: column; gap: 8px;">
+        <div>
+          <div style="font-size: 10px; color: #8899aa; margin-bottom: 3px;">From</div>
+          <select style="width: 100%; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 3px; color: #e0e0e0; font-size: 10px; padding: 4px 6px;">
+            <option selected>srgb</option><option>linear_rgb</option><option>display_p3</option><option>prophoto_rgb</option><option>rec2020</option><option>rec709</option><option>lab</option>
+          </select>
+        </div>
+        <div>
+          <div style="font-size: 10px; color: #8899aa; margin-bottom: 3px;">To</div>
+          <select style="width: 100%; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 3px; color: #e0e0e0; font-size: 10px; padding: 4px 6px;">
+            <option>srgb</option><option>linear_rgb</option><option selected>display_p3</option><option>prophoto_rgb</option><option>rec2020</option><option>rec709</option><option>lab</option>
+          </select>
+        </div>
+        <div>
+          <div style="font-size: 10px; color: #8899aa; margin-bottom: 3px;">Rendering Intent</div>
+          <select style="width: 100%; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 3px; color: #e0e0e0; font-size: 10px; padding: 4px 6px;">
+            <option>perceptual</option><option selected>relative</option><option>saturation</option><option>absolute</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div class="section" style="margin-top: 16px;">
+  <h3>关键结论：前后端对齐</h3>
+  <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+    <tr><td style="padding: 6px 10px; border-bottom: 1px solid #0f3460;"><b>前端渲染引擎</b></td><td style="padding: 6px 10px; border-bottom: 1px solid #0f3460;">读取 <code>OpDescriptor.schema_json</code>（Tauri invoke → <code>list_operators</code>），按 <code>type</code>/<code>minimum</code>/<code>maximum</code>/<code>enum</code> 自动推断控件</td></tr>
+    <tr><td style="padding: 6px 10px; border-bottom: 1px solid #0f3460;"><b>控件扩展</b></td><td style="padding: 6px 10px; border-bottom: 1px solid #0f3460;"><code>WidgetKind</code> 枚举预定义了 14 种特殊控件，未来可在 JSON Schema 中添加 <code>"x-widget": "curve"</code> 来触发</td></tr>
+    <tr><td style="padding: 6px 10px; border-bottom: 1px solid #0f3460;"><b>参考设计的 14 个插件</b></td><td style="padding: 6px 10px; border-bottom: 1px solid #0f3460;">暂未在后端实现（仅在 SP2 设计文档中规划），当前仅 10 个算子 + 2 个编码器 Schema</td></tr>
+    <tr><td style="padding: 6px 10px;"><b>每个算子面板</b></td><td style="padding: 6px 10px;">ContextBar(4级) + PluginHeader + ControlPanel(Sections→Rows) + Apply/Reset</td></tr>
+  </table>
+</div>
+
+<div class="section" style="margin-top: 16px;">
+  <div class="options">
+    <div class="option" data-choice="approve" onclick="toggleSelect(this)">
+      <div class="content"><h3>✅ 确认，基于后端 Schema 的插件面板</h3></div>
+    </div>
+    <div class="option" data-choice="adjust" onclick="toggleSelect(this)">
+      <div class="content"><h3>🔧 需调整</h3></div>
+    </div>
+  </div>
+</div>
+
+<div class="section" style="margin-top: 24px;">
+  <div style="padding: 20px; background: #1a1a2e; border-radius: 8px; border: 1px solid #0f3460;">
+    <h3 style="margin-top: 0; margin-bottom: 4px;">✏️ 自定义输入</h3>
+    <textarea id="ci11_text" rows="3" placeholder="..." style="width: 100%; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 4px; padding: 8px 10px; color: #e0e0e0; font-size: 13px; box-sizing: border-box; resize: vertical;"></textarea>
+    <div id="ci11_status" style="font-size: 12px; color: #4a6fa5; min-height: 20px; display: none;"></div>
+    <button onclick="submitCI11()" style="margin-top: 8px; background: #4a6fa5; border: none; border-radius: 4px; padding: 10px 24px; color: white; font-size: 14px; font-weight: 500; cursor: pointer;">提交</button>
+  </div>
+</div>
+
+<script>
+window.submitCI11 = function() {
+  var t = document.getElementById('ci11_text'); var text = t.value.trim();
+  if (!text) { var s = document.getElementById('ci11_status'); s.textContent = '⚠️ 请输入'; s.style.color = '#d46a6a'; s.style.display = 'block'; setTimeout(function(){ s.style.display = 'none'; }, 3000); return; }
+  if (window.brainstorm && window.brainstorm.send) { window.brainstorm.send({ type: 'custom_input', question: 'schema-panels', text: text }); }
+  var s = document.getElementById('ci11_status'); s.textContent = '✅ 已提交'; s.style.color = '#4a6fa5'; s.style.display = 'block'; t.value = '';
+  setTimeout(function(){ s.style.display = 'none'; }, 4000);
+};
+</script>

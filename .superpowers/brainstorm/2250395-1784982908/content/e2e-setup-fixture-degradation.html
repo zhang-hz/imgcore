@@ -1,0 +1,403 @@
+<h2>⚙️ Setup/Teardown + Watchdog Fixture + 降级测试用例</h2>
+<p class="subtitle">完整的运行时的起止逻辑、测试注入、降级测试代码</p>
+
+<h3>一、global-setup.ts — 构建 + 启动应用</h3>
+
+<div style="background: #0F172A; color: white; padding: 12px; border-radius: 6px; font-family: monospace; font-size: 10px; line-height: 1.4;">
+<strong style="color:#4CAF50;">// e2e/global-setup.ts — 在所有测试之前执行一次</strong>
+
+import { execSync, spawn } from 'child_process';
+import { existsSync, writeFileSync } from 'fs';
+import { E2E_VERSION } from './version';
+
+async function globalSetup() {
+  const config = getConfig();
+
+  <span style="color:#888;">// Step 1: 版本检查</span>
+  <span style="color:#888;">// 读取 Cargo.toml 中的版本号</span>
+  const appVersion = getAppVersion();
+  console.log(`📦 imgcore v${appVersion}`);
+  console.log(`🧪 E2E  test v${E2E_VERSION.major}.${E2E_VERSION.minor}.${E2E_VERSION.patch}`);
+
+  <span style="color:#888;">// Step 2: 构建应用 (如果不存在 binary 或 force)</span>
+  const binaryPath = config.binaryPath;
+  if (!existsSync(binaryPath) || config.rebuild) {
+    console.log('🔨 Building imgcore release...');
+    execSync('cargo build --release -p imgcore-tui', { stdio: 'inherit' });
+  }
+
+  <span style="color:#888;">// Step 3: 准备测试数据目录</span>
+  const testDir = setupTestData();
+
+  <span style="color:#888;">// Step 4: 启动 tauri-driver</span>
+  console.log('🚀 Starting tauri-driver...');
+  const driver = spawn('tauri-driver', ['--port', '4444'], {
+    stdio: 'pipe',
+  });
+  driver.stdout.on('data', (d) => process.stdout.write(`[driver] ${d}`));
+  driver.stderr.on('data', (d) => process.stderr.write(`[driver] ${d}`));
+
+  <span style="color:#888;">// 等待 driver 就绪</span>
+  await waitForPort(4444, 10000);
+
+  <span style="color:#888;">// Step 5: 启动 imgcore 应用 (窗口可见!)</span>
+  <span style="color:#FF9800;">// 注意: --window-visible 是关键标志</span>
+  console.log('🖥️  Starting imgcore with visible window...');
+  const app = spawn(binaryPath, ['--test-mode'], {
+    env: {
+      ...process.env,
+      WEBVIEW_DEVTOOLS: 'true',
+      IMGCORE_LOG: 'debug',
+      TAURI_DRIVER_PORT: '4444',
+    },
+    stdio: 'pipe',
+  });
+
+  app.stdout.on('data', (d) => process.stdout.write(`[app] ${d}`));
+  app.stderr.on('data', (d) => process.stderr.write(`[app] ${d}`));
+
+  <span style="color:#888;">// Step 6: 保存进程引用供 teardown 关闭</span>
+  writeFileSync(WATCHDOG_STATE_FILE, JSON.stringify({
+    appPid: app.pid,
+    driverPid: driver.pid,
+    testDir,
+    startTime: new Date().toISOString(),
+  }));
+
+  console.log('✅ Setup complete — starting tests...');
+}
+
+export default globalSetup;
+</div>
+
+<h3 style="margin-top: 20px;">二、global-teardown.ts — 关闭 + 收集报告</h3>
+
+<div style="background: #0F172A; color: white; padding: 12px; border-radius: 6px; font-family: monospace; font-size: 10px; line-height: 1.4;">
+<strong style="color:#4CAF50;">// e2e/global-teardown.ts — 所有测试结束后执行一次</strong>
+
+import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'fs';
+import { execSync } from 'child_process';
+
+async function globalTeardown() {
+  const state = JSON.parse(readFileSync(WATCHDOG_STATE_FILE, 'utf-8'));
+  const reportDir = `e2e-report/${formatTimestamp(state.startTime)}`;
+  mkdirSync(reportDir, { recursive: true });
+
+  <span style="color:#888;">// Step 1: 终止 Tauri 应用进程</span>
+  console.log('🛑  Stopping imgcore app...');
+  try {
+    process.kill(state.appPid, 'SIGTERM');
+  } catch { /* 已退出 */ }
+
+  <span style="color:#888;">// Step 2: 终止 tauri-driver</span>
+  try {
+    process.kill(state.driverPid, 'SIGTERM');
+  } catch { /* 已退出 */ }
+
+  <span style="color:#888;">// Step 3: 复制测试截图到报告目录</span>
+  copySync('test-results', `${reportDir}/screenshots/`);
+
+  <span style="color:#888;">// Step 4: 收集 Watchdog 日志</span>
+  copySync(WATCHDOG_LOG_FILE, `${reportDir}/watchdog.log`);
+
+  <span style="color:#888;">// Step 5: 生成 HTML 摘要报告</span>
+  generateHtmlReport(reportDir);
+
+  <span style="color:#888;">// Step 6: 清理临时状态文件</span>
+  cleanUp();
+
+  console.log(`📁 Report: ${reportDir}/index.html`);
+}
+
+export default globalTeardown;
+</div>
+
+<h3 style="margin-top: 20px;">三、自定义 Playwright Fixture — 注入 Watchdog</h3>
+
+<div style="background: #0F172A; color: white; padding: 12px; border-radius: 6px; font-family: monospace; font-size: 10px; line-height: 1.4;">
+<strong style="color:#4CAF50;">// e2e/helpers/app.ts — 自定义 test 对象</strong>
+
+import { test as base } from '@playwright/test';
+import { Watchdog } from '../watchdog/Watchdog';
+
+<span style="color:#888;">// 扩展 Playwright 的 test 对象: 注入 watchdog 和 app 辅助</span>
+export const test = base.extend&lt;{
+  watchdog: Watchdog;
+  app: AppHelper;
+}&gt;({
+
+  <span style="color:#FF9800;">// Watchdog fixture: 每个测试自动 arm/disarm</span>
+  watchdog: async ({ page }, use) =&gt; {
+    const watchdog = new Watchdog(page);
+
+    <span style="color:#888;">// ⏱测试级超时: 60s 硬限制</span>
+    const testTimeout = setTimeout(() =&gt; {
+      watchdog.forceTerminate({
+        monitor: 'M3',
+        level: 'TIMEOUT',
+        message: 'Test exceeded 60s timeout',
+      });
+    }, 60_000);
+
+    await watchdog.arm();           <span style="color:#888;">// 启动六路监控器</span>
+
+    await use(watchdog);            <span style="color:#888;">// 运行测试</span>
+
+    await watchdog.disarm();        <span style="color:#888;">// 关闭监控器</span>
+    clearTimeout(testTimeout);
+
+    <span style="color:#888;">// 检查测试过程中是否有降级告警</span>
+    <span style="color:#888;">// 如果有, 在报告中标记</span>
+    if (watchdog.hasDegradationAlerts()) {
+      test.info().annotations.push({
+        type: 'degradation',
+        description: '🛑 Degradation detected during test',
+      });
+    }
+  },
+
+  <span style="color:#888;">// AppHelper: 截图/状态/导航辅助</span>
+  app: async ({ page }, use) =&gt; {
+    const helper = new AppHelper(page);
+    await use(helper);
+  },
+});
+
+export { expect } from '@playwright/test';
+</div>
+
+<h3 style="margin-top: 20px;">四、降级专项测试 Z1_degradation.spec.ts — 完整代码</h3>
+
+<div style="background: #0F172A; color: white; padding: 12px; border-radius: 6px; font-family: monospace; font-size: 9.5px; line-height: 1.4;">
+<strong style="color:#4CAF50;">// e2e/specs/Z1_degradation.spec.ts</strong>
+<span style="color:#888;">// 降级专项: 39 条降级检测 — 每个操作后验证"软件没有静默降级"</span>
+
+import { test, expect } from '../helpers/app';
+
+test.describe('🛑 Degradation Detection Suite', () =&gt; {
+
+  <span style="color:#888;">// ────────── 文件操作降级 ──────────</span>
+
+  test('打开不支持格式时禁止静默跳过', async ({ page, watchdog }) =&gt; {
+    await page.click('[data-testid="open-file"]');
+    <span style="color:#888;">// 选择一个 .psd 文件 (不支持格式)</span>
+    await page.fill('[data-testid="file-input"]', '/test-images/unsupported.psd');
+    await page.click('[data-testid="confirm-open"]');
+    <span style="color:#888;">// 🛑 降级检测: 必须显示错误提示, 不能静默不处理</span>
+    await expect(page.locator('[data-testid="error-toast"]')).toBeVisible();
+    await expect(page.locator('[data-testid="error-toast"]')).toContainText('不支持');
+    <span style="color:#888;">// 🛑 附加: 不能虚假显示文件已加载</span>
+    const fileCount = await page.locator('[data-testid="image-card"]').count();
+    expect(fileCount).toBe(0);
+    <span style="color:#888;">// 🛑 控制台无异常</span>
+    await watchdog.expectNoConsoleErrors();
+  });
+
+  test('打开损坏文件时禁止静默显示空白图', async ({ page, watchdog }) =&gt; {
+    <span style="color:#888;">// 加载损坏的 JPG</span>
+    await page.dispatchEvent('[data-testid="drop-zone"]', 'drop', {
+      dataTransfer: { files: [TEST_FILES.corrupted] },
+    });
+    <span style="color:#888;">// 🛑 降级检测: 必须有错误提示</span>
+    await expect(page.locator('[data-testid="error-toast"]')).toBeVisible();
+    await expect(page.locator('[data-testid="error-toast"]')).toContainText('损坏');
+    <span style="color:#888;">// 🛑 降级检测: 不能显示空白可操作的图片</span>
+    await expect(page.locator('[data-testid="preview-view"]')).toHaveAttribute(
+      'data-state', 'error'
+    );
+  });
+
+  <span style="color:#888;">// ────────── 滑块操作降级 ──────────</span>
+
+  test('滑块越界时禁止静默裁剪而不提示', async ({ page, watchdog }) =&gt; {
+    <span style="color:#888;">// 打开曝光度控件</span>
+    await openExposureNode(page);
+    <span style="color:#888;">// 输入超出 max 的值 (假设 max=5.0)</span>
+    await page.fill('[data-testid="param-slider-exposure"]', '10.0');
+    <span style="color:#888;">// 🛑 降级检测: 值应该被裁剪到 max 并且有视觉提示</span>
+    const actualValue = await page.inputValue('[data-testid="param-slider-exposure"]');
+    expect(Number(actualValue)).toBeLessThanOrEqual(5.0);
+    <span style="color:#888;">// 🛑 降级检测: 应该显示裁剪指示(黄色标记)</span>
+    await expect(page.locator('[data-testid="param-clamped-indicator"]')).toBeVisible();
+  });
+
+  test('滑块值变更后预览不更新禁止静默', async ({ page, watchdog }) =&gt; {
+    await openExposureNode(page);
+    <span style="color:#888;">// 🛑 降级检测引擎检查: 预览哈希必须更新</span>
+    await watchdog.expectSliderUpdatesPreview(
+      '[data-testid="param-slider-exposure"]',
+      '[data-testid="preview-img"]',
+      '2.0'
+    );
+    <span style="color:#888;">// 🛑 附加: 不能有 console.error</span>
+    await watchdog.expectNoConsoleErrors();
+  });
+
+  <span style="color:#888;">// ────────── Schema 降级 ──────────</span>
+
+  test('Schema 加载失败时禁止静默显示空面板', async ({ page, watchdog }) =&gt; {
+    <span style="color:#888;">// 模拟后端 schema 返回错误</span>
+    await page.evaluate(() =&gt; {
+      window.__TAURI_INVOKE_FAIL = true; <span style="color:#888;">// 注入错误模拟</span>
+    });
+    await page.click('[data-testid="dag-node"]');
+    <span style="color:#888;">// 🛑 降级检测: 不可显示空面板</span>
+    <span style="color:#888;">// 必须有"加载失败"状态, 不能是白板</span>
+    await expect(page.locator('[data-testid="parameter-panel"]')).not.toHaveAttribute(
+      'data-state', 'loaded'
+    );
+    await expect(page.locator('[data-testid="schema-error"]')).toBeVisible();
+    await expect(page.locator('[data-testid="retry-button"]')).toBeVisible();
+  });
+
+  test('Schema 0参数时禁止静默空白面板', async ({ page, watchdog }) =&gt; {
+    <span style="color:#888;">// 添加一个无参数的算子</span>
+    await page.dragAndDrop('[data-testid="plugin-card-metadata"]', '[data-testid="dag-canvas"]');
+    await page.click('[data-testid="dag-node"]');
+    <span style="color:#888;">// 🛑 降级检测: 必须显示 "无参数", 而不是空白面板</span>
+    await expect(page.locator('[data-testid="no-params-message"]')).toBeVisible();
+  });
+
+  <span style="color:#888;">// ────────── 管道降级 ──────────</span>
+
+  test('管道循环依赖时禁止静默不提示', async ({ page, watchdog }) =&gt; {
+    <span style="color:#888;">// 构建 A→B→C→A 循环</span>
+    await addNode(page, 'exposure', 100, 100);
+    await addNode(page, 'tone_curve', 300, 100);
+    await addNode(page, 'levels', 500, 100);
+    await connectNodes(page, 0, 1);
+    await connectNodes(page, 1, 2);
+    <span style="color:#888;">// 创建循环: 节点C输出→节点A输入</span>
+    await connectNodes(page, 2, 0);
+    <span style="color:#888;">// 🛑 降级检测: 必须检测循环并提示</span>
+    await expect(page.locator('[data-testid="pipeline-error"]')).toBeVisible();
+    await expect(page.locator('[data-testid="pipeline-error"]')).toContainText('循环');
+    <span style="color:#888;">// 🛑 降级检测: 循环的连线不能建立</span>
+    const edgeCount = await page.locator('[data-testid="dag-edge"]').count();
+    expect(edgeCount).toBe(2); <span style="color:#888;">// 只有两段合法连线</span>
+  });
+
+  test('节点删除后禁止静默断连不标记', async ({ page, watchdog }) =&gt; {
+    <span style="color:#888;">// 建立 A→B→C</span>
+    await addNode(page, 'exposure', 100, 100);
+    await addNode(page, 'tone_curve', 300, 100);
+    await addNode(page, 'levels', 500, 100);
+    await connectNodes(page, 0, 1);
+    await connectNodes(page, 1, 2);
+    <span style="color:#888;">// 删除节点 B</span>
+    await page.click('[data-testid="dag-node"]:nth-child(2)');
+    await page.keyboard.press('Delete');
+    <span style="color:#888;">// 🛑 降级检测: 残留的连线应该断裂或消失</span>
+    <span style="color:#888;">// 不能出现 A→(无) 或 (无)→C 的情况</span>
+    const brokenEdges = await page.evaluate(countBrokenEdges);
+    expect(brokenEdges).toBe(0);
+    <span style="color:#888;">// 节点 C 应该显示等待输入</span>
+    await expect(page.locator('[data-testid="dag-node-waiting"]')).toBeVisible();
+  });
+
+  <span style="color:#888;">// ────────── 批处理降级 ──────────</span>
+
+  test('管道无效时禁止静默批处理', async ({ page, watchdog }) =&gt; {
+    <span style="color:#888;">// 保持空管道</span>
+    await page.click('[data-testid="switch-batch"]');
+    await page.click('[data-testid="start-batch"]');
+    <span style="color:#888;">// 🛑 降级检测: 必须阻止批处理并提示原因</span>
+    await expect(page.locator('[data-testid="batch-error"]')).toBeVisible();
+    await expect(page.locator('[data-testid="batch-error"]')).toContainText('管道');
+    <span style="color:#888;">// 🛑 降级检测: 不能静默开始处理(产生错误结果)</span>
+    await expect(page.locator('[data-testid="batch-status"]')).toHaveText('Blocked');
+  });
+
+  test('磁盘空间不足时禁止静默写一半失败', async ({ page, watchdog }) =&gt; {
+    <span style="color:#888;">// 设置输出到磁盘空间不足的路径</span>
+    await page.fill('[data-testid="output-path"]', '/mnt/nearly-full/output/');
+    await page.click('[data-testid="start-batch"]');
+    <span style="color:#888;">// 🛑 降级检测: 必须预先检测磁盘空间</span>
+    await expect(page.locator('[data-testid="batch-warning"]')).toBeVisible();
+    await expect(page.locator('[data-testid="batch-warning"]')).toContainText('磁盘空间');
+  });
+
+  <span style="color:#888;">// ────────── Override 降级 ──────────</span>
+
+  test('Override 不生效时禁止静默使用原值', async ({ page, watchdog }) =&gt; {
+    <span style="color:#888;">// 在图片级设置 override</span>
+    await page.click('[data-testid="context-bar-image"]');
+    await page.fill('[data-testid="param-slider-exposure"]', '2.0');
+    <span style="color:#888;">// 切换到另一个图片</span>
+    await page.click('[data-testid="image-card-1"]');
+    <span style="color:#888;">// 🛑 降级检测: Override dot 显示清楚</span>
+    await expect(page.locator('[data-testid="override-dot-exposure"]')).toHaveAttribute(
+      'data-state', 'inherited'
+    );
+    <span style="color:#888;">// 再切回</span>
+    await page.click('[data-testid="image-card-0"]');
+    <span style="color:#888;">// 🛑 降级检测: Override 值依然有效 (没有被静默清除)</span>
+    await expect(page.locator('[data-testid="override-dot-exposure"]')).toHaveAttribute(
+      'data-state', 'override'
+    );
+  });
+
+  <span style="color:#888;">// ────────── 进程降级 ──────────</span>
+
+  test('后端异常时禁止静默卡死', async ({ page, watchdog }) =&gt; {
+    <span style="color:#888;">// 🛑 Watchdog M1/M2 会自动检测:</span>
+    <span style="color:#888;">// - console.error 出现 invoke 异常</span>
+    <span style="color:#888;">// - 进程无响应</span>
+    <span style="color:#888;">// 测试只需触发一个后端错误</span>
+    await page.evaluate(() =&gt; {
+      window.__TAURI_INVOKE_CRASH = true; <span style="color:#888;">// 模拟后端崩溃</span>
+    });
+    await page.click('[data-testid="dag-node"]');
+    <span style="color:#888;">// 🛑 Watchdog 会自动终止测试并保存现场</span>
+  });
+});
+</div>
+
+<h3 style="margin-top: 20px;">五、E2E 测试完整的生命周期</h3>
+
+<div style="background: #0F172A; color: white; padding: 12px; border-radius: 6px; font-family: monospace; font-size: 10px; line-height: 1.5;">
+<strong style="color:#888;">// 用户执行: npm run test:e2e</strong>
+
+<span style="color:#90CAF9;">Phase 1: 全局 Setup</span>
+  ├── 版本检查 (app 版本 vs e2e 版本)
+  ├── 构建 imgcore release (如需要)
+  ├── 准备测试数据目录
+  ├── 启动 tauri-driver (WebDriver)
+  ├── 启动 imgcore (--visible 模式)
+  └── 等待应用就绪
+
+<span style="color:#90CAF9;">Phase 2: 逐文件执行 (22 个, 串行)</span>
+  ├── <span style="color:#888;">for each test file:</span>
+  │   ├── <span style="color:#888;">加载 fixture 图片</span>
+  │   ├── ── <span style="color:#FF9800;">开始测试</span> ──
+  │   │    ├── 创建 Watchdog → arm()
+  │   │    ├── 执行测试步骤
+  │   │    │    └── (Watchdog 六路并行监控)
+  │   │    └── 测试结束 → disarm()
+  │   ├── ── <span style="color:#FF9800;">下个测试</span> ──
+  │   └── 截图保存 / 日志收集
+  └──
+
+<span style="color:#90CAF9;">Phase 3: 全局 Teardown</span>
+  ├── 停止 Tauri 进程 (SIGTERM)
+  ├── 停止 tauri-driver
+  ├── 收集所有日志/截图/报告
+  ├── 生成 HTML 报告
+  └── 输出摘要到终端
+
+<span style="color:#90CAF9;">Phase 4: 报告</span>
+  ├── 终端: 308 passed / 0 failed / 0 degradation
+  ├── 文件: e2e-report/2026-07-25T14-30/index.html
+  └── 失败时: 截图 + Trace + DOM 快照
+</div>
+
+<div style="margin-top: 20px; padding: 12px; background: #FFF3E0; border-radius: 6px;">
+  <p style="margin: 0; font-size: 12px;">
+    <strong>现在设计范围：</strong><br/>
+    · 全局 Setup/Teardown 代码 ✓<br/>
+    · Watchdog Fixture 注入机制 ✓<br/>
+    · 降级专项测试完整代码示例 (11个用例) ✓<br/>
+    · 完整测试生命周期 ✓<br/><br/>
+    <strong>是否全部确认？</strong> 确认后我撰写完整规格文档保存到 <code>docs/superpowers/specs/</code>。
+  </p>
+</div>

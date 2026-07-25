@@ -1,0 +1,144 @@
+<h2 style="margin-bottom: 4px;">SettingsDialog — 设置对话框</h2>
+<p class="subtitle" style="margin-top: 0;">4 标签页：General · Backend · Output · Advanced</p>
+
+<div class="section">
+  <p style="color: #8899aa; font-size: 13px; margin-bottom: 12px;">
+    对话框尺寸 <strong>520×440px</strong>，不可调整大小，居中弹出。从 TitleBar 点击 ⚙ 或快捷键 <code>Ctrl+,</code> 打开。
+  </p>
+</div>
+
+<div class="mockup">
+  <div class="mockup-body">
+    <div style="background: #1a1a2e; border-radius: 8px; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: #e0e0e0; width: 520px; margin: 0 auto; box-shadow: 0 8px 32px rgba(0,0,0,0.4);">
+
+      <!-- Title Bar -->
+      <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 16px; background: #16213e; border-bottom: 1px solid #0f3460;">
+        <span style="font-weight: 600; font-size: 14px;">⚙ Settings</span>
+        <span style="color: #667788; font-size: 14px; cursor: pointer;">✕</span>
+      </div>
+
+      <!-- Tabs -->
+      <div style="display: flex; gap: 0; border-bottom: 2px solid #0f3460; padding: 0 16px;">
+        <span style="padding: 10px 16px; font-size: 12px; font-weight: 600; color: #4a6fa5; border-bottom: 2px solid #4a6fa5; margin-bottom: -2px; cursor: pointer;">General</span>
+        <span style="padding: 10px 16px; font-size: 12px; color: #667788; cursor: pointer;">Backend</span>
+        <span style="padding: 10px 16px; font-size: 12px; color: #667788; cursor: pointer;">Output</span>
+        <span style="padding: 10px 16px; font-size: 12px; color: #667788; cursor: pointer;">Advanced</span>
+      </div>
+
+      <!-- Content -->
+      <div style="padding: 16px 20px; min-height: 300px; max-height: 300px; overflow-y: auto;">
+
+        <!-- General Tab -->
+        <div style="display: flex; flex-direction: column; gap: 16px;">
+          <div style="display: flex; align-items: center; justify-content: space-between;">
+            <div>
+              <div style="font-size: 13px;">Theme</div>
+              <div style="font-size: 10px; color: #667788;">Application color theme</div>
+            </div>
+            <select style="width: 160px; background: #16213e; border: 1px solid #0f3460; border-radius: 4px; color: #e0e0e0; font-size: 12px; padding: 6px 10px;">
+              <option selected>Dark</option><option>Light</option><option>System</option>
+            </select>
+          </div>
+          <div style="display: flex; align-items: center; justify-content: space-between;">
+            <div>
+              <div style="font-size: 13px;">Language</div>
+              <div style="font-size: 10px; color: #667788;">UI language</div>
+            </div>
+            <select style="width: 160px; background: #16213e; border: 1px solid #0f3460; border-radius: 4px; color: #e0e0e0; font-size: 12px; padding: 6px 10px;">
+              <option selected>English</option><option>中文</option><option>日本語</option>
+            </select>
+          </div>
+          <div style="display: flex; align-items: center; justify-content: space-between;">
+            <div>
+              <div style="font-size: 13px;">Max Recent Files</div>
+              <div style="font-size: 10px; color: #667788;">Number of files in recent list</div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <input type="number" value="10" min="5" max="50" style="width: 60px; background: #16213e; border: 1px solid #0f3460; border-radius: 4px; padding: 5px 8px; color: #e0e0e0; font-size: 12px; text-align: center;">
+              <div style="display: flex; flex-direction: column; gap: 1px;">
+                <span style="font-size: 8px; color: #667788; cursor: pointer;">▲</span>
+                <span style="font-size: 8px; color: #667788; cursor: pointer;">▼</span>
+              </div>
+            </div>
+          </div>
+          <div style="display: flex; align-items: center; justify-content: space-between;">
+            <div>
+              <div style="font-size: 13px;">Check Updates</div>
+              <div style="font-size: 10px; color: #667788;">Auto-check for new versions</div>
+            </div>
+            <div style="width: 44px; height: 22px; background: #4a6fa5; border-radius: 11px; position: relative; cursor: pointer;">
+              <div style="width: 18px; height: 18px; background: white; border-radius: 50%; position: absolute; right: 3px; top: 2px;"></div>
+            </div>
+          </div>
+          <div style="display: flex; align-items: center; justify-content: space-between;">
+            <div>
+              <div style="font-size: 13px;">Telemetry</div>
+              <div style="font-size: 10px; color: #667788;">Send anonymous usage data</div>
+            </div>
+            <div style="width: 44px; height: 22px; background: #0f3460; border-radius: 11px; position: relative; cursor: pointer;">
+              <div style="width: 18px; height: 18px; background: #8899aa; border-radius: 50%; position: absolute; left: 3px; top: 2px;"></div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Footer -->
+      <div style="display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid #0f3460; background: #16213e;">
+        <button style="background: transparent; border: 1px solid #0f3460; border-radius: 4px; padding: 6px 18px; color: #8899aa; font-size: 12px; cursor: pointer;">Cancel</button>
+        <button style="background: transparent; border: 1px solid #d4a74d; border-radius: 4px; padding: 6px 18px; color: #d4a74d; font-size: 12px; cursor: pointer;">Reset</button>
+        <button style="background: #4a6fa5; border: none; border-radius: 4px; padding: 6px 24px; color: white; font-size: 12px; font-weight: 500; cursor: pointer;">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section" style="margin-top: 16px;">
+  <h3>4 标签页内容一览</h3>
+  <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+    <tr><td style="padding: 8px 12px; border-bottom: 1px solid #0f3460; font-weight: 600;">General</td><td style="padding: 8px 12px; border-bottom: 1px solid #0f3460;">Theme (Dark/Light/System) · Language (EN/中文/日本語) · Max Recent Files (5-50) · Check Updates · Telemetry</td></tr>
+    <tr><td style="padding: 8px 12px; border-bottom: 1px solid #0f3460; font-weight: 600;">Backend</td><td style="padding: 8px 12px; border-bottom: 1px solid #0f3460;">Server Path · Port (1024-65535) · Auto-start · GPU Backend (Auto/CUDA/CPU/CoreML) · Log Level</td></tr>
+    <tr><td style="padding: 8px 12px; border-bottom: 1px solid #0f3460; font-weight: 600;">Output</td><td style="padding: 8px 12px; border-bottom: 1px solid #0f3460;">Default Format · Default Directory · JPEG Quality (0-100) · Embed Metadata · Thumbnail Size (64-512)</td></tr>
+    <tr><td style="padding: 8px 12px; font-weight: 600;">Advanced</td><td style="padding: 8px 12px;">Tile Size (256-4096) · Cache Directory · Max Cache Size · ExifTool Path · Reset All</td></tr>
+  </table>
+</div>
+
+<div class="section" style="margin-top: 16px;">
+  <h3>交互规则</h3>
+  <ul style="font-size: 12px; color: #8899aa; line-height: 1.8;">
+    <li><strong>Save</strong>: 写入 JSON 文件 + 立即应用（主题变更即时生效）</li>
+    <li><strong>Cancel</strong>: 恢复打开时的快照，关闭对话框</li>
+    <li><strong>Reset</strong>: 确认对话框后恢复出厂默认值</li>
+    <li><strong>持久化路径</strong>: <code>$APPDATA/imgcore/appsettings.json</code></li>
+  </ul>
+</div>
+
+<div class="section" style="margin-top: 16px;">
+  <div class="options">
+    <div class="option" data-choice="approve" onclick="toggleSelect(this)">
+      <div class="content"><h3>✅ SettingsDialog 确认，继续下一个组件</h3></div>
+    </div>
+    <div class="option" data-choice="adjust" onclick="toggleSelect(this)">
+      <div class="content"><h3>🔧 需调整</h3></div>
+    </div>
+  </div>
+</div>
+
+<div class="section" style="margin-top: 24px;">
+  <div style="padding: 20px; background: #1a1a2e; border-radius: 8px; border: 1px solid #0f3460;">
+    <h3 style="margin-top: 0; margin-bottom: 4px;">✏️ 自定义输入</h3>
+    <textarea id="ci8_text" rows="3" placeholder="..." style="width: 100%; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 4px; padding: 8px 10px; color: #e0e0e0; font-size: 13px; box-sizing: border-box; resize: vertical;"></textarea>
+    <div id="ci8_status" style="font-size: 12px; color: #4a6fa5; min-height: 20px; display: none;"></div>
+    <button onclick="submitCI8()" style="margin-top: 8px; background: #4a6fa5; border: none; border-radius: 4px; padding: 10px 24px; color: white; font-size: 14px; font-weight: 500; cursor: pointer;">提交</button>
+  </div>
+</div>
+
+<script>
+window.submitCI8 = function() {
+  var t = document.getElementById('ci8_text'); var text = t.value.trim();
+  if (!text) { var s = document.getElementById('ci8_status'); s.textContent = '⚠️ 请输入内容'; s.style.color = '#d46a6a'; s.style.display = 'block'; setTimeout(function(){ s.style.display = 'none'; }, 3000); return; }
+  if (window.brainstorm && window.brainstorm.send) { window.brainstorm.send({ type: 'custom_input', question: 'settings', text: text }); }
+  var s = document.getElementById('ci8_status'); s.textContent = '✅ 已提交'; s.style.color = '#4a6fa5'; s.style.display = 'block'; t.value = '';
+  setTimeout(function(){ s.style.display = 'none'; }, 4000);
+};
+</script>

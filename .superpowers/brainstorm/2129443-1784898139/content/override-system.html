@@ -1,0 +1,154 @@
+<h2 style="margin-bottom: 4px;">四级覆盖系统 — Override System</h2>
+<p class="subtitle" style="margin-top: 0;">Template → Group → Image → Manual 参数继承与覆盖</p>
+
+<div class="section">
+  <p style="color: #8899aa; font-size: 13px;">
+    Core 特性：每个参数可以在 4 个层级上设置值，下级继承上级，<br>
+    可定点覆盖（黄色标记），也可写表达式（蓝色标记）。
+  </p>
+</div>
+
+<h3>层级架构</h3>
+
+<div class="mockup">
+  <div class="mockup-body">
+    <div style="background: #1a1a2e; border-radius: 6px; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: #e0e0e0; padding: 16px; font-size: 13px;">
+
+      <div style="display: flex; flex-direction: column; gap: 2px;">
+        <!-- Template -->
+        <div style="display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: #0d0d1a; border-radius: 4px;">
+          <span style="background: #4a6fa5; color: white; border-radius: 3px; padding: 2px 8px; font-size: 9px; font-weight: 600; width: 70px; text-align: center;">Level 1</span>
+          <span style="font-weight: 600; color: #4a6fa5; width: 80px;">📄 Template</span>
+          <span style="color: #667788; flex: 1;">全局默认设置，保存为预设文件，可多次导入</span>
+        </div>
+        <div style="text-align: center; color: #0f3460; font-size: 10px; padding: 2px 0;">⬇ 继承</div>
+        <!-- Group -->
+        <div style="display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: #1a1a2e; border-radius: 4px; border-left: 3px solid #d4a74d;">
+          <span style="background: #d4a74d; color: #1a1a2e; border-radius: 3px; padding: 2px 8px; font-size: 9px; font-weight: 600; width: 70px; text-align: center;">Level 2</span>
+          <span style="font-weight: 600; color: #d4a74d; width: 80px;">📂 Group</span>
+          <span style="color: #667788; flex: 1;">按分组（如 High ISO）统一覆盖，选中组内所有图片生效</span>
+        </div>
+        <div style="text-align: center; color: #0f3460; font-size: 10px; padding: 2px 0;">⬇ 继承</div>
+        <!-- Image -->
+        <div style="display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: #1a1a2e; border-radius: 4px; border-left: 3px solid #4a6fa5;">
+          <span style="background: #4a6fa5; color: white; border-radius: 3px; padding: 2px 8px; font-size: 9px; font-weight: 600; width: 70px; text-align: center;">Level 3</span>
+          <span style="font-weight: 600; color: #4a6fa5; width: 80px;">🖼 Image</span>
+          <span style="color: #667788; flex: 1;">单张图片级别覆盖，仅对当前选中图片生效</span>
+        </div>
+        <div style="text-align: center; color: #0f3460; font-size: 10px; padding: 2px 0;">⬇ 手动</div>
+        <!-- Manual -->
+        <div style="display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: #1a1a2e; border-radius: 4px; border-left: 3px solid #6a8ada;">
+          <span style="background: #6a8ada; color: #1a1a2e; border-radius: 3px; padding: 2px 8px; font-size: 9px; font-weight: 600; width: 70px; text-align: center;">Level 4</span>
+          <span style="font-weight: 600; color: #6a8ada; width: 80px;">✏️ Manual</span>
+          <span style="color: #667788; flex: 1;">临时手动调整，最高优先级，不自动保存</span>
+        </div>
+      </div>
+
+      <div style="margin-top: 16px; padding: 10px; background: #16213e; border-radius: 4px; font-size: 11px; color: #8899aa;">
+        <strong>解析规则:</strong> Manual &gt; Image &gt; Group &gt; Template<br>
+        <strong>覆盖标记:</strong> 🟡 黄色 = 该层级有覆盖值 · ⬜ 灰色 = 继承自上级 · 🔵 蓝色 = 表达式
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<h3 style="margin-top: 20px;">ContextBar — 层级切换</h3>
+<div class="mockup">
+  <div class="mockup-body">
+    <div style="background: #1a1a2e; border-radius: 6px; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: #e0e0e0; padding: 10px; font-size: 11px;">
+      <div style="display: flex; gap: 2px; background: #16213e; border-radius: 5px; padding: 3px;">
+        <span style="flex: 1; text-align: center; border-radius: 3px; padding: 5px 0; color: #8899aa; cursor: pointer;">All</span>
+        <span style="flex: 1; text-align: center; background: #0f3460; border-radius: 3px; padding: 5px 0; color: #8899aa; cursor: pointer;">Template</span>
+        <span style="flex: 1; text-align: center; border-radius: 3px; padding: 5px 0; color: #556677; cursor: pointer; border: 1px dashed #0f3460;">High ISO</span>
+        <span style="flex: 1; text-align: center; border-radius: 3px; padding: 5px 0; color: #d4a74d; cursor: pointer; border-bottom: 2px solid #d4a74d;">DSC_0034 ●</span>
+        <span style="flex: 1; text-align: center; border-radius: 3px; padding: 5px 0; color: #556677; cursor: pointer;">Manual</span>
+      </div>
+      <div style="font-size: 10px; color: #667788; margin-top: 6px; text-align: center; padding: 4px; background: #0d0d1a; border-radius: 3px;">
+        当前层级: <strong style="color: #d4a74d;">Image (DSC_0034)</strong> — 编辑的值写入此层，覆盖上层
+      </div>
+    </div>
+  </div>
+</div>
+
+<h3 style="margin-top: 20px;">参数行的 3 种覆盖状态</h3>
+<div class="mockup">
+  <div class="mockup-body">
+    <div style="background: #1a1a2e; border-radius: 6px; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: #e0e0e0; padding: 10px; font-size: 11px;">
+
+      <!-- Inherited -->
+      <div style="display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 4px; margin-bottom: 4px;">
+        <span style="width: 100px; text-align: right; font-size: 10px; color: #8899aa;">EV Compensation</span>
+        <input type="range" style="flex: 1;" disabled value="0" min="-5" max="5">
+        <span style="width: 40px; text-align: center; color: #667788; font-size: 10px;">0.0</span>
+        <span style="color: #667788; font-size: 10px; width: 20px;">EV</span>
+        <span style="width: 16px; height: 16px; border-radius: 50%; background: transparent; border: 2px solid #556677; display: inline-block;" title="Inherited"></span>
+      </div>
+      <div style="font-size: 9px; color: #556677; padding: 0 8px 4px 116px;">⬜ Inherited from Template</div>
+
+      <!-- Override -->
+      <div style="display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 4px; background: rgba(213,153,0,0.04); margin-bottom: 4px;">
+        <span style="width: 100px; text-align: right; font-size: 10px; color: #8899aa;">EV Compensation</span>
+        <input type="range" style="flex: 1;" value="1.4" min="-5" max="5">
+        <span style="width: 40px; text-align: center; color: #d4a74d; font-size: 10px; font-weight: 600;">+1.4</span>
+        <span style="color: #667788; font-size: 10px; width: 20px;">EV</span>
+        <span style="width: 16px; height: 16px; border-radius: 50%; background: #d4a74d; border: 2px solid #d4a74d; display: inline-block;" title="Overridden"></span>
+        <span style="font-size: 10px; color: #4a6fa5; cursor: pointer;">✎</span>
+      </div>
+      <div style="font-size: 9px; color: #d4a74d; padding: 0 8px 4px 116px;">🟡 Override at Image layer — click ✎ for expression</div>
+
+      <!-- Expression -->
+      <div style="display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 4px; background: rgba(74,111,165,0.04);">
+        <span style="width: 100px; text-align: right; font-size: 10px; color: #8899aa;">EV Compensation</span>
+        <input type="text" value="if raw then +0.5 else if iso>6400 then -1.0 else 0.0" style="flex: 1; background: #16213e; border: 1px solid #4a6fa5; border-radius: 4px; padding: 4px 8px; color: #4a6fa5; font-family: 'Cascadia Code', monospace; font-size: 10px;">
+        <span style="width: 16px; height: 16px; border-radius: 50%; background: #4a6fa5; border: 2px solid #4a6fa5; display: inline-block;" title="Expression"></span>
+        <span style="font-size: 10px; color: #4a6fa5; cursor: pointer;">✎</span>
+      </div>
+      <div style="font-size: 9px; color: #4a6fa5; padding: 0 8px 0 116px;">🔵 Expression — evaluates per-image at batch time</div>
+
+    </div>
+  </div>
+</div>
+
+<h3 style="margin-top: 20px;">OverrideDot 组件规格</h3>
+<div class="mockup">
+  <div class="mockup-body">
+    <div style="background: #1a1a2e; border-radius: 6px; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: #e0e0e0; padding: 12px; font-size: 11px;">
+      <table style="width: 100%; border-collapse: collapse;">
+        <tr><td style="padding: 6px 10px; border-bottom: 1px solid #0f3460;"><span style="background: transparent; border: 2px solid #556677; width: 14px; height: 14px; border-radius: 50%; display: inline-block;"></span></td><td style="padding: 6px 10px; border-bottom: 1px solid #0f3460;"><strong>⬜ Inherited</strong></td><td style="padding: 6px 10px; border-bottom: 1px solid #0f3460; color: #667788;">控件 disabled，值来自上级，显示来源</td></tr>
+        <tr><td style="padding: 6px 10px; border-bottom: 1px solid #0f3460;"><span style="background: #d4a74d; width: 14px; height: 14px; border-radius: 50%; display: inline-block;"></span></td><td style="padding: 6px 10px; border-bottom: 1px solid #0f3460;"><strong style="color: #d4a74d;">🟡 Override</strong></td><td style="padding: 6px 10px; border-bottom: 1px solid #0f3460; color: #667788;">控件 enabled，值写入当前层级，可点击 ✎ 编辑表达式</td></tr>
+        <tr><td style="padding: 6px 10px;"><span style="background: #4a6fa5; width: 14px; height: 14px; border-radius: 50%; display: inline-block;"></span></td><td style="padding: 6px 10px;"><strong style="color: #4a6fa5;">🔵 Expression</strong></td><td style="padding: 6px 10px; color: #667788;">控件 disabled（只显示计算结果），使用表达式引擎求值</td></tr>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="section" style="margin-top: 16px;">
+  <div class="options">
+    <div class="option" data-choice="approve" onclick="toggleSelect(this)">
+      <div class="content"><h3>✅ Override System 确认</h3></div>
+    </div>
+    <div class="option" data-choice="adjust" onclick="toggleSelect(this)">
+      <div class="content"><h3>🔧 需调整</h3></div>
+    </div>
+  </div>
+</div>
+
+<div class="section" style="margin-top: 24px;">
+  <div style="padding: 20px; background: #1a1a2e; border-radius: 8px; border: 1px solid #0f3460;">
+    <h3 style="margin-top: 0; margin-bottom: 4px;">✏️ 自定义输入</h3>
+    <textarea id="ci9_text" rows="3" placeholder="..." style="width: 100%; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 4px; padding: 8px 10px; color: #e0e0e0; font-size: 13px; box-sizing: border-box; resize: vertical;"></textarea>
+    <div id="ci9_status" style="font-size: 12px; color: #4a6fa5; min-height: 20px; display: none;"></div>
+    <button onclick="submitCI9()" style="margin-top: 8px; background: #4a6fa5; border: none; border-radius: 4px; padding: 10px 24px; color: white; font-size: 14px; font-weight: 500; cursor: pointer;">提交</button>
+  </div>
+</div>
+
+<script>
+window.submitCI9 = function() {
+  var t = document.getElementById('ci9_text'); var text = t.value.trim();
+  if (!text) { var s = document.getElementById('ci9_status'); s.textContent = '⚠️ 请输入内容'; s.style.color = '#d46a6a'; s.style.display = 'block'; setTimeout(function(){ s.style.display = 'none'; }, 3000); return; }
+  if (window.brainstorm && window.brainstorm.send) { window.brainstorm.send({ type: 'custom_input', question: 'override', text: text }); }
+  var s = document.getElementById('ci9_status'); s.textContent = '✅ 已提交'; s.style.color = '#4a6fa5'; s.style.display = 'block'; t.value = '';
+  setTimeout(function(){ s.style.display = 'none'; }, 4000);
+};
+</script>

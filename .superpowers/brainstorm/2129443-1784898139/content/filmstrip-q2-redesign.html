@@ -1,0 +1,258 @@
+<h2 style="margin-bottom: 4px;">Q2 重新设计 — 分组融入缩略图列表</h2>
+<p class="subtitle" style="margin-top: 0;">分组不占独立区域，通过三种方式融入文件列表</p>
+
+<div class="section">
+  <p style="color: #8899aa; font-size: 13px; margin-bottom: 12px;">
+    已确认: <strong>Q1=可切换</strong> · <strong>Q3=启用MultiSelectBar</strong><br><br>
+    根据你的反馈重新设计 Q2 — 分组不再是左侧独立面板，而是融合进文件列表
+  </p>
+</div>
+
+<h3>方案: 分组融入文件列表（三种模式可选）</h3>
+
+<div class="split">
+  <!-- 方案A: Group Badge -->
+  <div class="mockup" style="flex: 1;">
+    <div class="mockup-header">A. Group Badge 标签</div>
+    <div class="mockup-body">
+      <div style="background: #1a1a2e; border-radius: 6px; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: #e0e0e0; font-size: 11px; padding: 8px;">
+        <div style="display: flex; flex-direction: column; gap: 3px;">
+          <div style="display: flex; align-items: center; gap: 6px; border-radius: 3px; padding: 4px;">
+            <div style="width: 42px; height: 28px; background: #0f3460; border-radius: 3px; flex-shrink: 0;"></div>
+            <div style="flex: 1; min-width: 0;">
+              <div style="font-size: 11px; font-weight: 500;">DSC_0034.ARW</div>
+              <div style="font-size: 9px; color: #667788;">6000×4000 · ISO 640</div>
+            </div>
+            <span style="background: rgba(212,167,77,0.15); color: #d4a74d; border-radius: 2px; padding: 1px 5px; font-size: 9px;">High ISO</span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 6px; border-radius: 3px; padding: 4px;">
+            <div style="width: 42px; height: 28px; background: #0f3460; border-radius: 3px; flex-shrink: 0;"></div>
+            <div style="flex: 1; min-width: 0;">
+              <div style="font-size: 11px; font-weight: 500;">DSC_0035.CR3</div>
+              <div style="font-size: 9px; color: #667788;">2400×1600 · ISO 12800</div>
+            </div>
+            <span style="background: rgba(212,167,77,0.15); color: #d4a74d; border-radius: 2px; padding: 1px 5px; font-size: 9px;">High ISO</span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 6px; border-radius: 3px; padding: 4px;">
+            <div style="width: 42px; height: 28px; background: #0f3460; border-radius: 3px; flex-shrink: 0;"></div>
+            <div style="flex: 1; min-width: 0;">
+              <div style="font-size: 11px; font-weight: 500;">DSC_0036.JPG</div>
+              <div style="font-size: 9px; color: #667788;">1920×1080 · ISO 400</div>
+            </div>
+            <span style="background: rgba(90,138,106,0.15); color: #5a8a6a; border-radius: 2px; padding: 1px 5px; font-size: 9px;">Portrait</span>
+          </div>
+        </div>
+        <div style="margin-top: 6px; padding-top: 6px; border-top: 1px solid #0f3460;">
+          <div style="display: flex; gap: 4px; flex-wrap: wrap;">
+            <span style="background: #0f3460; border-radius: 10px; padding: 2px 8px; font-size: 9px; cursor: pointer;">● High ISO (2) ✕</span>
+            <span style="background: #0f3460; border-radius: 10px; padding: 2px 8px; font-size: 9px; cursor: pointer;">● Portrait (1) ✕</span>
+            <span style="background: transparent; border: 1px dashed #0f3460; border-radius: 10px; padding: 2px 8px; font-size: 9px; color: #667788;">+ Filter by group</span>
+          </div>
+          <div style="font-size: 10px; color: #445566; margin-top: 4px;">每个文件显示所属分组标签(可点击筛选)，顶部 Filter Chips 显示当前分组筛选</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 方案B: Grouped Sections -->
+  <div class="mockup" style="flex: 1;">
+    <div class="mockup-header">B. 分组分隔区</div>
+    <div class="mockup-body">
+      <div style="background: #1a1a2e; border-radius: 6px; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: #e0e0e0; font-size: 11px; padding: 8px;">
+        <div style="font-size: 10px; font-weight: 600; color: #d4a74d; padding: 3px 6px; background: rgba(212,167,77,0.08); border-radius: 3px; margin-bottom: 3px;">
+          ▸ High ISO (2 images)
+        </div>
+        <div style="padding-left: 8px; display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px;">
+          <div style="display: flex; align-items: center; gap: 6px; border-radius: 3px; padding: 3px 4px;">
+            <div style="width: 36px; height: 24px; background: #0f3460; border-radius: 2px; flex-shrink: 0;"></div>
+            <div style="font-size: 10px;">DSC_0034.ARW</div>
+            <div style="font-size: 9px; color: #667788; margin-left: auto;">ISO 6400</div>
+          </div>
+          <div style="display: flex; align-items: center; gap: 6px; border-radius: 3px; padding: 3px 4px;">
+            <div style="width: 36px; height: 24px; background: #0f3460; border-radius: 2px; flex-shrink: 0;"></div>
+            <div style="font-size: 10px;">DSC_0035.CR3</div>
+            <div style="font-size: 9px; color: #667788; margin-left: auto;">ISO 12800</div>
+          </div>
+        </div>
+        <div style="font-size: 10px; font-weight: 600; color: #5a8a6a; padding: 3px 6px; background: rgba(90,138,106,0.08); border-radius: 3px; margin-bottom: 3px;">
+          ▸ Portrait (1 image)
+        </div>
+        <div style="padding-left: 8px; display: flex; flex-direction: column; gap: 2px;">
+          <div style="display: flex; align-items: center; gap: 6px; border-radius: 3px; padding: 3px 4px;">
+            <div style="width: 36px; height: 24px; background: #0f3460; border-radius: 2px; flex-shrink: 0;"></div>
+            <div style="font-size: 10px;">DSC_0036.JPG</div>
+            <div style="font-size: 9px; color: #667788; margin-left: auto;">ISO 400</div>
+          </div>
+        </div>
+        <div style="margin-top: 6px; padding-top: 6px; border-top: 1px solid #0f3460; font-size: 10px; color: #667788;">
+          ⚡ 切换到 "Grouped" 排序模式时，列表自动按分组分隔
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 方案C: Group Dropdown -->
+  <div class="mockup" style="flex: 1;">
+    <div class="mockup-header">C. Sort/Filter 下拉分组</div>
+    <div class="mockup-body">
+      <div style="background: #1a1a2e; border-radius: 6px; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: #e0e0e0; font-size: 11px; padding: 8px;">
+        <div style="background: #16213e; border-radius: 4px; padding: 4px 8px; margin-bottom: 8px;">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <span style="font-size: 10px; color: #8899aa;">Sort:</span>
+            <select style="background: #0d0d1a; border: 1px solid #0f3460; border-radius: 3px; color: #e0e0e0; font-size: 10px; padding: 2px 6px;">
+              <option>Name</option>
+              <option>Date</option>
+              <option>Size</option>
+              <option selected>Group</option>
+              <option>ISO</option>
+            </select>
+          </div>
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px;">
+            <span style="font-size: 10px; color: #8899aa;">Filter:</span>
+            <select style="background: #0d0d1a; border: 1px solid #0f3460; border-radius: 3px; color: #e0e0e0; font-size: 10px; padding: 2px 6px;">
+              <option>All Files</option>
+              <option>High ISO</option>
+              <option>Portrait</option>
+              <option>Night</option>
+            </select>
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 3px;">
+          <div style="display: flex; align-items: center; gap: 6px; border-radius: 3px; padding: 4px;">
+            <div style="width: 42px; height: 28px; background: #0f3460; border-radius: 3px; flex-shrink: 0;"></div>
+            <div style="flex: 1; min-width: 0;">
+              <div style="font-size: 11px; font-weight: 500;">DSC_0034.ARW</div>
+              <div style="font-size: 9px; color: #667788;">6000×4000 · ISO 640</div>
+            </div>
+          </div>
+          <div style="display: flex; align-items: center; gap: 6px; border-radius: 3px; padding: 4px;">
+            <div style="width: 42px; height: 28px; background: #0f3460; border-radius: 3px; flex-shrink: 0;"></div>
+            <div style="flex: 1; min-width: 0;">
+              <div style="font-size: 11px; font-weight: 500;">DSC_0035.CR3</div>
+              <div style="font-size: 9px; color: #667788;">2400×1600 · ISO 12800</div>
+            </div>
+          </div>
+        </div>
+        <div style="margin-top: 6px; padding-top: 6px; border-top: 1px solid #0f3460; font-size: 10px; color: #667788;">
+          ⚡ 分组完全在排序/筛选下拉中管理，不影响列表布局
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section" style="margin-top: 16px;">
+  <h3>推荐方案: A+B 混合</h3>
+  <div class="mockup">
+    <div class="mockup-body">
+      <div style="background: #1a1a2e; border-radius: 6px; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: #e0e0e0; max-width: 380px; padding: 8px;">
+        <div style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid #0f3460;">
+          <span style="color: #8899aa; font-size: 9px;">Filter:</span>
+          <span style="background: #0f3460; border-radius: 10px; padding: 2px 8px; font-size: 9px; cursor: pointer;">All</span>
+          <span style="background: rgba(212,167,77,0.15); border-radius: 10px; padding: 2px 8px; font-size: 9px; cursor: pointer; color: #d4a74d;">High ISO (2)</span>
+          <span style="background: transparent; border-radius: 10px; padding: 2px 8px; font-size: 9px; cursor: pointer; color: #667788;">Portrait (1)</span>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 3px;">
+          <div style="display: flex; align-items: center; gap: 6px; border-radius: 3px; padding: 4px;">
+            <div style="width: 42px; height: 28px; background: #0f3460; border-radius: 3px; flex-shrink: 0;"></div>
+            <div style="flex: 1; min-width: 0;">
+              <div style="font-size: 11px; font-weight: 500;">DSC_0034.ARW</div>
+              <div style="font-size: 9px; color: #667788;">6000×4000 · ISO 640</div>
+            </div>
+            <div style="background: rgba(212,167,77,0.15); color: #d4a74d; border-radius: 2px; padding: 1px 5px; font-size: 9px;">High ISO</div>
+          </div>
+          <div style="display: flex; align-items: center; gap: 6px; border-radius: 3px; padding: 4px;">
+            <div style="width: 42px; height: 28px; background: #0f3460; border-radius: 3px; flex-shrink: 0;"></div>
+            <div style="flex: 1; min-width: 0;">
+              <div style="font-size: 11px; font-weight: 500;">DSC_0035.CR3</div>
+              <div style="font-size: 9px; color: #667788;">2400×1600 · ISO 12800</div>
+            </div>
+            <div style="background: rgba(212,167,77,0.15); color: #d4a74d; border-radius: 2px; padding: 1px 5px; font-size: 9px;">High ISO</div>
+          </div>
+          <div style="display: flex; align-items: center; gap: 6px; border-radius: 3px; padding: 4px;">
+            <div style="width: 42px; height: 28px; background: #0f3460; border-radius: 3px; flex-shrink: 0;"></div>
+            <div style="flex: 1; min-width: 0;">
+              <div style="font-size: 11px; font-weight: 500;">DSC_0036.JPG</div>
+              <div style="font-size: 9px; color: #667788;">1920×1080 · ISO 400</div>
+            </div>
+            <div style="background: rgba(90,138,106,0.15); color: #5a8a6a; border-radius: 2px; padding: 1px 5px; font-size: 9px;">Portrait</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p style="font-size: 12px; color: #8899aa; margin-top: 8px;">
+    <strong>推荐思路:</strong> 分组不占独立区域。每个文件行显示 Group Badge（方案A），
+    顶部 Filter Chips 切换分组筛选（点击 Badge 或 Chips 过滤）。
+    排序下拉增加 "By Group" 选项，选中后列表按组分隔线展示（方案B的折叠感）。
+    此方案零额外空间占用，且功能完整。
+  </p>
+</div>
+
+<div class="section" style="margin-top: 16px;">
+  <h3>请选择分组融入方案</h3>
+  <div class="options">
+    <div class="option" data-choice="q2-badge" onclick="toggleSelect(this)">
+      <div class="letter">A</div>
+      <div class="content">
+        <h3>Group Badge 标签</h3>
+        <p>每个文件行显示彩色分组标签，顶部 Filter Chips 切换筛选</p>
+      </div>
+    </div>
+    <div class="option" data-choice="q2-section" onclick="toggleSelect(this)">
+      <div class="letter">B</div>
+      <div class="content">
+        <h3>分组分隔区</h3>
+        <p>切换 "Group" 排序时，列表按分组显示分隔头部</p>
+      </div>
+    </div>
+    <div class="option" data-choice="q2-dropdown" onclick="toggleSelect(this)">
+      <div class="letter">C</div>
+      <div class="content">
+        <h3>Sort/Filter 下拉</h3>
+        <p>分组完全在排序和筛选下拉框中管理</p>
+      </div>
+    </div>
+    <div class="option" data-choice="q2-hybrid" onclick="toggleSelect(this)">
+      <div class="letter">D</div>
+      <div class="content">
+        <h3>A+B 混合（推荐）</h3>
+        <p>Badge 标签 + Filter Chips，排序可选 "By Group" 显示分隔线。零空间占用</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section" style="margin-top: 24px;">
+  <div style="padding: 20px; background: #1a1a2e; border-radius: 8px; border: 1px solid #0f3460;">
+    <h3 style="margin-top: 0; margin-bottom: 4px;">✏️ 自定义输入</h3>
+    <p style="font-size: 12px; color: #8899aa; margin-bottom: 16px; margin-top: 0;">如果有其他想法，在此输入</p>
+    <div style="display: flex; flex-direction: column; gap: 10px;">
+      <textarea id="ci2_text" rows="3" placeholder="详细描述你的方案..." style="width: 100%; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 4px; padding: 8px 10px; color: #e0e0e0; font-size: 13px; font-family: inherit; resize: vertical; box-sizing: border-box;"></textarea>
+      <div id="ci2_status" style="font-size: 12px; color: #4a6fa5; min-height: 20px; display: none;"></div>
+      <button onclick="submitCI2()" style="background: #4a6fa5; border: none; border-radius: 4px; padding: 10px 24px; color: white; font-size: 14px; font-weight: 500; cursor: pointer; align-self: flex-end;">提交方案</button>
+    </div>
+  </div>
+</div>
+
+<script>
+window.submitCI2 = function() {
+  var t = document.getElementById('ci2_text');
+  var text = t.value.trim();
+  if (!text) {
+    var s = document.getElementById('ci2_status');
+    s.textContent = '⚠️ 请输入内容';
+    s.style.color = '#d46a6a'; s.style.display = 'block';
+    setTimeout(function(){ s.style.display = 'none'; }, 3000);
+    return;
+  }
+  if (window.brainstorm && window.brainstorm.send) {
+    window.brainstorm.send({ type: 'custom_input', question: 'q2-redesign', text: text });
+  }
+  var s = document.getElementById('ci2_status');
+  s.textContent = '✅ 已提交: "' + text.substring(0, 60) + (text.length > 60 ? '..."' : '"');
+  s.style.color = '#4a6fa5'; s.style.display = 'block';
+  t.value = '';
+  setTimeout(function(){ s.style.display = 'none'; }, 4000);
+};
+</script>

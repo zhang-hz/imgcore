@@ -1,4 +1,4 @@
-import { readFileSync, copyFileSync, mkdirSync, existsSync } from 'fs';
+import { readFileSync, cpSync, mkdirSync, existsSync } from 'fs';
 import { resolve } from 'path';
 
 const STATE_FILE = resolve(__dirname, '.e2e-state.json');
@@ -23,7 +23,7 @@ async function globalTeardown() {
   // 收集报告
   const testResultsDir = resolve(__dirname, '../test-results');
   if (existsSync(testResultsDir)) {
-    copyFileSync(testResultsDir, `${reportDir}/screenshots/`);
+    cpSync(testResultsDir, `${reportDir}/screenshots/`, { recursive: true });
   }
 
   console.log(`📁 Report directory: ${reportDir}`);

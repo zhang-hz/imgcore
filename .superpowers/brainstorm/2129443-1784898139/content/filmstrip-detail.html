@@ -1,0 +1,282 @@
+<h2 style="margin-bottom: 4px;">Filmstrip — 缩略图面板设计</h2>
+<p class="subtitle" style="margin-top: 0;">左栏上半部分，文件浏览与管理中心</p>
+
+<div class="section">
+  <p style="color: #8899aa; font-size: 13px; margin-bottom: 12px;">
+    左栏上半部 <strong>3* 高度</strong>，包含：标题栏 → 工具栏 → 排序栏 → 缩略图列表 → 筛选栏
+  </p>
+</div>
+
+<h3>核心设计维度</h3>
+
+<div class="split">
+  <div class="mockup" style="flex: 1;">
+    <div class="mockup-header">缩略图展示: 网格 vs 列表</div>
+    <div class="mockup-body">
+      <div style="background: #1a1a2e; border-radius: 6px; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: #e0e0e0;">
+        <div style="padding: 8px;">
+          <div style="color: #4a6fa5; font-size: 11px; font-weight: 600; margin-bottom: 6px;">网格视图 (Grid)</div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 4px;">
+            <div style="background: #16213e; border-radius: 4px; padding: 4px; text-align: center;">
+              <div style="aspect-ratio: 16/10; background: #0f3460; border-radius: 3px; margin-bottom: 2px;"></div>
+              <div style="font-size: 9px; color: #667788; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">DSC_0034.ARW</div>
+            </div>
+            <div style="background: #16213e; border-radius: 4px; padding: 4px; text-align: center;">
+              <div style="aspect-ratio: 16/10; background: #0f3460; border-radius: 3px; margin-bottom: 2px;"></div>
+              <div style="font-size: 9px; color: #667788;">DSC_0035.ARW</div>
+            </div>
+          </div>
+        </div>
+        <div style="border-top: 1px solid #0f3460; margin: 4px 0;"></div>
+        <div style="padding: 8px;">
+          <div style="color: #4a6fa5; font-size: 11px; font-weight: 600; margin-bottom: 6px;">列表视图 (List)</div>
+          <div style="display: flex; flex-direction: column; gap: 3px;">
+            <div style="display: flex; align-items: center; gap: 6px; background: rgba(74,111,165,0.06); border-radius: 3px; padding: 4px;">
+              <div style="width: 42px; height: 28px; background: #0f3460; border-radius: 3px; flex-shrink: 0;"></div>
+              <div style="flex: 1; min-width: 0;">
+                <div style="font-size: 11px; font-weight: 500;">DSC_0034.ARW</div>
+                <div style="font-size: 9px; color: #667788;">6000×4000 · ISO 640</div>
+              </div>
+              <div style="font-size: 9px; color: #445566;">24MB</div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px; border-radius: 3px; padding: 4px;">
+              <div style="width: 42px; height: 28px; background: #0f3460; border-radius: 3px; flex-shrink: 0;"></div>
+              <div style="flex: 1; min-width: 0;">
+                <div style="font-size: 11px; font-weight: 500;">DSC_0035.CR3</div>
+                <div style="font-size: 9px; color: #667788;">2400×1600 · ISO 12800</div>
+              </div>
+              <div style="font-size: 9px; color: #445566;">8MB</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mockup" style="flex: 1;">
+    <div class="mockup-header">分组树 (GroupTree)</div>
+    <div class="mockup-body">
+      <div style="background: #1a1a2e; border-radius: 6px; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: #e0e0e0; font-size: 11px; padding: 8px;">
+        <div style="margin-bottom: 8px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; color: #8899aa; font-weight: 600; font-size: 10px;">
+            <span>📂 GROUPS</span>
+          </div>
+          <div style="margin-top: 6px; display: flex; flex-direction: column; gap: 3px;">
+            <div style="display: flex; align-items: center; justify-content: space-between; padding: 3px 6px; border-radius: 3px;">
+              <span><span style="color: #d4a74d;">●</span> High ISO (≥6400)</span>
+              <span style="color: #667788; font-size: 10px;">4</span>
+            </div>
+            <div style="display: flex; align-items: center; justify-content: space-between; padding: 3px 6px; border-radius: 3px;">
+              <span><span style="color: #4a6fa5;">●</span> Night (21:00-05:00)</span>
+              <span style="color: #667788; font-size: 10px;">3</span>
+            </div>
+            <div style="display: flex; align-items: center; justify-content: space-between; padding: 3px 6px; border-radius: 3px;">
+              <span><span style="color: #5a8a6a;">●</span> GPS: Chengdu</span>
+              <span style="color: #667788; font-size: 10px;">5</span>
+            </div>
+          </div>
+        </div>
+        <div style="border-top: 1px solid #0f3460; margin: 4px 0; padding-top: 6px;">
+          <div style="display: flex; gap: 4px;">
+            <button style="background: transparent; border: 1px dashed #0f3460; border-radius: 3px; padding: 3px 8px; color: #667788; font-size: 10px;">+ Create Group</button>
+            <button style="background: transparent; border: 1px dashed #0f3460; border-radius: 3px; padding: 3px 8px; color: #667788; font-size: 10px;">Auto-group ▾</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section" style="margin-top: 16px;">
+  <h3>Filmstrip 组件布局（确认稿）</h3>
+  <div class="mockup">
+    <div class="mockup-body">
+      <div style="background: #1a1a2e; border-radius: 6px; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: #e0e0e0; max-width: 380px;">
+        <div style="display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; border-bottom: 1px solid #0f3460;">
+          <span style="font-size: 10px; font-weight: 600; color: #8899aa; letter-spacing: 0.5px;">📁 CANDIDATE FILES</span>
+          <span style="font-size: 9px; color: #556677;">12 images</span>
+        </div>
+        <div style="display: flex; gap: 4px; padding: 4px 8px; border-bottom: 1px solid #0f3460;">
+          <button style="background: #4a6fa5; border: none; border-radius: 3px; padding: 3px 10px; color: white; font-size: 10px; font-weight: 500;">📂 Import</button>
+          <button style="background: transparent; border: 1px solid #0f3460; border-radius: 3px; padding: 3px 8px; color: #8899aa; font-size: 10px;">🗑</button>
+          <button style="background: transparent; border: 1px solid #0f3460; border-radius: 3px; padding: 3px 8px; color: #8899aa; font-size: 10px;">📤 To Batch</button>
+        </div>
+        <div style="display: flex; align-items: center; justify-content: space-between; padding: 3px 8px; border-bottom: 1px solid #0f3460;">
+          <div style="font-size: 10px; color: #8899aa;">Sort: <span style="color: #e0e0e0;">Name ▾</span></div>
+          <div style="display: flex; gap: 2px; font-size: 10px;">
+            <span style="background: #0f3460; padding: 1px 5px; border-radius: 2px;">S</span>
+            <span style="background: #16213e; padding: 1px 5px; border-radius: 2px;">M</span>
+            <span style="background: #16213e; padding: 1px 5px; border-radius: 2px;">L</span>
+          </div>
+        </div>
+        <div style="display: flex; align-items: center; justify-content: space-between; padding: 4px 8px; background: rgba(213,153,0,0.06); border-bottom: 1px solid #0f3460;">
+          <span style="font-size: 10px; color: #d4a74d;">📋 <strong>3</strong> images selected</span>
+          <div style="display: flex; gap: 6px; font-size: 10px;">
+            <span style="color: #8899aa;">+Group</span>
+            <span style="color: #8899aa;">To Batch</span>
+            <span style="color: #d46a6a;">Clear</span>
+          </div>
+        </div>
+        <div style="padding: 6px 8px;">
+          <div style="display: flex; align-items: center; gap: 6px; border-radius: 3px; padding: 4px; border: 1px solid #4a6fa5; background: rgba(74,111,165,0.06);">
+            <div style="width: 42px; height: 28px; background: #0f3460; border-radius: 3px; flex-shrink: 0;"></div>
+            <div style="flex: 1; min-width: 0;">
+              <div style="font-size: 11px; font-weight: 500;">DSC_0034.ARW</div>
+              <div style="font-size: 9px; color: #667788;">6000×4000 · ISO 640</div>
+            </div>
+            <div style="font-size: 9px; color: #556677;">24MB</div>
+          </div>
+          <div style="display: flex; align-items: center; gap: 6px; border-radius: 3px; padding: 4px;">
+            <div style="width: 42px; height: 28px; background: #0f3460; border-radius: 3px; flex-shrink: 0;"></div>
+            <div style="flex: 1; min-width: 0;">
+              <div style="font-size: 11px; font-weight: 500;">DSC_0035.CR3</div>
+              <div style="font-size: 9px; color: #667788;">2400×1600 · ISO 12800</div>
+            </div>
+            <div style="font-size: 9px; color: #556677;">8MB</div>
+          </div>
+          <div style="display: flex; align-items: center; gap: 6px; border-radius: 3px; padding: 4px;">
+            <div style="width: 42px; height: 28px; background: #0f3460; border-radius: 3px; flex-shrink: 0;"></div>
+            <div style="flex: 1; min-width: 0;">
+              <div style="font-size: 11px; font-weight: 500;">DSC_0036.JPG</div>
+              <div style="font-size: 9px; color: #667788;">1920×1080 · ISO 400</div>
+            </div>
+            <div style="font-size: 9px; color: #667788; background: #2a4a2a; border-radius: 2px; padding: 0 4px;">🎯 Grouped</div>
+          </div>
+        </div>
+        <div style="display: flex; gap: 3px; padding: 4px 8px; border-top: 1px solid #0f3460;">
+          <input value="" placeholder="Filter images..." style="flex: 1; background: #16213e; border: 1px solid #0f3460; border-radius: 3px; padding: 3px 6px; color: #e0e0e0; font-size: 10px;">
+          <select style="background: #16213e; border: 1px solid #0f3460; border-radius: 3px; color: #8899aa; font-size: 10px; padding: 2px 4px;">
+            <option>All</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section" style="margin-top: 16px;">
+  <h3>需确认的设计决策</h3>
+  <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+    <tr><td style="padding: 6px 12px; border-bottom: 1px solid #0f3460;"><b>Q1</b></td><td style="padding: 6px 12px; border-bottom: 1px solid #0f3460;"><b>缩略图展示方式？</b><br>列表视图（左图+右信息，一行一个） vs 网格视图（仅缩略图，两列排列）</td></tr>
+    <tr><td style="padding: 6px 12px; border-bottom: 1px solid #0f3460;"><b>Q2</b></td><td style="padding: 6px 12px; border-bottom: 1px solid #0f3460;"><b>分组树位置？</b><br>A. 内嵌在缩略图列表上方（折叠状态）<br>B. 缩略图列表下方（展开状态）<br>C. 作为浮动侧滑面板</td></tr>
+    <tr><td style="padding: 6px 12px; border-bottom: 1px solid #0f3460;"><b>Q3</b></td><td style="padding: 6px 12px; border-bottom: 1px solid #0f3460;"><b>多选模式状态栏？</b><br>选中≥2张时，显示 MultiSelectBar（含创建分组/发送批处理/清除）</td></tr>
+  </table>
+</div>
+
+<div class="section" style="margin-top: 16px;">
+  <h3>点击选择</h3>
+
+  <div class="options" style="margin-bottom: 12px;">
+    <div class="option" data-choice="q1-list" onclick="toggleSelect(this)">
+      <div class="letter">Q1</div>
+      <div class="content">
+        <h3>列表视图</h3>
+        <p>缩略图(42×28) + 文件名 + 分辨率 + ISO + 文件大小</p>
+      </div>
+    </div>
+    <div class="option" data-choice="q1-grid" onclick="toggleSelect(this)">
+      <div class="letter">Q1</div>
+      <div class="content">
+        <h3>网格视图</h3>
+        <p>两列缩略图，视觉优先</p>
+      </div>
+    </div>
+    <div class="option" data-choice="q1-both" onclick="toggleSelect(this)">
+      <div class="letter">Q1</div>
+      <div class="content">
+        <h3>可切换</h3>
+        <p>列表/网格通过排序栏按钮切换</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="options" style="margin-bottom: 12px;">
+    <div class="option" data-choice="q2-inline" onclick="toggleSelect(this)">
+      <div class="letter">Q2</div>
+      <div class="content">
+        <h3>内嵌折叠</h3>
+        <p>分组树在列表上方，折叠状态</p>
+      </div>
+    </div>
+    <div class="option" data-choice="q2-below" onclick="toggleSelect(this)">
+      <div class="letter">Q2</div>
+      <div class="content">
+        <h3>列表下方</h3>
+        <p>分组树在缩略图下方常驻</p>
+      </div>
+    </div>
+    <div class="option" data-choice="q2-floating" onclick="toggleSelect(this)">
+      <div class="letter">Q2</div>
+      <div class="content">
+        <h3>侧滑面板</h3>
+        <p>不占用常驻空间，按钮切换</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="options" style="margin-bottom: 12px;">
+    <div class="option" data-choice="q3-yes" onclick="toggleSelect(this)">
+      <div class="letter">Q3</div>
+      <div class="content">
+        <h3>✅ 启用 MultiSelectBar</h3>
+      </div>
+    </div>
+    <div class="option" data-choice="q3-no" onclick="toggleSelect(this)">
+      <div class="letter">Q3</div>
+      <div class="content">
+        <h3>❌ 不需要</h3>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== CUSTOM INPUT SECTION ===== -->
+<div class="section" style="margin-top: 24px;">
+  <div style="padding: 20px; background: #1a1a2e; border-radius: 8px; border: 1px solid #0f3460;">
+    <h3 style="margin-top: 0; margin-bottom: 4px;">✏️ 自定义输入</h3>
+    <p style="font-size: 12px; color: #8899aa; margin-bottom: 16px; margin-top: 0;">选择问题编号，输入你的方案，点击提交</p>
+
+    <div style="display: flex; flex-direction: column; gap: 10px;">
+      <div>
+        <label style="font-size: 12px; color: #8899aa; display: block; margin-bottom: 4px;">针对问题</label>
+        <select id="ci_q" style="width: 100%; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 4px; padding: 8px 10px; color: #e0e0e0; font-size: 13px;">
+          <option value="q1">Q1 - 缩略图展示方式</option>
+          <option value="q2">Q2 - 分组树位置</option>
+          <option value="q3">Q3 - MultiSelectBar</option>
+          <option value="general">通用建议</option>
+        </select>
+      </div>
+      <div>
+        <label style="font-size: 12px; color: #8899aa; display: block; margin-bottom: 4px;">你的方案</label>
+        <textarea id="ci_text" rows="3" placeholder="详细描述你的方案..." style="width: 100%; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 4px; padding: 8px 10px; color: #e0e0e0; font-size: 13px; font-family: inherit; resize: vertical; box-sizing: border-box;"></textarea>
+      </div>
+      <div id="ci_status" style="font-size: 12px; color: #4a6fa5; min-height: 20px; display: none;">✅ 已提交！</div>
+      <button id="ci_btn" onclick="submitCustom2()" style="background: #4a6fa5; border: none; border-radius: 4px; padding: 10px 24px; color: white; font-size: 14px; font-weight: 500; cursor: pointer; align-self: flex-end;">提交方案</button>
+    </div>
+  </div>
+</div>
+
+<script>
+window.submitCustom2 = function() {
+  var q = document.getElementById('ci_q');
+  var t = document.getElementById('ci_text');
+  var text = t.value.trim();
+  if (!text) {
+    var status = document.getElementById('ci_status');
+    status.textContent = '⚠️ 请输入内容';
+    status.style.color = '#d46a6a';
+    status.style.display = 'block';
+    setTimeout(function(){ status.style.display = 'none'; }, 3000);
+    return;
+  }
+  if (window.brainstorm && window.brainstorm.send) {
+    window.brainstorm.send({ type: 'custom_input', question: q.value, text: text });
+  }
+  var status = document.getElementById('ci_status');
+  status.textContent = '✅ 已收到: "' + text.substring(0, 60) + (text.length > 60 ? '..."' : '"');
+  status.style.color = '#4a6fa5';
+  status.style.display = 'block';
+  t.value = '';
+  setTimeout(function(){ status.style.display = 'none'; }, 4000);
+};
+</script>

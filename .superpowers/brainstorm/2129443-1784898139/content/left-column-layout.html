@@ -1,0 +1,150 @@
+<h2 style="margin-bottom: 4px;">左栏布局方案对比</h2>
+<p class="subtitle" style="margin-top: 0;">确定三栏布局后，左栏（280px）的内容分割方式</p>
+
+<div class="section">
+  <p style="color: #8899aa; font-size: 13px; margin-bottom: 16px;">
+    总体布局为: <strong>左栏 280px</strong> | <strong>中栏 Preview (flex)</strong> | <strong>右栏 380px (DAG + Batch)</strong><br>
+    现在需要确定左栏的内容分配方式
+  </p>
+</div>
+
+<!-- Option A -->
+<div class="section">
+  <h3>方案 A: Filmstrip + Plugin Browser 上下分割</h3>
+  <p style="font-size: 12px; color: #8899aa; margin-bottom: 12px;">参考设计原始方案，左栏内上下两用</p>
+
+  <div class="split">
+    <!-- Left mini-mockup: Option A -->
+    <div class="mockup" style="flex: 1;">
+      <div style="background: #1a1a2e; border-radius: 6px; overflow: hidden; font-family: 'Segoe UI', system-ui, sans-serif; color: #e0e0e0; font-size: 11px;">
+        <!-- HEADER -->
+        <div style="display: flex; align-items: center; padding: 6px 10px; background: #16213e; border-bottom: 1px solid #0f3460;">
+          <span style="font-weight: 600;">📁 FILMSTRIP</span>
+          <span style="margin-left: auto; color: #4a6fa5;">+Import</span>
+        </div>
+        <!-- Thumbnails 3* -->
+        <div style="padding: 6px; background: #1a1a2e;">
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 4px;">
+            <div style="background: #16213e; aspect-ratio: 1; border-radius: 3px; display: flex; align-items: center; justify-content: center; color: #445566;">📷</div>
+            <div style="background: #16213e; aspect-ratio: 1; border-radius: 3px; display: flex; align-items: center; justify-content: center; color: #445566;">📷</div>
+            <div style="background: #16213e; aspect-ratio: 1; border-radius: 3px; display: flex; align-items: center; justify-content: center; color: #445566;">📷</div>
+            <div style="background: #16213e; aspect-ratio: 1; border-radius: 3px; display: flex; align-items: center; justify-content: center; color: #445566;">📷</div>
+          </div>
+          <div style="height: 3px; background: #0f3460; margin: 4px 0;"></div>
+          <div style="display: flex; align-items: center; justify-content: space-between; padding: 2px 0;">
+            <span style="color: #8899aa; font-size: 10px; font-weight: 600;">🔌 PLUGINS</span>
+            <span style="color: #556677; font-size: 9px;">Search</span>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px;">
+            <div style="background: #0f3460; padding: 2px 6px; border-radius: 3px; font-size: 9px;">RAW Input</div>
+            <div style="background: #0f3460; padding: 2px 6px; border-radius: 3px; font-size: 9px;">Transform</div>
+            <div style="background: #0f3460; padding: 2px 6px; border-radius: 3px; font-size: 9px;">Colorspace</div>
+            <div style="background: #0f3460; padding: 2px 6px; border-radius: 3px; font-size: 9px;">LUT 3D</div>
+          </div>
+        </div>
+        <!-- Filter bar -->
+        <div style="padding: 4px 8px; border-top: 1px solid #0f3460;">
+          <input value="Filter..." style="width: 100%; background: #16213e; border: 1px solid #0f3460; border-radius: 3px; padding: 3px 6px; color: #556677; font-size: 10px;">
+        </div>
+      </div>
+      <div class="pros-cons" style="margin-top: 8px;">
+        <div class="pros"><ul><li>拖拽插件直入DAG更方便</li><li>参考设计的正统方案</li></ul></div>
+        <div class="cons"><ul><li>缩略图区域被压缩</li><li>插件在左栏不太直观</li></ul></div>
+      </div>
+    </div>
+
+    <!-- Center mockup: Option B -->
+    <div class="mockup" style="flex: 1;">
+      <div style="background: #1a1a2e; border-radius: 6px; overflow: hidden; font-family: 'Segoe UI', system-ui, sans-serif; color: #e0e0e0; font-size: 11px;">
+        <!-- HEADER -->
+        <div style="display: flex; align-items: center; padding: 6px 10px; background: #16213e; border-bottom: 1px solid #0f3460;">
+          <span style="font-weight: 600;">📁 FILMSTRIP</span>
+          <span style="margin-left: auto; color: #4a6fa5;">+Import</span>
+        </div>
+        <!-- Full height thumbnails -->
+        <div style="padding: 6px; background: #1a1a2e;">
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
+            <div style="background: #16213e; aspect-ratio: 1; border-radius: 3px; display: flex; align-items: center; justify-content: center; color: #445566;">📷 01</div>
+            <div style="background: #16213e; aspect-ratio: 1; border-radius: 3px; display: flex; align-items: center; justify-content: center; color: #445566;">📷 02</div>
+            <div style="background: #16213e; aspect-ratio: 1; border-radius: 3px; display: flex; align-items: center; justify-content: center; color: #445566;">📷 03</div>
+            <div style="background: #16213e; aspect-ratio: 1; border-radius: 3px; display: flex; align-items: center; justify-content: center; color: #445566;">📷 04</div>
+            <div style="background: #16213e; aspect-ratio: 1; border-radius: 3px; display: flex; align-items: center; justify-content: center; color: #445566;">📷 05</div>
+            <div style="background: #16213e; aspect-ratio: 1; border-radius: 3px; display: flex; align-items: center; justify-content: center; color: #445566;">📷 06</div>
+          </div>
+          <!-- More thumbnails indicator -->
+          <div style="text-align: center; color: #556677; font-size: 10px; margin-top: 6px;">+ 23 more files</div>
+        </div>
+        <!-- Toolbar: Floating Plugin button -->
+        <div style="padding: 4px 8px; border-top: 1px solid #0f3460; display: flex; gap: 4px;">
+          <button style="background: #4a6fa5; border: none; border-radius: 3px; padding: 3px 8px; color: white; font-size: 10px;">🔌 Add Plugin →</button>
+          <input value="Filter files..." style="flex: 1; background: #16213e; border: 1px solid #0f3460; border-radius: 3px; padding: 3px 6px; color: #556677; font-size: 10px;">
+        </div>
+      </div>
+      <div class="pros-cons" style="margin-top: 8px;">
+        <div class="pros"><ul><li>缩略图面积最大化</li><li>文件名可见数量大幅增加</li><li>插件列表由浮动面板承载</li></ul></div>
+        <div class="cons"><ul><li>插件操作多了一次点击</li></ul></div>
+      </div>
+    </div>
+
+    <!-- Right mockup: Option C -->
+    <div class="mockup" style="flex: 1;">
+      <div style="background: #1a1a2e; border-radius: 6px; overflow: hidden; font-family: 'Segoe UI', system-ui, sans-serif; color: #e0e0e0; font-size: 11px;">
+        <!-- HEADER -->
+        <div style="display: flex; align-items: center; padding: 6px 10px; background: #16213e; border-bottom: 1px solid #0f3460;">
+          <span style="font-weight: 600;">📁 FILES</span>
+          <span style="margin-left: auto; color: #4a6fa5;">+Import</span>
+        </div>
+        <!-- Directory tree -->
+        <div style="padding: 4px 8px; background: #1a1a2e; font-size: 10px;">
+          <div style="color: #e0e0e0;">📂 2024-12-31_Event</div>
+          <div style="padding-left: 16px; color: #667788;">📂 RAW (24)</div>
+          <div style="padding-left: 16px; color: #667788;">📂 JPEG (12)</div>
+          <div style="color: #e0e0e0;">📂 2025-01-01_Portraits</div>
+          <div style="padding-left: 16px; color: #667788;">📂 RAW (36)</div>
+        </div>
+        <div style="height: 1px; background: #0f3460; margin: 4px 8px;"></div>
+        <!-- Thumbnails -->
+        <div style="padding: 4px 8px;">
+          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 3px;">
+            <div style="background: #16213e; aspect-ratio: 1; border-radius: 3px; display: flex; align-items: center; justify-content: center; color: #445566;">📷</div>
+            <div style="background: #16213e; aspect-ratio: 1; border-radius: 3px; display: flex; align-items: center; justify-content: center; color: #445566;">📷</div>
+            <div style="background: #16213e; aspect-ratio: 1; border-radius: 3px; display: flex; align-items: center; justify-content: center; color: #445566;">📷</div>
+          </div>
+        </div>
+      </div>
+      <div class="pros-cons" style="margin-top: 8px;">
+        <div class="pros"><ul><li>目录树+缩略图=专业文件管理</li><li>插件操作集中到右栏DAG区域</li></ul></div>
+        <div class="cons"><ul><li>缩略图面积减小</li><li>插件需要从DAG内右键添加</li></ul></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Divider -->
+<div style="border-top: 1px solid #0f3460; margin: 16px 0;"></div>
+
+<h3 style="margin-bottom: 12px;">请选择左栏布局方案</h3>
+
+<div class="options">
+  <div class="option" data-choice="A" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content">
+      <h3>Filmstrip + Plugin Browser 上下分割</h3>
+      <p>左栏 3:2 分割：上 3* 缩略图网格 + 下 2* 插件列表。<br>参考设计原始方案，所有工具一目了然。</p>
+    </div>
+  </div>
+  <div class="option" data-choice="B" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content">
+      <h3>仅 Filmstrip 占满左栏</h3>
+      <p>左栏全部给缩略图，最大化文件浏览空间。<br>插件列表通过工具栏按钮浮动弹出，或在 DAG 区域内右键添加。</p>
+    </div>
+  </div>
+  <div class="option" data-choice="C" onclick="toggleSelect(this)">
+    <div class="letter">C</div>
+    <div class="content">
+      <h3>Files（目录树 + 缩略图）</h3>
+      <p>类似 Lightroom 的文件夹面板+缩略图方式。<br>插件整合到右栏 Pipeline Editor 中，统一从 DAG 操作。</p>
+    </div>
+  </div>
+</div>

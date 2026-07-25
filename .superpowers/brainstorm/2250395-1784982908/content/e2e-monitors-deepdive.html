@@ -1,0 +1,518 @@
+<h2>🔬 M1-M6 监控器实现细节 + 降级检测引擎规则</h2>
+<p class="subtitle">每个监控器的 Playwright 实现方式、触发阈值、降级判定规则</p>
+
+<h3>一、Watchdog 主控制器</h3>
+
+<div style="background: #0F172A; color: white; padding: 12px; border-radius: 6px; font-family: monospace; font-size: 11px; line-height: 1.6;">
+<strong style="color:#4CAF50;">// e2e/watchdog/Watchdog.ts</strong>
+
+export class Watchdog {
+  private monitors: BaseMonitor[] = [];
+  private terminated = false;
+
+  <span style="color:#888;">// 注入 Playwright Page 实例</span>
+  constructor(private page: Page) {}
+
+  <span style="color:#FF9800;">// 注册并启动所有监控器</span>
+  async arm() {
+    this.monitors = [
+      new ConsoleMonitor(this.page),
+      new ProcessMonitor(this.page),
+      new TimeoutWatchdog(this.page),
+      new DOMMonitor(this.page),
+      new LogKeywordMonitor(this.page),
+      new BehaviorMonitor(this.page),
+    ];
+    for (const m of this.monitors) {
+      await m.start();
+    }
+
+    <span style="color:#888;">// Watchdog 心跳: 每 500ms 检查所有监控器状态</span>
+    this.heartbeat = setInterval(() =&gt; this.tick(), 500);
+  }
+
+  <span style="color:#FF9800;">// 每 tick 检查各监控器是否触发</span>
+  private async tick() {
+    for (const m of this.monitors) {
+      if (m.isTriggered()) {
+        await this.terminate(m);
+        return;
+      }
+    }
+  }
+
+  <span style="color:#FF9800;">// 终止逻辑</span>
+  private async terminate(monitor: BaseMonitor) {
+    if (this.terminated) return;
+    this.terminated = true;
+    clearInterval(this.heartbeat);
+
+    const reason = monitor.getReason();
+
+    <span style="color:#888;">// 1. 截图现场</span>
+    const screenshot = await this.page.screenshot();
+
+    <span style="color:#888;">// 2. 保存 DOM 快照</span>
+    const domSnapshot = await this.page.content();
+
+    <span style="color:#888;">// 3. 收集 Console 日志 (最后 100 条)</span>
+    const consoleLogs = ConsoleMonitor.getBuffer();
+
+    <span style="color:#888;">// 4. 根据终止级别处理</span>
+    switch (reason.level) {
+      case 'CRITICAL':
+        <span style="color:#888;">// 硬终止: kill 进程</span>
+        await this.hardStop(reason, screenshot, domSnapshot, consoleLogs);
+        break;
+      case 'ERROR':
+      case 'TIMEOUT':
+      case 'ANOMALY':
+        <span style="color:#888;">// 软终止: 完成当前步骤后停</span>
+        await this.softStop(reason, screenshot, domSnapshot, consoleLogs);
+        break;
+      case 'WARN':
+        <span style="color:#888;">// 继续但标记</span>
+        await this.markAndContinue(reason);
+        break;
+    }
+  }
+
+  <span style="color:#FF9800;">// 降级检测 API (测试中调用)</span>
+  async expectPreviewUpdated(selector: string) { /* ... */ }
+  async expectNoConsoleErrors() { /* ... */ }
+  async expectValueSynced(selector: string, expected: string) { /* ... */ }
+  async expectElementAppeared(selector: string, timeout: number) { /* ... */ }
+  async expectStateChanged(before: StateSnapshot) { /* ... */ }
+
+  <span style="color:#FF9800;">// 解除武装 (测试结束)</span>
+  async disarm() {
+    clearInterval(this.heartbeat);
+    for (const m of this.monitors) {
+      await m.stop();
+    }
+  }
+}
+</div>
+
+<h3 style="margin-top: 24px;">二、M1 Console 错误监控 — 实现细节</h3>
+
+<div style="display: flex; gap: 12px;">
+  <div style="flex: 2; background: #f5f5f5; padding: 12px; border-radius: 6px; font-family: monospace; font-size: 11px; line-height: 1.5;">
+<strong style="color:#FF9800;">// e2e/watchdog/ConsoleMonitor.ts</strong>
+
+export class ConsoleMonitor extends BaseMonitor {
+  private buffer: LogEntry[] = [];
+
+  async start() {
+    <span style="color:#888;">// 拦截 console API</span>
+    this.page.on('console', (msg) =&gt; {
+      const entry = {
+        type: msg.type(),          <span style="color:#888;">// log / warn / error</span>
+        text: msg.text(),
+        time: Date.now(),
+        stack: msg.stack(),
+      };
+      this.buffer.push(entry);
+
+      <span style="color:#FF9800;">// 🔴 ERROR 级别 → 立即触发</span>
+      if (msg.type() === 'error') {
+        this.trigger({
+          monitor: 'M1',
+          level: 'ERROR',
+          message: `console.error: ${msg.text()}`,
+          context: { stack: msg.stack() },
+        });
+      }
+    });
+
+    <span style="color:#888;">// 拦截未捕获异常</span>
+    this.page.on('pageerror', (err) =&gt; {
+      this.trigger({
+        monitor: 'M1',
+        level: 'ERROR',
+        message: `Uncaught: ${err.message}`,
+        context: { stack: err.stack },
+      });
+    });
+
+    <span style="color:#888;">// 拦截未捕获 Promise 拒绝</span>
+    this.page.on('crash', () =&gt; {
+      this.trigger({
+        monitor: 'M2',
+        level: 'CRITICAL',
+        message: 'Page crashed!',
+      });
+    });
+  }
+
+  static getBuffer(): LogEntry[] { <span style="color:#888;">/* 返回全量 buffer */</span> }
+}
+  </div>
+  <div style="flex: 1; border: 1px solid #e0e0e0; border-radius: 6px; padding: 10px;">
+    <h4 style="margin: 0 0 4px 0; font-size: 12px;">触发示例</h4>
+    <ul style="font-size: 10px; padding-left: 14px; margin: 0; line-height: 1.6;">
+      <li><code>console.error("invoke failed")</code></li>
+      <li>React render 异常</li>
+      <li>Zustand dispatch 错误</li>
+      <li>Tauri invoke 网络错误</li>
+      <li>Cannot read property of undefined</li>
+      <li>ResizeObserver loop limit</li>
+    </ul>
+    <h4 style="margin: 8px 0 4px 0; font-size: 12px;">缓冲区</h4>
+    <div style="font-size: 10px;">
+      保留最后 500 条<br/>
+      失败时写入报告<br/>
+      包含时间戳和堆栈
+    </div>
+  </div>
+</div>
+
+<h3 style="margin-top: 20px;">三、M2 进程健康监控</h3>
+
+<div style="display: flex; gap: 12px;">
+  <div style="flex: 2; background: #f5f5f5; padding: 12px; border-radius: 6px; font-family: monospace; font-size: 11px; line-height: 1.5;">
+<strong style="color:#FF9800;">// e2e/watchdog/ProcessMonitor.ts</strong>
+
+export class ProcessMonitor extends BaseMonitor {
+  private appProcess: ChildProcess;
+  private memorySamples: number[] = [];
+
+  async start() {
+    <span style="color:#888;">// 获取 Tauri 进程 PID (通过 tauri-driver)</span>
+    this.appProcess = await getTauriProcess();
+
+    <span style="color:#888;">// 每 1s 检查进程是否存活</span>
+    this.checkInterval = setInterval(async () =&gt; {
+      const alive = isProcessAlive(this.appProcess.pid);
+      if (!alive) {
+        this.trigger({
+          monitor: 'M2',
+          level: 'CRITICAL',
+          message: 'Tauri process exited unexpectedly',
+        });
+      }
+
+      <span style="color:#888;">// 内存泄漏检测: 采集 RSS</span>
+      const rss = getProcessMemory(this.appProcess.pid);
+      this.memorySamples.push(rss);
+
+      <span style="color:#888;">// 如果连续 10 次采集内存持续增长 > 5% 每次 → 告警</span>
+      if (this.detectMemoryLeak()) {
+        this.trigger({
+          monitor: 'M2',
+          level: 'WARN',
+          message: 'Suspicious memory growth detected',
+        });
+      }
+    }, 1000);
+
+    <span style="color:#888;">// WebDriver 连接健康检查</span>
+    this.driverCheck = setInterval(async () =&gt; {
+      try {
+        await this.page.evaluate(() =&gt; true);
+      } catch {
+        this.trigger({
+          monitor: 'M2',
+          level: 'CRITICAL',
+          message: 'WebDriver connection lost - page unresponsive',
+        });
+      }
+    }, 2000);
+  }
+}
+  </div>
+  <div style="flex: 1; border: 1px solid #e0e0e0; border-radius: 6px; padding: 10px;">
+    <h4 style="margin: 0 0 4px 0; font-size: 12px;">检测项</h4>
+    <ul style="font-size: 10px; padding-left: 14px; margin: 0; line-height: 1.6;">
+      <li>PID 不存在</li>
+      <li>进程 Zombie 状态</li>
+      <li>WebDriver 无响应</li>
+      <li>内存持续增长</li>
+      <li>CPU 100% 超过 10s</li>
+    </ul>
+    <h4 style="margin: 8px 0 4px 0; font-size: 12px;">终止级别</h4>
+    <div style="font-size: 10px; color: #D32F2F;">
+      CRITICAL — 硬终止
+    </div>
+  </div>
+</div>
+
+<h3 style="margin-top: 20px;">四、M3 超时看门狗</h3>
+
+<div style="display: flex; gap: 12px;">
+  <div style="flex: 2; background: #f5f5f5; padding: 12px; border-radius: 6px; font-family: monospace; font-size: 11px; line-height: 1.5;">
+<strong style="color:#FF9800;">// e2e/watchdog/TimeoutWatchdog.ts</strong>
+
+export class TimeoutWatchdog extends BaseMonitor {
+  private timers: Map&lt;string, Timer&gt; = new Map();
+
+  <span style="color:#FF9800;">// 测试中手动标记步骤开始</span>
+  startStep(name: string, timeoutMs = 15_000) {
+    this.timers.set(name, {
+      start: Date.now(),
+      timeout: timeoutMs,
+    });
+  }
+
+  <span style="color:#FF9800;">// 测试中手动标记步骤完成</span>
+  endStep(name: string) {
+    this.timers.delete(name);
+  }
+
+  <span style="color:#888;">// 每 500ms 检查是否有超时</span>
+  async tick() {
+    const now = Date.now();
+    for (const [name, timer] of this.timers) {
+      if (now - timer.start > timer.timeout) {
+        this.trigger({
+          monitor: 'M3',
+          level: 'TIMEOUT',
+          message: `Step "${name}" timed out after ${timer.timeout}ms`,
+        });
+        return;
+      }
+    }
+  }
+
+  <span style="color:#888;">// 默认超时阈值</span>
+  static DEFAULTS = {
+    step:      15_000,   <span style="color:#888;">// 单步操作</span>
+    test:      60_000,   <span style="color:#888;">// 整个测试</span>
+    appStart:  30_000,   <span style="color:#888;">// 应用启动</span>
+    screenshot: 10_000,  <span style="color:#888;">// 截图生成</span>
+    waitElement: 10_000, <span style="color:#888;">// 等待元素</span>
+    previewUpdate: 5_000, <span style="color:#888;">// 预览更新</span>
+  };
+}
+  </div>
+  <div style="flex: 1; border: 1px solid #e0e0e0; border-radius: 6px; padding: 10px;">
+    <h4 style="margin: 0 0 4px 0; font-size: 12px;">超时场景</h4>
+    <ul style="font-size: 10px; padding-left: 14px; margin: 0; line-height: 1.6;">
+      <li>应用 30s 没启动 → 终止</li>
+      <li>拖放后 15s 节点没出现</li>
+      <li>滑块拖动后 5s 预览没更新</li>
+      <li>模态框 10s 没关闭</li>
+      <li>截图 10s 没生成</li>
+      <li>一个测试超过 60s</li>
+    </ul>
+  </div>
+</div>
+
+<h3 style="margin-top: 20px;">五、M4 DOM 异常监控</h3>
+
+<div style="display: flex; gap: 12px;">
+  <div style="flex: 2; background: #f5f5f5; padding: 12px; border-radius: 6px; font-family: monospace; font-size: 11px; line-height: 1.5;">
+<strong style="color:#FF9800;">// e2e/watchdog/DOMMonitor.ts</strong>
+
+export class DOMMonitor extends BaseMonitor {
+  async start() {
+    <span style="color:#888;">// 监听 DOM 突变 (通过 MutationObserver 注入)</span>
+    await this.page.evaluate(() =&gt; {
+      const observer = new MutationObserver((mutations) =&gt; {
+        <span style="color:#888;">// 检测 React Error Boundary</span>
+        if (document.querySelector('[data-error-boundary]')) {
+          window.__watchdog_emit('DOM_ERROR_BOUNDARY');
+        }
+        <span style="color:#888;">// 检测意外弹窗</span>
+        if (document.querySelector('[role="alertdialog"]:not([data-expected])')) {
+          window.__watchdog_emit('DOM_UNEXPECTED_DIALOG');
+        }
+        <span style="color:#888;">// 检测 Unhandled 错误提示</span>
+        if (document.querySelector('.fluent-error, .error-message, [data-error]')) {
+          window.__watchdog_emit('DOM_ERROR_VISIBLE');
+        }
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    });
+
+    <span style="color:#888;">// 监听页面注入的自定义事件</span>
+    this.page.on('__watchdog_event', (event) =&gt; {
+      this.trigger({ monitor: 'M4', level: 'WARN', message: event.payload });
+    });
+  }
+}
+  </div>
+  <div style="flex: 1; border: 1px solid #e0e0e0; border-radius: 6px; padding: 10px;">
+    <h4 style="margin: 0 0 4px 0; font-size: 12px;">检测项</h4>
+    <ul style="font-size: 10px; padding-left: 14px; margin: 0; line-height: 1.6;">
+      <li>Error Boundary 出现</li>
+      <li>意外弹窗/模态框</li>
+      <li>DOM 中出现错误类</li>
+      <li>元素消失 (操作后被移除)</li>
+      <li>意外的页面跳转</li>
+    </ul>
+  </div>
+</div>
+
+<h3 style="margin-top: 20px;">六、M6 非预期行为检测 — 核心降级检测引擎</h3>
+
+<div style="background: #FFEBEE; padding: 10px; border-radius: 6px; margin: 8px 0; font-size: 11px;">
+  <strong>这是降级检测的核心。</strong> M6 检测"操作了但没变化"——这是降级的典型特征。
+</div>
+
+<div style="background: #0F172A; color: white; padding: 12px; border-radius: 6px; font-family: monospace; font-size: 10px; line-height: 1.5;">
+<strong style="color:#FF9800;">// e2e/watchdog/BehaviorMonitor.ts — 降级检测规则</strong>
+
+export class BehaviorMonitor extends BaseMonitor {
+  private stateSnapshots: StateSnapshot[] = [];
+
+  <span style="color:#FF9800;">// 🛑 规则 1: 操作后无响应 (用户操作了但 UI 没变)</span>
+  async expectResponsive(operation: () =&gt; Promise&lt;void&gt;, timeout = 3000) {
+    const before = await this.captureSnapshot();
+    await operation();
+    const after = await this.captureSnapshot();
+
+    <span style="color:#FF9800;">// 如果 DOM 结构和之前完全一样 → 降级</span>
+    if (before.digest === after.digest) {
+      this.trigger({
+        monitor: 'M6',
+        level: 'ANOMALY',
+        type: '<span style="color:#D32F2F;">🛑 DEGRADATION</span>',
+        message: `Operation produced no UI change — possible silent degradation`,
+        context: { before, after },
+      });
+    }
+  }
+
+  <span style="color:#FF9800;">// 🛑 规则 2: 滑块值变更但预览未更新</span>
+  async expectSliderUpdatesPreview(sliderSelector: string, previewSelector: string, value: string) {
+    <span style="color:#888;">// 记录变更前的预览哈希</span>
+    const beforeHash = await this.page.evaluate((sel) =&gt; {
+      const img = document.querySelector(sel);
+      return img ? img.getAttribute('data-hash') : null;
+    }, previewSelector);
+
+    <span style="color:#888;">// 拖动滑块</span>
+    await this.page.fill(sliderSelector, value);
+
+    <span style="color:#888;">// 等待最多 3s 让预览更新</span>
+    try {
+      await this.page.waitForFunction(
+        (sel, hash) =&gt; {
+          const img = document.querySelector(sel);
+          return img &amp;&amp; img.getAttribute('data-hash') !== hash;
+        },
+        [previewSelector, beforeHash],
+        { timeout: 3000 }
+      );
+    } catch {
+      <span style="color:#FF9800;">// 预览没有更新 → 🛑 降级!</span>
+      this.trigger({
+        monitor: 'M6',
+        level: 'ANOMALY',
+        type: '<span style="color:#D32F2F;">🛑 DEGRADATION</span>',
+        message: `Slider changed to ${value} but preview did NOT update`,
+      });
+    }
+  }
+
+  <span style="color:#FF9800;">// 🛑 规则 3: 操作执行了但状态没有同步</span>
+  async expectStateTransition(action: () =&gt; Promise&lt;void&gt;, stateCheck: () =&gt; Promise&lt;boolean&gt;) {
+    const beforeState = await stateCheck();
+    await action();
+    const afterState = await stateCheck();
+
+    if (beforeState === afterState) {
+      this.trigger({
+        monitor: 'M6',
+        level: 'ANOMALY',
+        type: '<span style="color:#D32F2F;">🛑 DEGRADATION</span>',
+        message: `Action did not change state — possible silent failure`,
+      });
+    }
+  }
+
+  <span style="color:#FF9800;">// 🛑 规则 4: 降级检测 — 参数修改后处理结果不变</span>
+  async expectEffectiveChange(
+    paramSetter: () =&gt; Promise&lt;void&gt;,
+    resultChecker: () =&gt; Promise&lt;boolean&gt;,
+    expectedChangeDescription: string
+  ) {
+    const changed = await resultChecker();
+    if (!changed) {
+      this.trigger({
+        monitor: 'M6',
+        level: 'ANOMALY',
+        type: '<span style="color:#D32F2F;">🛑 DEGRADATION</span>',
+        message: `Expected: ${expectedChangeDescription}, but got no change`,
+      });
+    }
+  }
+
+  <span style="color:#FF9800;">// 快照碰撞指纹</span>
+  private async captureSnapshot(): Promise&lt;StateSnapshot&gt; {
+    return this.page.evaluate(() =&gt; ({
+      <span style="color:#888;">// DOM 结构指纹 (标签+ID+class)</span>
+      digest: hash(document.body.innerHTML),
+      <span style="color:#888;">// 可见元素数量</span>
+      visibleCount: document.querySelectorAll('*:not([hidden])').length,
+      <span style="color:#888;">// 按钮/输入框数量</span>
+      interactiveCount: document.querySelectorAll('button, input, select').length,
+      <span style="color:#888;">// 窗口滚动位置</span>
+      scrollX: window.scrollX,
+      scrollY: window.scrollY,
+      <span style="color:#888;">// 路由/模式 (如果可用)</span>
+      mode: document.querySelector('[data-testid="status-mode"]')?.textContent,
+    }));
+  }
+}
+</div>
+
+<h3 style="margin-top: 24px;">七、全部降级检测规则一览</h3>
+
+<table style="font-size: 11px; border-collapse: collapse; width: 100%; border: 1px solid #ddd;">
+  <tr style="background: #D32F2F; color: white;"><th style="padding: 6px;">#</th><th style="padding: 6px;">降级规则</th><th style="padding: 6px;">检测方法</th><th style="padding: 6px;">触发条件</th></tr>
+  <tr><td>1</td><td>操作后 UI 无变化</td><td>DOM 快照指纹比对</td><td>操作前后 digest 相同</td></tr>
+  <tr style="background: #FFF5F5;"><td>2</td><td>滑块值变预览不变</td><td>预览哈希 vs 超时等待</td><td>3s 内预览 data-hash 未变</td></tr>
+  <tr><td>3</td><td>状态切换无效</td><td>action 前后 stateCheck() 不变</td><td>状态布尔值未翻转</td></tr>
+  <tr style="background: #FFF5F5;"><td>4</td><td>参数修改结果不变</td><td>resultChecker 返回 false</td><td>处理后特征未变化</td></tr>
+  <tr><td>5</td><td>元素交互无响应</td><td>click() 后元素状态不变</td><td>类/属性/文本无变化</td></tr>
+  <tr style="background: #FFF5F5;"><td>6</td><td>页面崩溃静默</td><td>Playwright 'crash' 事件</td><td>page.on('crash') 触发</td></tr>
+  <tr><td>7</td><td>Console error 被忽略</td><td>console.error 路由到 Watchdog</td><td>任何 ERROR 级别日志</td></tr>
+  <tr style="background: #FFF5F5;"><td>8</td><td>预期元素未出现</td><td>waitForSelector 超时</td><td>元素超过 10s 未渲染</td></tr>
+  <tr><td>9</td><td>非预期元素出现</td><td>DOM Monitor 检测突变</td><td>Error Boundary / 错误提示</td></tr>
+  <tr style="background: #FFF5F5;"><td>10</td><td>进程无响应</td><td>M2 WebDriver 健康检查</td><td>evaluate() 调用失败</td></tr>
+  <tr><td>11</td><td>Tauri invoke 静默失败</td><td>console.error 匹配 invoke 前缀</td><td>console.error: "invoke failed"</td></tr>
+  <tr style="background: #FFF5F5;"><td>12</td><td>降级产生错误结果</td><td>结果断言失败</td><td>方向性断言不通过</td></tr>
+</table>
+
+<h3 style="margin-top: 20px;">八、测试编写规范 — 每条测试必须包含降级检测</h3>
+
+<div style="background: #FFF8E1; padding: 12px; border-radius: 6px; font-family: monospace; font-size: 11px; line-height: 1.5;">
+<strong>强制规则:</strong> 每个测试用例必须至少包含 1 个降级检测断言。<br/>
+降级检测不足 = 测试不完整, 在报告中标记为 <span style="color:#FF9800;">"⚠️ 低降级覆盖率"</span>
+
+<strong style="color:#4CAF50;">
+// ✅ 好的测试 — 包含操作断言+降级检测
+</strong>
+test('调整曝光度', async ({ page, watchdog }) =&gt; {
+  <span style="color:#888;">// 操作</span>
+  await page.fill('[data-testid="slider"]', '1.5');
+
+  <span style="color:#888;">// ✅ 常规断言</span>
+  await expect(page.locator('[data-testid="slider"]')).toHaveValue('1.5');
+
+  <span style="color:#888;">// 🛑 降级检测: 预览必须更新</span>
+  <span style="color:#D32F2F;">await watchdog.expectSliderUpdatesPreview(</span>
+    <span style="color:#D32F2F;">'[data-testid="slider"]', '[data-testid="preview-img"]', '1.5'</span>
+  <span style="color:#D32F2F;">);</span>
+
+  <span style="color:#888;">// 🛑 降级检测: 控制台无错误</span>
+  <span style="color:#D32F2F;">await watchdog.expectNoConsoleErrors();</span>
+});
+
+<strong style="color:#D32F2F;">
+// ❌ 不好的测试 — 只做了操作断言，没有降级检测
+</strong>
+test('调整曝光度', async ({ page }) =&gt; {
+  await page.fill('[data-testid="slider"]', '1.5');
+  await expect(page.locator('[data-testid="slider"]')).toHaveValue('1.5');
+  <span style="color:#888;">// ❌ 如果预览没更新？如果报了 console.error？无人知晓</span>
+});
+</div>
+
+<div style="margin-top: 20px; padding: 12px; background: #E3F2FD; border-radius: 6px;">
+  <p style="margin: 0; font-size: 12px; color: #1565C0;">
+    <strong>✅ 监控器详细设计完成。</strong> 继续展开：package.json 脚本集成 + CI 集成方案 + 版本管理与测试版本挂勾？
+  </p>
+</div>

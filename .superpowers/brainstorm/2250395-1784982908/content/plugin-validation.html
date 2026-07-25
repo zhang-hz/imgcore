@@ -1,0 +1,160 @@
+<h2>🔌 插件操作 &amp; 验证全景</h2>
+<p class="subtitle">Plugin Browser + Schema Validation + 管道验证</p>
+
+<div style="display: flex; gap: 12px; margin-top: 16px;">
+  <!-- 插件浏览 -->
+  <div style="flex: 1; border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px; background: #fafafa;">
+    <h3 style="margin: 0 0 4px 0; font-size: 14px;">🔍 插件浏览</h3>
+    <p style="margin: 0 0 8px 0; font-size: 11px; color: #888;">Plugin Browser</p>
+    <ul style="font-size: 12px; padding-left: 16px; margin: 0; line-height: 1.8;">
+      <li>打开/关闭插件浏览器面板</li>
+      <li>按分类浏览插件</li>
+      <li>搜索插件（关键词匹配）</li>
+      <li>搜索无结果（空状态）</li>
+      <li>查看插件卡片（名称/图标/简述）</li>
+      <li>展开查看插件详情（参数预览）</li>
+      <li>分类为空（该类别无插件）</li>
+      <li>所有分类折叠/展开</li>
+      <li>插件列表加载中（Spinner）</li>
+      <li>插件列表加载失败（重试按钮）</li>
+      <li>后端 schema 变更→刷新插件列表</li>
+    </ul>
+    <h4 style="margin: 12px 0 4px 0; font-size: 12px; color: #666;">拖放操作</h4>
+    <ul style="font-size: 12px; padding-left: 16px; margin: 0; line-height: 1.8;">
+      <li>从插件浏览器拖出插件</li>
+      <li>拖到 DAG 画布（投放成功）</li>
+      <li>拖到 DAG 画布（投放失败，类型不兼容）</li>
+      <li>拖到 DAG 画布（投放失败，canvas 不可放）</li>
+      <li>拖到 DAG 画布外（释放无效）</li>
+      <li>双击插件→添加到 DAG（自动定位）</li>
+      <li>已存在同名节点（允许重复）</li>
+    </ul>
+  </div>
+
+  <!-- Schema 验证 -->
+  <div style="flex: 1; border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px; background: #fafafa;">
+    <h3 style="margin: 0 0 4px 0; font-size: 14px;">📐 Schema 验证</h3>
+    <p style="margin: 0 0 8px 0; font-size: 11px; color: #888;">Schema Validation</p>
+    <h4 style="margin: 4px 0 4px 0; font-size: 12px; color: #666;">参数级验证</h4>
+    <ul style="font-size: 12px; padding-left: 16px; margin: 0; line-height: 1.8;">
+      <li>滑块超出 min/max 范围</li>
+      <li>数值输入非数字字符</li>
+      <li>数值低于最小值（裁剪）</li>
+      <li>数值高于最大值（裁剪）</li>
+      <li>文本参数过长（截断/拒绝）</li>
+      <li>文本参数为空（required 非空校验）</li>
+      <li>文件路径不存在（文件选择器）</li>
+      <li>文件路径无读取权限</li>
+      <li>枚举值未选中（required 缺失）</li>
+      <li>色调曲线点数超出限制</li>
+      <li>色调曲线 x 值不单调递增</li>
+      <li>参数未提供默认值→显示空值</li>
+      <li>参数值瞬时变更（防抖）</li>
+    </ul>
+    <h4 style="margin: 8px 0 4px 0; font-size: 12px; color: #666;">Schema 加载</h4>
+    <ul style="font-size: 12px; padding-left: 16px; margin: 0; line-height: 1.8;">
+      <li>Schema 从后端加载成功→渲染控件</li>
+      <li>Schema 加载失败（网络/进程错误）</li>
+      <li>Schema 格式不兼容（版本偏差）</li>
+      <li>Schema 定义了一个未知控件类型</li>
+      <li>Schema 定义了 0 个参数→无参数显示</li>
+      <li>Schema 动态更新→控件重渲染</li>
+      <li>控件类型推断错误→fallback 文本显示</li>
+    </ul>
+  </div>
+
+  <!-- 管道验证 -->
+  <div style="flex: 1; border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px; background: #fafafa;">
+    <h3 style="margin: 0 0 4px 0; font-size: 14px;">🔗 管道验证</h3>
+    <p style="margin: 0 0 8px 0; font-size: 11px; color: #888;">Pipeline Validation</p>
+    <ul style="font-size: 12px; padding-left: 16px; margin: 0; line-height: 1.8;">
+      <li>空管道（无节点）→ 不可批处理</li>
+      <li>单节点管道（输入→节点→输出）</li>
+      <li>多节点串联（直线链）</li>
+      <li>多分支管道（一个输出连多个输入）</li>
+      <li>多输入节点（合并分支）</li>
+      <li>断开节点（悬浮，未连线）</li>
+      <li>节点输出口连接到自身输入口（自环）</li>
+      <li>管道中存在循环（A→B→C→A）</li>
+      <li>管道中存在孤立子图（两组未连接节点）</li>
+      <li>节点输入口已有连线→再连（替换/拒绝）</li>
+      <li>连接类型不匹配（无类型系统则忽略）</li>
+      <li>输入源节点删除→下游连线断裂</li>
+      <li>输出目标节点删除→上游连线断裂</li>
+      <li>禁用中间节点→信号旁路</li>
+      <li>节点顺序重排（拖拽改变位置）</li>
+      <li>管道验证通过→允许批处理</li>
+      <li>管道验证失败→错误提示</li>
+      <li>管道保存/加载前后验证一致性</li>
+    </ul>
+  </div>
+</div>
+
+<div style="display: flex; gap: 12px; margin-top: 12px;">
+  <!-- 节点状态 -->
+  <div style="flex: 1; border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px; background: #fafafa;">
+    <h3 style="margin: 0 0 4px 0; font-size: 14px;">🟢 节点运行时状态</h3>
+    <p style="margin: 0 0 8px 0; font-size: 11px; color: #888;">Node Runtime States</p>
+    <ul style="font-size: 12px; padding-left: 16px; margin: 0; line-height: 1.8;">
+      <li>节点待处理（idle）</li>
+      <li>节点处理中（processing spinner）</li>
+      <li>节点处理成功（passed ✅）</li>
+      <li>节点处理失败（error ❌）</li>
+      <li>节点被禁用（disabled / bypassed）</li>
+      <li>节点等待上游（waiting for input）</li>
+      <li>节点缓存命中（from cache, 无需重算）</li>
+      <li>节点参数变更→标记下游为脏</li>
+      <li>批处理中节点运行实时状态更新</li>
+    </ul>
+  </div>
+
+  <!-- 批量验证 -->
+  <div style="flex: 1; border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px; background: #fafafa;">
+    <h3 style="margin: 0 0 4px 0; font-size: 14px;">📋 批处理前验证</h3>
+    <p style="margin: 0 0 8px 0; font-size: 11px; color: #888;">Pre-Batch Validation</p>
+    <ul style="font-size: 12px; padding-left: 16px; margin: 0; line-height: 1.8;">
+      <li>管道为空→阻止批处理</li>
+      <li>管道有循环→阻止批处理</li>
+      <li>管道有断开节点→警告但继续</li>
+      <li>未选择待处理图片→阻止</li>
+      <li>输出路径无效→阻止/提示</li>
+      <li>输出路径无写入权限→阻止</li>
+      <li>磁盘空间不足→警告</li>
+      <li>批量总数超限（性能保护）</li>
+      <li>部分文件不存在→跳过并报告</li>
+      <li>部分文件格式不支持→跳过并报告</li>
+      <li>所有文件都无效→阻止</li>
+      <li>模板参数缺失→使用默认值</li>
+      <li>Override 冲突→使用优先级规则</li>
+    </ul>
+  </div>
+
+  <!-- 插件级错误 -->
+  <div style="flex: 1; border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px; background: #fafafa;">
+    <h3 style="margin: 0 0 4px 0; font-size: 14px;">⚠️ 插件级错误</h3>
+    <p style="margin: 0 0 8px 0; font-size: 11px; color: #888;">Plugin Errors</p>
+    <ul style="font-size: 12px; padding-left: 16px; margin: 0; line-height: 1.8;">
+      <li>后端返回插件列表为空</li>
+      <li>后端崩溃→所有插件不可用</li>
+      <li>插件注册失败→不出现在列表中</li>
+      <li>插件执行时抛出异常</li>
+      <li>插件执行超时</li>
+      <li>插件内存溢出</li>
+      <li>插件参数 schema 不匹配执行时预期</li>
+      <li>插件依赖的外部库缺失</li>
+      <li>插件 License 验证失败</li>
+      <li>单文件处理失败→继续下一文件（批处理）</li>
+      <li>所有文件处理失败→任务失败</li>
+    </ul>
+  </div>
+</div>
+
+<div style="margin-top: 20px; padding: 12px; border: 2px dashed #4CAF50; border-radius: 8px; text-align: center; background: #f1faf1;">
+  <p style="margin: 0; font-size: 13px; color: #2E7D32;">
+    <strong>✅ 已补充 60+ 个插件 & 验证相关操作</strong><br/>
+    <span style="font-size: 11px;">包括：插件浏览(10) + 拖放操作(7) + 参数验证(13) + Schema 加载(8) + 管道验证(18) + 节点运行时(9) + 批处理验证(13) + 插件错误(10)</span>
+  </p>
+  <p style="margin: 8px 0 0 0; font-size: 12px; color: #666;">
+    还有其他遗漏吗？或者展开某个区域成为 E2E 测试用例？
+  </p>
+</div>

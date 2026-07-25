@@ -1,0 +1,130 @@
+<h2>✅ 插件处理结果验证</h2>
+<p class="subtitle">Verifying plugin processing results — 不仅仅是"控件能调"，还要"结果是对的"</p>
+
+<div style="display: flex; gap: 12px; margin-top: 16px;">
+  <!-- 视觉验证 -->
+  <div style="flex: 1; border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px; background: #fafafa;">
+    <h3 style="margin: 0 0 4px 0; font-size: 14px;">👁️ 视觉结果验证</h3>
+    <p style="margin: 0 0 8px 0; font-size: 11px; color: #888;">Visual Result Verification</p>
+    <ul style="font-size: 12px; padding-left: 16px; margin: 0; line-height: 1.8;">
+      <li>调参后→预览实时更新</li>
+      <li>Before/After 切换：显示原图 vs 处理图</li>
+      <li>Before/After 分割视图：左右对比效果</li>
+      <li>曝光度 +1.5EV → 预览明显变亮</li>
+      <li>色调曲线拉 S 曲线→对比度增加</li>
+      <li>白平衡选"日光"→色温偏暖</li>
+      <li>裁剪参数变更→预览显示裁切框</li>
+      <li>缩放到 100%→像素级查看处理效果</li>
+      <li>多节点串联→预览反映完整管道输出</li>
+      <li>禁用节点→预览回退到上游结果</li>
+      <li>重新启用节点→预览恢复</li>
+    </ul>
+  </div>
+
+  <!-- 计算结果验证 -->
+  <div style="flex: 1; border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px; background: #fafafa;">
+    <h3 style="margin: 0 0 4px 0; font-size: 14px;">📐 计算结果验证</h3>
+    <p style="margin: 0 0 8px 0; font-size: 11px; color: #888;">Computed Result Verification</p>
+    <ul style="font-size: 12px; padding-left: 16px; margin: 0; line-height: 1.8;">
+      <li>曝光度 +1.0EV → 像素平均值倍增因子 ≈ 2^1.0</li>
+      <li>曝光度 -1.0EV → 像素平均值 ≈ 原图 × 2^-1.0</li>
+      <li>色阶黑点 = 10 → 输出中 <10 的像素被裁为 0</li>
+      <li>色阶白点 = 245 → 输出中 >245 的像素被裁为 255</li>
+      <li>裁剪 (100,100,500,500) → 输出尺寸 = 400×400</li>
+      <li>旋转 90° → 输出宽高互换</li>
+      <li>色彩空间 sRGB→AdobeRGB → 输出嵌入 AdobeRGB ICC</li>
+      <li>完全相同输入+参数 → 输出像素一致（确定性）</li>
+      <li>黑白图像 → 所有像素 R=G=B</li>
+    </ul>
+  </div>
+
+  <!-- 管道组合验证 -->
+  <div style="flex: 1; border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px; background: #fafafa;">
+    <h3 style="margin: 0 0 4px 0; font-size: 14px;">🔗 管道组合验证</h3>
+    <p style="margin: 0 0 8px 0; font-size: 11px; color: #888;">Pipeline Composition Verification</p>
+    <ul style="font-size: 12px; padding-left: 16px; margin: 0; line-height: 1.8;">
+      <li>曝光度→色调曲线 = 先调亮再调对比度</li>
+      <li>色调曲线→曝光度 = 先调对比度再调亮（结果不同）</li>
+      <li>管线顺序 A→B 与 B→A 结果有差异</li>
+      <li>移除中间节点 → 结果等于跳过该步骤</li>
+      <li>禁用节点 A → 输出等于管道不含 A</li>
+      <li>插入新节点到链中间 → 结果受影响</li>
+      <li>单图处理结果 = 批处理中同一张的结果</li>
+      <li>全默认参数 → 输出应与输入一致（恒等变换）</li>
+    </ul>
+  </div>
+</div>
+
+<div style="display: flex; gap: 12px; margin-top: 12px;">
+  <!-- Override 验证 -->
+  <div style="flex: 1; border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px; background: #fafafa;">
+    <h3 style="margin: 0 0 4px 0; font-size: 14px;">🔵 Override 对结果的影响</h3>
+    <p style="margin: 0 0 8px 0; font-size: 11px; color: #888;">Override → Result</p>
+    <ul style="font-size: 12px; padding-left: 16px; margin: 0; line-height: 1.8;">
+      <li>图片 A 设置 Override 曝光度→只影响 A 的结果</li>
+      <li>图片 B 无 Override → 使用模板参数</li>
+      <li>分组 Override → 组内所有图片生效</li>
+      <li>分组 Override + 图片 Override → 图片级覆盖分组级</li>
+      <li>清除 Override → 结果恢复到继承值</li>
+      <li>Override 不影响其他图片（隔离性）</li>
+    </ul>
+  </div>
+
+  <!-- 输出文件验证 -->
+  <div style="flex: 1; border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px; background: #fafafa;">
+    <h3 style="margin: 0 0 4px 0; font-size: 14px;">💾 输出文件验证</h3>
+    <p style="margin: 0 0 8px 0; font-size: 11px; color: #888;">Output File Verification</p>
+    <ul style="font-size: 12px; padding-left: 16px; margin: 0; line-height: 1.8;">
+      <li>导出 JPEG → 文件可被 OS 识别为 JPEG</li>
+      <li>导出 PNG → 文件可被 OS 识别为 PNG</li>
+      <li>导出 TIFF → 文件可被 OS 识别为 TIFF</li>
+      <li>导出文件尺寸与预期一致（像素）</li>
+      <li>导出文件大小在合理范围（非 0 非巨量）</li>
+      <li>导出路径正确（用户指定位置）</li>
+      <li>EXIF 数据按设置保留/清除</li>
+      <li>输出文件名符合模式（前缀/序号）</li>
+      <li>覆盖已有文件（确认/自动改名）</li>
+      <li>输出文件可被外部软件打开验证</li>
+    </ul>
+  </div>
+
+  <!-- 错误结果验证 -->
+  <div style="flex: 1; border: 1px solid #e0e0e0; border-radius: 8px; padding: 12px; background: #fafafa;">
+    <h3 style="margin: 0 0 4px 0; font-size: 14px;">💥 错误结果验证</h3>
+    <p style="margin: 0 0 8px 0; font-size: 11px; color: #888;">Error Result Verification</p>
+    <ul style="font-size: 12px; padding-left: 16px; margin: 0; line-height: 1.8;">
+      <li>参数超出范围 → 结果裁剪而非崩溃</li>
+      <li>无效参数 → 友好的错误提示（非崩溃）</li>
+      <li>管道循环 → 错误提示，阻止批处理</li>
+      <li>处理超大图片 → 进度正常，不卡死</li>
+      <li>内存不足 → 优雅降级而非静默崩溃</li>
+      <li>磁盘空间不足 → 提前警告，非写了一半失败</li>
+      <li>后端处理异常 → 前端显示错误状态和重试</li>
+      <li>未保存管道退出 → 提示保存，不丢工作</li>
+      <li>处理过程中断开节点 → 管道一致性</li>
+    </ul>
+  </div>
+</div>
+
+<div style="margin-top: 20px; padding: 12px; border: 2px dashed #FF9800; border-radius: 8px;">
+  <h3 style="margin: 0 0 8px 0; font-size: 13px;">🎯 E2E 测试核心断言策略</h3>
+  <p style="font-size: 12px; margin: 4px 0;">
+    <strong>不依赖像素精确匹配</strong>（不同后端实现可能微调算法），而是用：
+  </p>
+  <ul style="font-size: 12px; margin: 4px 0; line-height: 1.8;">
+    <li><strong>方向性断言：</strong>曝光度 +1 → 亮度增加（像素均值增大）</li>
+    <li><strong>属性断言：</strong>裁剪后尺寸正确、旋转后宽高互换</li>
+    <li><strong>一致性断言：</strong>相同输入+参数 = 相同输出（确定性）</li>
+    <li><strong>恒等断言：</strong>所有参数默认 → 输出 = 输入</li>
+    <li><strong>边界断言：</strong>极值参数不崩溃、输出在有效范围</li>
+    <li><strong>管道顺序断言：</strong>A→B 结果 ≠ B→A 结果</li>
+    <li><strong>Override 断言：</strong>Override 只影响目标图片，不扩散</li>
+  </ul>
+</div>
+
+<div style="margin-top: 16px; padding: 12px; border: 1px solid #e0e0e0; border-radius: 8px; text-align: center;">
+  <p style="margin: 0; font-size: 13px;">
+    现在是否涵盖了所有操作维度？<br/>
+    <span style="font-size: 11px; color: #666;">如果还有遗漏，继续指出。如果没有，进入下一步——转换为 E2E 测试用例结构。</span>
+  </p>
+</div>

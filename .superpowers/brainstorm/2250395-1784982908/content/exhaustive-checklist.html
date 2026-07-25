@@ -1,0 +1,394 @@
+<h2 style="margin-bottom: 4px;">📋 imgcore E2E 验证清单（完整版）</h2>
+<p style="margin-top: 0; font-size: 12px; color: #888;">共 172 项 — 覆盖所有用户操作 + 插件验证 + 结果验证</p>
+
+<div id="toc" style="font-size: 12px; margin: 12px 0; padding: 8px; background: #f5f5f5; border-radius: 6px;">
+  <strong>跳转:</strong>
+  <a href="#a1" style="margin-right: 6px;">A1 文件操作</a>
+  <a href="#a2" style="margin-right: 6px;">A2 预览</a>
+  <a href="#a3" style="margin-right: 6px;">A3 胶片条</a>
+  <a href="#a4" style="margin-right: 6px;">A4 管道编辑器</a>
+  <a href="#a5" style="margin-right: 6px;">A5 参数面板</a>
+  <a href="#a6" style="margin-right: 6px;">A6 Override</a>
+  <a href="#a7" style="margin-right: 6px;">A7 批处理</a>
+  <a href="#a8" style="margin-right: 6px;">A8 插件系统</a>
+  <a href="#a9" style="margin-right: 6px;">A9 设置快捷键</a>
+  <a href="#a10" style="margin-right: 6px;">A10 模式切换</a>
+  <a href="#a11" style="margin-right: 6px;">A11 状态栏</a>
+  <a href="#b1" style="margin-right: 6px;">B1 Schema验证</a>
+  <a href="#b2" style="margin-right: 6px;">B2 管道验证</a>
+  <a href="#b3" style="margin-right: 6px;">B3 节点运行时</a>
+  <a href="#b4" style="margin-right: 6px;">B4 批处理前验证</a>
+  <a href="#c1" style="margin-right: 6px;">C1 视觉结果</a>
+  <a href="#c2" style="margin-right: 6px;">C2 计算结果</a>
+  <a href="#c3" style="margin-right: 6px;">C3 管道组合</a>
+  <a href="#c4" style="margin-right: 6px;">C4 Override结果</a>
+  <a href="#c5" style="margin-right: 6px;">C5 输出文件</a>
+  <a href="#c6" style="margin-right: 6px;">C6 错误结果</a>
+  <a href="#d1" style="margin-right: 6px;">D1 错误恢复</a>
+  <a href="#d2" style="margin-right: 6px;">D2 边界情况</a>
+</div>
+
+<!-- ==================== A: 用户操作 ==================== -->
+<h3 id="a1" style="background: #1976D2; color: white; padding: 4px 8px; border-radius: 4px; font-size: 13px;">A1 📂 文件操作 (16项)</h3>
+<ol style="font-size: 12px; column-count: 2; column-gap: 24px;">
+  <li>打开单张图片文件</li>
+  <li>打开文件夹（批量导入到库）</li>
+  <li>从 OS 文件管理器拖放文件到应用</li>
+  <li>从库中移除文件</li>
+  <li>按名称/日期/大小/分组排序</li>
+  <li>按分组/状态/搜索文本过滤</li>
+  <li>文件导航（点击选择/箭头键/滚轮）</li>
+  <li>单选 + 多选（Shift+点击 / Ctrl+点击 / 全选）</li>
+  <li>清空当前选择</li>
+  <li>打开不支持格式 → 提示并拒绝</li>
+  <li>打开损坏文件 → 优雅错误提示</li>
+  <li>打开超大文件 → 加载进度或超时处理</li>
+  <li>文件在外部被删除后库中状态更新</li>
+  <li>重新扫描文件夹发现新文件</li>
+  <li>空文件库状态（无文件时友好提示）</li>
+  <li>拖放非图片文件到胶片条 → 拒绝</li>
+</ol>
+
+<h3 id="a2" style="background: #1976D2; color: white; padding: 4px 8px; border-radius: 4px; font-size: 13px;">A2 🖼️ 预览 (13项)</h3>
+<ol style="font-size: 12px; column-count: 2; column-gap: 24px;">
+  <li>选中文件后预览区渲染大图</li>
+  <li>无图片选中时显示空状态提示</li>
+  <li>图片加载中显示 Spinner/Loading</li>
+  <li>图片加载失败显示错误占位</li>
+  <li>点击放大按钮 / Ctrl++ 放大</li>
+  <li>点击缩小按钮 / Ctrl+- 缩小</li>
+  <li>点击 Fit 适应窗口</li>
+  <li>点击 1:1 实际像素查看</li>
+  <li>放大后拖拽平移（抓手光标）</li>
+  <li>缩放滑条连续调节</li>
+  <li>键盘快捷键缩放（Ctrl+滚轮 / ±）</li>
+  <li>Before/After 整图切换</li>
+  <li>Before/After 分割视图（左右对比）</li>
+</ol>
+
+<h3 id="a3" style="background: #1976D2; color: white; padding: 4px 8px; border-radius: 4px; font-size: 13px;">A3 🎞️ 胶片条 (15项)</h3>
+<ol style="font-size: 12px; column-count: 2; column-gap: 24px;">
+  <li>缩略图网格视图渲染</li>
+  <li>列表视图（文件名+详情元数据）</li>
+  <li>调节缩略图尺寸（小/中/大）</li>
+  <li>滚动容器浏览缩略图</li>
+  <li>点击缩略图选中并更新预览</li>
+  <li>右键菜单（删除/复制路径等）</li>
+  <li>Ctrl+点击多选 / Shift+点击区间选择</li>
+  <li>切换排序模式（名称/日期/大小/分组）</li>
+  <li>切换排序方向（升序/降序）</li>
+  <li>按分组过滤（Filter Chips 点击）</li>
+  <li>按文本搜索过滤（实时过滤）</li>
+  <li>清除过滤条件恢复全量显示</li>
+  <li>缩略图加载中显示 Spinner</li>
+  <li>缩略图加载失败显示占位图标</li>
+  <li>空文件夹/无匹配结果友好提示</li>
+</ol>
+
+<h3 id="a4" style="background: #1976D2; color: white; padding: 4px 8px; border-radius: 4px; font-size: 13px;">A4 🔧 管道编辑器 DAG (24项)</h3>
+<ol style="font-size: 12px; column-count: 2; column-gap: 24px;">
+  <li>初始空画布显示拖放提示</li>
+  <li>从插件浏览器拖拽插件到 DAG 画布→创建节点</li>
+  <li>双击插件列表 → 自动添加到 DAG</li>
+  <li>点击节点选中（高亮边框）</li>
+  <li>拖拽节点在画布上移动</li>
+  <li>Delete 键删除选中节点</li>
+  <li>输出口 → 输入口连线建立连接</li>
+  <li>选中连线 → Delete 删除连线</li>
+  <li>框选（鼠标拖选矩形）多个节点</li>
+  <li>复制选中节点（Ctrl+C → Ctrl+V）</li>
+  <li>Ctrl+Z 撤销，Ctrl+Shift+Z 重做</li>
+  <li>一键清空整个管道</li>
+  <li>加载预设管道模板</li>
+  <li>保存当前管道为模板文件</li>
+  <li>启用/禁用节点（旁路模式）</li>
+  <li>自动排列节点布局</li>
+  <li>小地图 Minimap 导航与平移</li>
+  <li>画布缩放（滚轮/缩放控件）</li>
+  <li>适应画面 Fit View</li>
+  <li>对齐到网格（拖动吸附）</li>
+  <li>无效连接（红色高亮+拒绝）</li>
+  <li>不兼容插件类型拖放→被拒绝</li>
+  <li>管道修改后未保存→脏标记</li>
+  <li>选中节点后参数面板自动显示</li>
+</ol>
+
+<h3 id="a5" style="background: #1976D2; color: white; padding: 4px 8px; border-radius: 4px; font-size: 13px;">A5 ⚙️ 参数面板 (16项)</h3>
+<ol style="font-size: 12px; column-count: 2; column-gap: 24px;">
+  <li>未选中节点→空状态提示</li>
+  <li>选中节点→面板显示该节点参数</li>
+  <li>滑块拖动调整数值（实时连续）</li>
+  <li>数值输入框手动输入精确值</li>
+  <li>布尔开关 on/off 切换</li>
+  <li>下拉框选择枚举值</li>
+  <li>文本参数输入</li>
+  <li>文件路径选择器（打开系统对话框）</li>
+  <li>色调曲线编辑器（拖拽点/添加点/删除点）</li>
+  <li>一键复位参数到默认值</li>
+  <li>插件头部显示名称/图标/描述</li>
+  <li>勾选启用/取消勾选禁用整个插件</li>
+  <li>折叠/展开参数分区</li>
+  <li>多参数分区滚动浏览</li>
+  <li>参数值无效→红色边框提示</li>
+  <li>参数越界→自动裁剪到有效范围</li>
+</ol>
+
+<h3 id="a6" style="background: #1976D2; color: white; padding: 4px 8px; border-radius: 4px; font-size: 13px;">A6 🔵 Override 覆盖系统 (10项)</h3>
+<ol style="font-size: 12px; column-count: 2; column-gap: 24px;">
+  <li>在单图级别 Override 参数</li>
+  <li>在分组级别 Override 参数</li>
+  <li>在批处理级别 Override 参数</li>
+  <li>查看继承值（从模板→分组→图片链路计算）</li>
+  <li>Override 指示点状态切换（⬜继承/🟡已覆盖/🔵表达式）</li>
+  <li>表达式 Override（公式/脚本方式）</li>
+  <li>清除指定的 Override</li>
+  <li>ContextBar 切换作用域（模板/分组/图片/手动）</li>
+  <li>多级 Override 冲突解决（图片覆盖分组覆盖模板）</li>
+  <li>Override 隔离性（不影响其他同级作用域）</li>
+</ol>
+
+<h3 id="a7" style="background: #1976D2; color: white; padding: 4px 8px; border-radius: 4px; font-size: 13px;">A7 📦 批处理 (22项)</h3>
+<ol style="font-size: 12px; column-count: 2; column-gap: 24px;">
+  <li>从 Edit 模式切换到 Batch 模式</li>
+  <li>选择待处理图片加入队列</li>
+  <li>创建批处理任务命名</li>
+  <li>点击 Start 开始处理</li>
+  <li>处理过程中点击 Pause 暂停</li>
+  <li>暂停后点击 Resume 恢复</li>
+  <li>处理过程中点击 Cancel 取消</li>
+  <li>处理完成后 Retry 单个失败项</li>
+  <li>Retry All 重试所有失败项</li>
+  <li>实时进度条百分比更新</li>
+  <li>逐项状态显示（队列中/处理中/成功/失败）</li>
+  <li>处理日志滚动更新</li>
+  <li>日志按级别过滤（info/warn/error）</li>
+  <li>一键清空日志</li>
+  <li>空队列状态（未添加任何图片）</li>
+  <li>全部处理完成摘要（成功数/失败数/耗时）</li>
+  <li>部分失败：成功 N / 失败 M 的混合状态</li>
+  <li>未配置管道时尝试启动→阻止并提示</li>
+  <li>输出路径无效时尝试启动→阻止并提示</li>
+  <li>磁盘空间不足→提前警告</li>
+  <li>预计剩余时间显示</li>
+  <li>批处理中途关闭应用→确认或自动保存状态</li>
+</ol>
+
+<h3 id="a8" style="background: #1976D2; color: white; padding: 4px 8px; border-radius: 4px; font-size: 13px;">A8 🔌 插件系统 (17项)</h3>
+<ol style="font-size: 12px; column-count: 2; column-gap: 24px;">
+  <li>打开/关闭插件浏览器面板</li>
+  <li>按分类浏览所有可用插件</li>
+  <li>搜索框搜索插件（关键词实时过滤）</li>
+  <li>搜索无结果→空状态提示</li>
+  <li>查看插件卡片（名称+图标+简述）</li>
+  <li>展开查看插件详情（参数预览）</li>
+  <li>分类为空（该分类下无插件）</li>
+  <li>全部折叠/全部展开分类</li>
+  <li>插件列表加载中→Spinner</li>
+  <li>插件列表加载失败→错误提示+重试按钮</li>
+  <li>从插件浏览器拖出插件到 DAG</li>
+  <li>拖到 DAG 画布成功投放</li>
+  <li>拖到非 DAG 区域→拒绝</li>
+  <li>双击插件→自动添加到 DAG</li>
+  <li>已有同类型节点→允许添加多个</li>
+  <li>后端插件变更后刷新列表</li>
+  <li>插件执行时异常崩溃→不影响主进程</li>
+</ol>
+
+<!-- ==================== B: Schema & 验证 ==================== -->
+<h3 id="b1" style="background: #388E3C; color: white; padding: 4px 8px; border-radius: 4px; font-size: 13px;">B1 📐 Schema & 参数验证 (21项)</h3>
+<ol style="font-size: 12px; column-count: 2; column-gap: 24px;">
+  <li>滑块值超出 min → 裁剪到 min</li>
+  <li>滑块值超出 max → 裁剪到 max</li>
+  <li>数值输入非数字字符→拒绝或清空</li>
+  <li>数值低于最小值→自动修正到 min</li>
+  <li>数值高于最大值→自动修正到 max</li>
+  <li>文本参数超长→截断或拒绝</li>
+  <li>必填文本参数为空→红色边框/提示</li>
+  <li>文件路径不存在→文件选择器警告</li>
+  <li>文件路径无读取权限→错误提示</li>
+  <li>必填枚举未选中→提示选择</li>
+  <li>色调曲线点数超限→阻止添加新点</li>
+  <li>色调曲线 x 值不单调递增→自动排序或拒绝</li>
+  <li>参数无默认值→显示空状态/占位</li>
+  <li>参数值快速变更→防抖延迟生效</li>
+  <li>Schema 从后端加载成功→正确渲染控件</li>
+  <li>Schema 加载失败（RPC错误）→错误提示+重试</li>
+  <li>Schema 版本不兼容→提示更新</li>
+  <li>Schema 包含未知控件类型→fallback 文本显示</li>
+  <li>Schema 定义 0 个参数→显示"无参数"</li>
+  <li>Schema 动态更新→控件响应式重渲染</li>
+  <li>控件类型推断失败→fallback 文本控件</li>
+</ol>
+
+<h3 id="b2" style="background: #388E3C; color: white; padding: 4px 8px; border-radius: 4px; font-size: 13px;">B2 🔗 管道结构验证 (18项)</h3>
+<ol style="font-size: 12px; column-count: 2; column-gap: 24px;">
+  <li>空管道（0节点）→显示"添加插件"提示</li>
+  <li>单节点管道（input→节点→output）有效</li>
+  <li>多节点直线串联链有效</li>
+  <li>多分支（一个输出连多个下游）有效</li>
+  <li>多输入节点合并分支有效</li>
+  <li>断开的节点（悬浮未连线）→警告</li>
+  <li>节点自环（输出连自己输入）→检测并阻止</li>
+  <li>管道循环依赖（A→B→C→A）→检测+错误提示</li>
+  <li>孤立子图（两组各自闭合的节点）→警告</li>
+  <li>输入口已有连线→再连时替换旧连线/拒绝</li>
+  <li>上游节点被删除→下游连线自动断裂</li>
+  <li>下游节点被删除→上游连线自动断裂</li>
+  <li>禁用中间节点→信号逻辑旁路该节点</li>
+  <li>拖拽节点改变拓扑顺序</li>
+  <li>管道验证通过→允许批处理</li>
+  <li>管道验证失败→错误提示（具体原因）</li>
+  <li>保存/加载前后管道结构一致性</li>
+  <li>管道中包含被删插件的节点（加载时）→高亮失效</li>
+</ol>
+
+<h3 id="b3" style="background: #388E3C; color: white; padding: 4px 8px; border-radius: 4px; font-size: 13px;">B3 🟢 节点运行时状态 (9项)</h3>
+<ol style="font-size: 12px; column-count: 2; column-gap: 24px;">
+  <li>节点 idle 等待状态</li>
+  <li>节点 processing 处理中状态（动画/spinner）</li>
+  <li>节点 done 处理成功状态（绿色标记）</li>
+  <li>节点 error 处理失败状态（红色警示）</li>
+  <li>节点 disabled / bypassed 被禁用状态</li>
+  <li>节点 waiting 等待上游数据</li>
+  <li>缓存命中（cached / 无需重算）</li>
+  <li>节点参数变更→标记下游节点为 dirty（需重算）</li>
+  <li>批处理中逐节点实时状态更新</li>
+</ol>
+
+<h3 id="b4" style="background: #388E3C; color: white; padding: 4px 8px; border-radius: 4px; font-size: 13px;">B4 📋 批处理前验证 (13项)</h3>
+<ol style="font-size: 12px; column-count: 2; column-gap: 24px;">
+  <li>管道为空→阻止批处理</li>
+  <li>管道存在循环→阻止批处理+提示循环位置</li>
+  <li>管道有断开节点→警告但允许继续</li>
+  <li>未选择任何待处理图片→阻止</li>
+  <li>输出路径无效→阻止或提示修正</li>
+  <li>输出路径无写入权限→阻止</li>
+  <li>磁盘空间不足→警告（给出所需/可用空间）</li>
+  <li>批处理图片总数超限→性能保护限制</li>
+  <li>部分文件在磁盘上不存在→跳过并报告</li>
+  <li>部分文件格式不支持→跳过并报告</li>
+  <li>所有文件都无效→阻止批处理</li>
+  <li>模板参数缺失→使用默认值</li>
+  <li>Override 配置冲突→按优先级规则自动解决</li>
+</ol>
+
+<!-- ==================== C: 结果验证 ==================== -->
+<h3 id="c1" style="background: #F57C00; color: white; padding: 4px 8px; border-radius: 4px; font-size: 13px;">C1 👁️ 视觉结果验证 (11项)</h3>
+<ol style="font-size: 12px; column-count: 2; column-gap: 24px;">
+  <li>参数调整后→预览区实时更新反映变化</li>
+  <li>Before/After 整图切换显示原图↔处理图</li>
+  <li>Before/After 分割视图并列对比</li>
+  <li>曝光度 +1.5EV → 预览明显变亮（人眼可辨）</li>
+  <li>色调曲线 S 型 → 对比度增加</li>
+  <li>白平衡"日光"预设→色温偏移偏暖</li>
+  <li>裁剪参数调整→预览显示裁切框</li>
+  <li>缩放 100% 查看像素级处理效果</li>
+  <li>多节点管道→预览显示完整链路的最终输出</li>
+  <li>禁用中间节点→预览回退到上游结果</li>
+  <li>重新启用节点→预览恢复正常</li>
+</ol>
+
+<h3 id="c2" style="background: #F57C00; color: white; padding: 4px 8px; border-radius: 4px; font-size: 13px;">C2 📐 计算结果验证 (10项)</h3>
+<ol style="font-size: 12px; column-count: 2; column-gap: 24px;">
+  <li>曝光度 +1.0EV → 像素均值 ≈ 原图 × 2^(1.0)</li>
+  <li>曝光度 -1.0EV → 像素均值 ≈ 原图 × 2^(-1.0)</li>
+  <li>色阶黑点=10 → 输出中 ≤10 的像素裁为 0</li>
+  <li>色阶白点=245 → 输出中 ≥245 的像素裁为 255</li>
+  <li>裁剪 (x,y,w,h) → 输出尺寸 = w×h</li>
+  <li>旋转 90° → 输出宽高互换</li>
+  <li>色彩空间 sRGB→AdobeRGB → 输出嵌入 AdobeRGB ICC</li>
+  <li>同输入+同参数 → 输出逐像素一致（确定性）</li>
+  <li>黑白转换 → 输出所有像素 R=G=B</li>
+  <li>恒等变换（所有参数默认）→ 输出 = 输入</li>
+</ol>
+
+<h3 id="c3" style="background: #F57C00; color: white; padding: 4px 8px; border-radius: 4px; font-size: 13px;">C3 🔗 管道组合结果验证 (8项)</h3>
+<ol style="font-size: 12px; column-count: 2; column-gap: 24px;">
+  <li>曝光→曲线 和 曲线→曝光 结果有差异</li>
+  <li>移除管道中间节点→结果等于跳过该步骤</li>
+  <li>禁用节点 → 输出等于管道不含该节点</li>
+  <li>插入新节点到链中间→结果受影响</li>
+  <li>单图处理结果 = 批处理中同一张的结果</li>
+  <li>全默认参数管道→输出应与输入一致</li>
+  <li>两个相同的节点串联 → 效果增强（可预期）</li>
+  <li>管道 A→A 同一个节点两次 → 效果是两次叠加</li>
+</ol>
+
+<h3 id="c4" style="background: #F57C00; color: white; padding: 4px 8px; border-radius: 4px; font-size: 13px;">C4 🔵 Override 结果验证 (6项)</h3>
+<ol style="font-size: 12px; column-count: 2; column-gap: 24px;">
+  <li>图片 A 设置 Override → 只影响 A 的处理结果</li>
+  <li>图片 B 无 Override → B 使用模板参数结果不变</li>
+  <li>分组 Override → 组内所有图片生效</li>
+  <li>分组 Override + 图片 Override → 图片级覆盖分组级</li>
+  <li>清除 Override → 结果恢复到继承参数</li>
+  <li>Override 不影响相邻分组/图片（完全隔离）</li>
+</ol>
+
+<h3 id="c5" style="background: #F57C00; color: white; padding: 4px 8px; border-radius: 4px; font-size: 13px;">C5 💾 输出文件验证 (10项)</h3>
+<ol style="font-size: 12px; column-count: 2; column-gap: 24px;">
+  <li>导出 JPEG → OS 能正确识别为 JPEG</li>
+  <li>导出 PNG → OS 能正确识别为 PNG</li>
+  <li>导出 TIFF → OS 能正确识别为 TIFF</li>
+  <li>导出文件像素尺寸与预期一致</li>
+  <li>导出文件大小在合理范围（非 0 非巨量）</li>
+  <li>导出路径=用户指定的位置</li>
+  <li>EXIF 数据按设置保留或清除</li>
+  <li>输出文件名符合配置模式（前缀+序号）</li>
+  <li>覆盖已有文件→确认对话框/自动改名</li>
+  <li>输出文件可被外部图片软件打开</li>
+</ol>
+
+<h3 id="c6" style="background: #F57C00; color: white; padding: 4px 8px; border-radius: 4px; font-size: 13px;">C6 💥 错误结果验证 (9项)</h3>
+<ol style="font-size: 12px; column-count: 2; column-gap: 24px;">
+  <li>参数超范围→结果被裁剪而非崩溃</li>
+  <li>无效参数→友好错误提示（应用继续运行）</li>
+  <li>管道循环→明确错误提示+阻止批处理</li>
+  <li>超大型图片处理→进度正常不卡死</li>
+  <li>内存不足→优雅降级而非静默崩溃</li>
+  <li>磁盘空间不足→提前警告（非写一半才报错）</li>
+  <li>后端处理异常→前端显示错误+重试按钮</li>
+  <li>未保存管道退出→提示保存</li>
+  <li>处理中删除节点→管道一致性保持</li>
+</ol>
+
+<!-- ==================== D: 错误场景 & 边界 ==================== -->
+<h3 id="d1" style="background: #D32F2F; color: white; padding: 4px 8px; border-radius: 4px; font-size: 13px;">D1 💥 错误 & 恢复 (11项)</h3>
+<ol style="font-size: 12px; column-count: 2; column-gap: 24px;">
+  <li>Tauri invoke 命令失败 → 前端显示错误状态</li>
+  <li>Tauri event 丢失 → 连接恢复后状态同步</li>
+  <li>文件系统错误（读取/写入失败）→ 优雅提示</li>
+  <li>文件/目录权限拒绝 → 明确"无权限"提示</li>
+  <li>磁盘写满 → 批处理失败但应用不崩溃</li>
+  <li>插件/算子在后端注册表中不存在 → 提示缺失</li>
+  <li>无效参数值传入后端 → 返回验证错误</li>
+  <li>管道验证错误 → 前端定位具体问题节点</li>
+  <li>管道循环依赖 → 检测并阻止</li>
+  <li>应用非正常关闭后 → 恢复未保存状态</li>
+  <li>状态文件损坏 → 以安全模式启动+提示</li>
+</ol>
+
+<h3 id="d2" style="background: #D32F2F; color: white; padding: 4px 8px; border-radius: 4px; font-size: 13px;">D2 边界情况 (10项)</h3>
+<ol style="font-size: 12px; column-count: 2; column-gap: 24px;">
+  <li>超大型库（10000+ 图片）→ 缩略图加载不卡死</li>
+  <li>重复快速点击/连击 → 防抖防重入</li>
+  <li>文件在外部被重命名 → 库中状态更新</li>
+  <li>文件名含特殊字符（中文/空格/emoji）</li>
+  <li>文件路径超长（>255 字符）</li>
+  <li>应用启动时状态文件损坏 → 安全初始化</li>
+  <li>系统休眠/唤醒（批处理中）→ 恢复处理</li>
+  <li>外接显示器插拔 → 窗口自适应</li>
+  <li>应用最小化数小时后恢复 → 状态正常</li>
+  <li>同时运行多个应用实例 → 第二实例提示/阻止</li>
+</ol>
+
+<div style="margin-top: 24px; padding: 16px; background: #FFF3E0; border-radius: 8px; border: 1px solid #FFE0B2;">
+  <h3 style="margin: 0 0 8px 0; font-size: 14px; color: #E65100;">📊 清单统计</h3>
+  <table style="font-size: 12px; border-collapse: collapse; width: 100%;">
+    <tr><td><strong>A 用户操作</strong></td><td>A1文件(16)+A2预览(13)+A3胶片条(15)+A4管道(24)+A5参数(16)+A6 Override(10)+A7批处理(22)+A8插件(17)</td><td><strong>133项</strong></td></tr>
+    <tr><td><strong>B Schema&验证</strong></td><td>B1 Schema(21)+B2管道结构(18)+B3节点运行时(9)+B4批处理前(13)</td><td><strong>61项</strong></td></tr>
+    <tr><td><strong>C 结果验证</strong></td><td>C1视觉(11)+C2计算(10)+C3管道组合(8)+C4 Override(6)+C5输出文件(10)+C6错误(9)</td><td><strong>54项</strong></td></tr>
+    <tr><td><strong>D 错误&边界</strong></td><td>D1错误恢复(11)+D2边界(10)</td><td><strong>21项</strong></td></tr>
+    <tr style="background: #FFF3E0; font-weight: bold;"><td><strong>总计</strong></td><td></td><td><strong style="font-size: 16px;">269项</strong></td></tr>
+  </table>
+  <p style="margin: 8px 0 0 0; font-size: 11px; color: #666;">有没有遗漏的？确认后进入下一步——将这些验证项转化为 E2E 测试用例和 GUI 监控架构设计。</p>
+</div>

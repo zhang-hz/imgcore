@@ -1,0 +1,202 @@
+<h2>🛡️ Watchdog 守护引擎 — 实时错误 + 非预期行为检测</h2>
+<p class="subtitle">与测试并行运行的监控层，发现异常立即终止测试、输出报告</p>
+
+<div style="background: #FFEBEE; padding: 10px; border-radius: 6px; margin: 8px 0; font-size: 12px;">
+  <strong>⚡ 原则：</strong>Watchdog 与测试并行运行，<strong style="color:#D32F2F;">不等待测试步骤完成</strong>。
+  一旦触发终止，立即停止所有测试、保存现场、输出报告。
+</div>
+
+<h3>架构定位</h3>
+
+<div style="background: #0F172A; color: white; padding: 16px; border-radius: 8px; font-family: monospace; font-size: 11px; line-height: 1.5;">
+┌─────────────────────────────────────────────────────────────────────────┐
+│  <strong style="color:#90CAF9;">测试执行线程</strong>          <strong style="color:#FF9800;">Watchdog 守护线程</strong>                    │
+│                                                                          │
+│  step 1: 点击图片 ──────╗                                               │
+│  step 2: 等待预览  ─────║────── <strong style="color:#FF9800;">🛡️ 并行监控</strong> ──────────────────┐  │
+│  step 3: 断言 ──────────║──────                                        │  │
+│  step 4: 截图 ──────────║──────  ├─ Console 监控  ← webview console    │  │
+│                         ║──────  ├─ 进程健康监控  ← Tauri 进程 PID      │  │
+│                         ║──────  ├─ 超时看门狗    ← 每步最大耗时        │  │
+│                         ║──────  ├─ DOM 异常监控  ← 意外的弹窗/变化     │  │
+│                         ║──────  ├─ 日志异常监控  ← 特定关键字          │  │
+│  ← ← ← ← ← ← ← ← ← ← ← ════════  └─ 非预期行为检测 ← 像素/状态变化     │  │
+│  🚨 任意监控触发 → 立即终止                                                │
+└─────────────────────────────────────────────────────────────────────────┘
+</div>
+
+<h3 style="margin-top: 20px;">Watchdog 六路监控器</h3>
+
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+  <!-- 1 -->
+  <div style="border: 1px solid #EF9A9A; border-radius: 6px; padding: 10px; background: #FFF5F5;">
+    <h4 style="margin: 0 0 4px 0; font-size: 13px; color: #C62828;">🔴 M1 Console 错误监控</h4>
+    <p style="font-size: 11px; margin: 0 0 4px 0; color: #666;">监听 WebView 控制台</p>
+    <ul style="font-size: 11px; padding-left: 14px; margin: 0; line-height: 1.6;">
+      <li><code>console.error()</code> 调用拦截</li>
+      <li>JS 未捕获异常 (<code>window.onerror</code>)</li>
+      <li>未捕获 Promise 拒绝</li>
+      <li>React 错误边界触发</li>
+      <li>Tauri invoke 调用失败日志</li>
+      <li>WebSocket/事件连接断开</li>
+    </ul>
+    <div style="margin-top: 4px; font-size: 10px; color: #C62828; background: #FFCDD2; padding: 2px 6px; border-radius: 3px; display: inline-block;">触发级别: ERROR</div>
+  </div>
+
+  <!-- 2 -->
+  <div style="border: 1px solid #EF9A9A; border-radius: 6px; padding: 10px; background: #FFF5F5;">
+    <h4 style="margin: 0 0 4px 0; font-size: 13px; color: #C62828;">🔴 M2 进程健康监控</h4>
+    <p style="font-size: 11px; margin: 0 0 4px 0; color: #666;">监控 Tauri 应用进程</p>
+    <ul style="font-size: 11px; padding-left: 14px; margin: 0; line-height: 1.6;">
+      <li>Tauri 进程意外退出（PID 消失）</li>
+      <li>Tauri 进程 CPU 100% 卡死</li>
+      <li>tauri-driver 连接断开</li>
+      <li>WebView 崩溃/无响应</li>
+      <li>后端 Rust panic 未捕获</li>
+      <li>内存持续增长（泄漏检测）</li>
+    </ul>
+    <div style="margin-top: 4px; font-size: 10px; color: #C62828; background: #FFCDD2; padding: 2px 6px; border-radius: 3px; display: inline-block;">触发级别: CRITICAL</div>
+  </div>
+
+  <!-- 3 -->
+  <div style="border: 1px solid #FFE082; border-radius: 6px; padding: 10px; background: #FFFDE7;">
+    <h4 style="margin: 0 0 4px 0; font-size: 13px; color: #F57F17;">🟡 M3 超时看门狗</h4>
+    <p style="font-size: 11px; margin: 0 0 4px 0; color: #666;">每步/每测试硬超时</p>
+    <ul style="font-size: 11px; padding-left: 14px; margin: 0; line-height: 1.6;">
+      <li>单步操作超时 (默认 15s)</li>
+      <li>单测试超时 (默认 60s)</li>
+      <li>应用启动超时 (默认 30s)</li>
+      <li>截图生成超时 (默认 10s)</li>
+      <li>等待元素超时 (默认 10s)</li>
+      <li>异步操作完成超时</li>
+    </ul>
+    <div style="margin-top: 4px; font-size: 10px; color: #F57F17; background: #FFF9C4; padding: 2px 6px; border-radius: 3px; display: inline-block;">触发级别: TIMEOUT</div>
+  </div>
+
+  <!-- 4 -->
+  <div style="border: 1px solid #FFE082; border-radius: 6px; padding: 10px; background: #FFFDE7;">
+    <h4 style="margin: 0 0 4px 0; font-size: 13px; color: #F57F17;">🟡 M4 DOM 异常监控</h4>
+    <p style="font-size: 11px; margin: 0 0 4px 0; color: #666;">非预期的 UI 状态</p>
+    <ul style="font-size: 11px; padding-left: 14px; margin: 0; line-height: 1.6;">
+      <li>意外弹出的对话框/Modal</li>
+      <li>页面出现红框/错误提示</li>
+      <li>React Error Boundary 出现</li>
+      <li>元素状态异常（disabled/不可见）</li>
+      <li>URL 非预期跳转</li>
+      <li>意外的 DOM 突变</li>
+    </ul>
+    <div style="margin-top: 4px; font-size: 10px; color: #F57F17; background: #FFF9C4; padding: 2px 6px; border-radius: 3px; display: inline-block;">触发级别: WARN+</div>
+  </div>
+
+  <!-- 5 -->
+  <div style="border: 1px solid #A5D6A7; border-radius: 6px; padding: 10px; background: #F1F8E9;">
+    <h4 style="margin: 0 0 4px 0; font-size: 13px; color: #2E7D32;">🟢 M5 日志关键字监控</h4>
+    <p style="font-size: 11px; margin: 0 0 4px 0; color: #666;">日志流关键字匹配</p>
+    <ul style="font-size: 11px; padding-left: 14px; margin: 0; line-height: 1.6;">
+      <li>🔴 "panic" / "unreachable" / "abort"</li>
+      <li>🔴 "OOM" / "out of memory"</li>
+      <li>🟡 "failed" / "error" / "exception"</li>
+      <li>🟡 "timeout" / "timed out"</li>
+      <li>🟡 "denied" / "permission" / "forbidden"</li>
+      <li>🟠 "deprecated" / "warning"（累积N次触发）</li>
+    </ul>
+    <div style="margin-top: 4px; font-size: 10px; display: inline-block; padding: 2px 6px; border-radius: 3px; background: #C8E6C9; color: #2E7D32;">可配置级别</div>
+  </div>
+
+  <!-- 6 -->
+  <div style="border: 1px solid #B39DDB; border-radius: 6px; padding: 10px; background: #F3E5F5;">
+    <h4 style="margin: 0 0 4px 0; font-size: 13px; color: #4527A0;">🟣 M6 非预期行为检测</h4>
+    <p style="font-size: 11px; margin: 0 0 4px 0; color: #666;">行为级异常检测</p>
+    <ul style="font-size: 11px; padding-left: 14px; margin: 0; line-height: 1.6;">
+      <li>操作后 DOM 未按预期变化</li>
+      <li>截图比对像素差异超阈值</li>
+      <li>参数变更后预览无更新（🛑降级）</li>
+      <li>滑块拖动后值未同步</li>
+      <li>操作后状态未变更（静默无响应）</li>
+      <li>预期出现的元素未出现</li>
+      <li>应用 window title 异常变更</li>
+    </ul>
+    <div style="margin-top: 4px; font-size: 10px; color: #4527A0; background: #D1C4E9; padding: 2px 6px; border-radius: 3px; display: inline-block;">触发级别: ANOMALY</div>
+  </div>
+</div>
+
+<h3 style="margin-top: 20px;">终止策略</h3>
+
+<div style="display: flex; gap: 12px;">
+  <div style="flex: 1; border: 1px solid #D32F2F; border-radius: 6px; padding: 12px; background: #FFEBEE;">
+    <h4 style="margin: 0 0 4px 0; font-size: 13px; color: #D32F2F;">🚨 硬终止 (Hard Stop)</h4>
+    <p style="font-size: 11px; margin: 0; line-height: 1.6;">
+      触发条件: CRITICAL / 进程崩溃 / 连接断开<br/>
+      行为: 立即 Kill 测试进程 → Kill 应用进程 → 收集日志 → 生成报告<br/>
+      耗时: &lt; 2s
+    </p>
+  </div>
+  <div style="flex: 1; border: 1px solid #F57F17; border-radius: 6px; padding: 12px; background: #FFF8E1;">
+    <h4 style="margin: 0 0 4px 0; font-size: 13px; color: #F57F17;">🛑 软终止 (Soft Stop)</h4>
+    <p style="font-size: 11px; margin: 0; line-height: 1.6;">
+      触发条件: ERROR / TIMEOUT / ANOMALY<br/>
+      行为: 完成当前步骤 → 跳过后续步骤 → 截图现场 → 生成报告<br/>
+      耗时: &lt; 5s
+    </p>
+  </div>
+  <div style="flex: 1; border: 1px solid #2E7D32; border-radius: 6px; padding: 12px; background: #E8F5E9;">
+    <h4 style="margin: 0 0 4px 0; font-size: 13px; color: #2E7D32;">⚠️ 继续但标记 (Continue)</h4>
+    <p style="font-size: 11px; margin: 0; line-height: 1.6;">
+      触发条件: WARN / 非致命异常<br/>
+      行为: 记录告警 → 继续执行 → 最终报告中汇总<br/>
+      用途: 不影响正确性但值得关注的问题
+    </p>
+  </div>
+</div>
+
+<h3 style="margin-top: 20px;">错误报告结构</h3>
+
+<div style="background: #f5f5f5; padding: 12px; border-radius: 6px; font-family: monospace; font-size: 11px; line-height: 1.6;">
+<strong style="color:#1565C0;">e2e-report/</strong>
+├── <strong style="color:#1565C0;">2026-07-25T14-30-00/</strong>          # 时间戳目录
+│   ├── <strong style="color:#4CAF50;">summary.json</strong>                # 汇总: 总/通过/失败/降级/耗时
+│   ├── <strong style="color:#4CAF50;">index.html</strong>                  # 可视化报告主页
+│   ├── <strong style="color:#FF9800;">watchdog.log</strong>                 # Watchdog 全程监控日志
+│   ├── <strong style="color:#D32F2F;">failures/</strong>                    # 失败详情
+│   │   ├── pipeline-exposure-slider.json    # 失败上下文
+│   │   ├── pipeline-exposure-slider.png     # 失败截图
+│   │   ├── pipeline-exposure-slider.mp4     # 失败前 5s 录像
+│   │   └── pipeline-exposure-slider.dom.html # 失败时 DOM 快照
+│   ├── <strong style="color:#D32F2F;">degradations/</strong>                # 降级检测报告
+│   │   └── preview-not-updated.json
+│   ├── <strong style="color:#90CAF9;">screenshots/</strong>                 # 全量截图流
+│   │   ├── step-001-open-app.png
+│   │   ├── step-002-click-image.png
+│   │   └── ...
+│   ├── <strong style="color:#90CAF9;">traces/</strong>                      # Playwright Trace 文件
+│   │   └── pipeline-exposure-slider.zip
+│   └── <strong style="color:#90CAF9;">logs/</strong>                        # 全量日志
+│       ├── console.log                     # WebView console 日志
+│       ├── tauri-backend.log               # Rust tracing 日志
+│       └── driver.log                      # tauri-driver 日志
+</div>
+
+<h3 style="margin-top: 16px;">Watchdog 与测试的交互时序</h3>
+
+<div style="background: #0F172A; color: white; padding: 12px; border-radius: 6px; font-family: monospace; font-size: 10px; line-height: 1.6;">
+<span style="color:#90CAF9;">[Test]</span>     step: 点击胶片条第一张图
+<span style="color:#FF9800;">[Watchdog]</span>  ⏱ 启动超时计时器 15s
+<span style="color:#FF9800;">[Watchdog]</span>  👂 监听 console.error
+<span style="color:#FF9800;">[Watchdog]</span>  👂 监听 DOM 突变
+<span style="color:#90CAF9;">[Test]</span>     step: 等待预览加载
+<span style="color:#FF9800;">[Watchdog]</span>  👂 监听预览区域渲染完成
+<span style="color:#FF9800;">[Watchdog]</span>  🔴 <strong style="color:#D32F2F;">ALERT! console.error: "Failed to load image: /path/img"</strong>
+<span style="color:#FF9800;">[Watchdog]</span>  🛑 触发软终止 (级别: ERROR)
+<span style="color:#D32F2F;">[SYSTEM]</span>   ⛔ 终止测试执行
+<span style="color:#D32F2F;">[SYSTEM]</span>   📸 截图: failure-preview-load.png
+<span style="color:#D32F2F;">[SYSTEM]</span>   📝 生成错误报告
+<span style="color:#D32F2F;">[SYSTEM]</span>   📊 汇总: 11 passed, 1 failed, 0 degradation
+</div>
+
+<div style="margin-top: 16px; padding: 12px; background: #E3F2FD; border-radius: 6px;">
+  <p style="margin: 0; font-size: 12px; color: #1565C0;">
+    <strong>🤔 这个 Watchdog 设计方向对吗？</strong><br/>
+    六路监控器 + 三级终止策略 + 完整错误报告结构。<br/>
+    接下来展开：测试用例文件的具体代码结构（Playwright 实现方式）、用户如何实时看测试过程的具体操作流程。
+  </p>
+</div>

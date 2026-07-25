@@ -1,0 +1,169 @@
+<h2 style="margin-bottom: 4px;">🚫 降级检测 — 禁止静默降级宣言</h2>
+<p style="margin-top: 0; font-size: 12px; color: #888;">
+<span style="background: #D32F2F; color: white; padding: 1px 6px; border-radius: 3px; font-size: 11px;">严重错误</span>
+降级 = 软件出错了但用户不知道。每个组件必须检测：要么正确完成，要么明确报错。
+</p>
+
+<div style="padding: 12px; background: #FFEBEE; border: 1px solid #EF9A9A; border-radius: 6px; margin: 8px 0;">
+  <p style="margin: 0; font-size: 12px;">
+    <strong>📌 原则：</strong>静默降级 = 严重错误。所有测试用例必须附加降级检测断言。<br/>
+    <strong>❌ 错误示例：</strong>"处理失败了但继续下一张"、"参数越界了但悄悄裁剪"、"格式不支持但输出空白"<br/>
+    <strong>✅ 正确做法：</strong>要么 `完全正确`，要么 `明确报错+停止`。没有中间状态。
+  </p>
+</div>
+
+<h3 style="margin-top: 16px;">🔍 全清单降级埋点检测</h3>
+
+<div style="display: flex; flex-wrap: wrap; gap: 12px;">
+  <div style="flex: 1; min-width: 300px; border: 1px solid #EF9A9A; border-radius: 6px; padding: 10px;">
+    <h4 style="margin: 0 0 4px 0; font-size: 13px;">📂 文件操作降级检测</h4>
+    <ul style="font-size: 11px; padding-left: 14px; margin: 0; line-height: 1.7;">
+      <li><span style="color:#D32F2F;">🛑</span> 打开不支持格式 → ❌禁止静默跳过，必须明确提示"不支持"</li>
+      <li><span style="color:#D32F2F;">🛑</span> 打开损坏文件 → ❌禁止静默打开空白，必须报错"文件损坏"</li>
+      <li><span style="color:#D32F2F;">🛑</span> 文件外部删除 → ❌禁止静默显示不存在的缩略图，必须标记"文件缺失"</li>
+      <li><span style="color:#D32F2F;">🛑</span> 超大文件加载 → ❌禁止静默截断/压缩加载，必须提示"过大"或显示进度</li>
+      <li><span style="color:#D32F2F;">🛑</span> 路径超长 → ❌禁止静默截断路径，必须报错或自动处理</li>
+      <li><span style="color:#D32F2F;">🛑</span> 特殊字符 → ❌禁止静默替换/删除字符，必须正确显示或报错</li>
+    </ul>
+  </div>
+
+  <div style="flex: 1; min-width: 300px; border: 1px solid #EF9A9A; border-radius: 6px; padding: 10px;">
+    <h4 style="margin: 0 0 4px 0; font-size: 13px;">🖼️ 预览降级检测</h4>
+    <ul style="font-size: 11px; padding-left: 14px; margin: 0; line-height: 1.7;">
+      <li><span style="color:#D32F2F;">🛑</span> 渲染失败 → ❌禁止静默显示空白，必须显示错误状态+重试</li>
+      <li><span style="color:#D32F2F;">🛑</span> 加载中 → ❌禁止静默卡住，必须显示 spinner + 超时提示</li>
+      <li><span style="color:#D32F2F;">🛑</span> 缩放超限 → ❌禁止静默不缩放，必须显示"已达最大缩放"</li>
+      <li><span style="color:#D32F2F;">🛑</span> Before/After 切换失败 → ❌禁止静默停留在同一张图，必须报错</li>
+    </ul>
+  </div>
+
+  <div style="flex: 1; min-width: 300px; border: 1px solid #EF9A9A; border-radius: 6px; padding: 10px;">
+    <h4 style="margin: 0 0 4px 0; font-size: 13px;">🎞️ 胶片条降级检测</h4>
+    <ul style="font-size: 11px; padding-left: 14px; margin: 0; line-height: 1.7;">
+      <li><span style="color:#D32F2F;">🛑</span> 缩略图生成失败 → ❌禁止静默显示空白/错误图标，必须显示失败标记</li>
+      <li><span style="color:#D32F2F;">🛑</span> 过滤无结果 → ❌禁止静默显示全量，必须显示"无匹配"</li>
+      <li><span style="color:#D32F2F;">🛑</span> 排序失败 → ❌禁止静默保持原序，必须维持 UI 一致性</li>
+    </ul>
+  </div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px;">
+  <div style="flex: 1; min-width: 300px; border: 1px solid #EF9A9A; border-radius: 6px; padding: 10px;">
+    <h4 style="margin: 0 0 4px 0; font-size: 13px;">🔧 管道 DAG 降级检测</h4>
+    <ul style="font-size: 11px; padding-left: 14px; margin: 0; line-height: 1.7;">
+      <li><span style="color:#D32F2F;">🛑</span> 无效连接 → ❌禁止静默不连，必须视觉反馈（红色高亮）</li>
+      <li><span style="color:#D32F2F;">🛑</span> 循环依赖 → ❌禁止静默忽略，必须检测+阻止+提示</li>
+      <li><span style="color:#D32F2F;">🛑</span> 节点删除导致断连 → ❌禁止静默丢失连接，必须明确断开标记</li>
+      <li><span style="color:#D32F2F;">🛑</span> 拖放拒绝 → ❌禁止静默不接受，必须有视觉反馈（抖动/红框）</li>
+      <li><span style="color:#D32F2F;">🛑</span> 节点渲染出错 → ❌禁止静默不显示，必须显示错误节点</li>
+      <li><span style="color:#D32F2F;">🛑</span> 撤销/重做失败 → ❌禁止静默无响应，必须保持状态一致性</li>
+      <li><span style="color:#D32F2F;">🛑</span> 管道保存/加载不一致 → ❌禁止静默少节点/错连线</li>
+    </ul>
+  </div>
+
+  <div style="flex: 1; min-width: 300px; border: 1px solid #EF9A9A; border-radius: 6px; padding: 10px;">
+    <h4 style="margin: 0 0 4px 0; font-size: 13px;">⚙️ 参数面板降级检测</h4>
+    <ul style="font-size: 11px; padding-left: 14px; margin: 0; line-height: 1.7;">
+      <li><span style="color:#D32F2F;">🛑</span> 参数越界 → ❌禁止静默裁剪，必须标记"已裁剪到边界"</li>
+      <li><span style="color:#D32F2F;">🛑</span> 必填参数为空 → ❌禁止静默使用默认值，必须高亮提醒</li>
+      <li><span style="color:#D32F2F;">🛑</span> 非数字输入 → ❌禁止静默清空/变0，必须提示"无效输入"</li>
+      <li><span style="color:#D32F2F;">🛑</span> Schema 加载失败 → ❌禁止静默显示空面板/旧面板，必须显示错误</li>
+      <li><span style="color:#D32F2F;">🛑</span> 未知控件类型 → ❌禁止静默不显示，必须 fallback+标记"未知控件"</li>
+      <li><span style="color:#D32F2F;">🛑</span> Schema 0参数 → ❌禁止静默空白面板，必须显示"无参数"</li>
+    </ul>
+  </div>
+
+  <div style="flex: 1; min-width: 300px; border: 1px solid #EF9A9A; border-radius: 6px; padding: 10px;">
+    <h4 style="margin: 0 0 4px 0; font-size: 13px;">🔵 Override 降级检测</h4>
+    <ul style="font-size: 11px; padding-left: 14px; margin: 0; line-height: 1.7;">
+      <li><span style="color:#D32F2F;">🛑</span> Override 不生效 → ❌禁止静默使用原值，必须显示生效状态</li>
+      <li><span style="color:#D32F2F;">🛑</span> 继承链路断裂 → ❌禁止静默取默认值，必须标记"链路断裂"</li>
+      <li><span style="color:#D32F2F;">🛑</span> 表达式 Override 错误 → ❌禁止静默跳过，必须报错表达式语法</li>
+      <li><span style="color:#D32F2F;">🛑</span> 冲突未能解决 → ❌禁止静默选一个，必须显示冲突提示</li>
+    </ul>
+  </div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px;">
+  <div style="flex: 1; min-width: 300px; border: 1px solid #EF9A9A; border-radius: 6px; padding: 10px;">
+    <h4 style="margin: 0 0 4px 0; font-size: 13px;">📦 批处理降级检测</h4>
+    <ul style="font-size: 11px; padding-left: 14px; margin: 0; line-height: 1.7;">
+      <li><span style="color:#D32F2F;">🛑</span> 管道无效 → ❌禁止静默处理（产生错误结果），必须阻止+提示</li>
+      <li><span style="color:#D32F2F;">🛑</span> 部分文件失败 → ❌禁止静默跳过，必须标记为 failed</li>
+      <li><span style="color:#D32F2F;">🛑</span> 磁盘空间不足 → ❌禁止写一半失败，必须预处理检查</li>
+      <li><span style="color:#D32F2F;">🛑</span> 单文件处理失败 → ❌禁止静默继续但不记录，必须记录错误</li>
+      <li><span style="color:#D32F2F;">🛑</span> 所有文件失败 → ❌禁止显示"成功"，必须显示失败状态</li>
+      <li><span style="color:#D32F2F;">🛑</span> 进度不更新 → ❌禁止进度卡死不动，必须有进度报告</li>
+      <li><span style="color:#D32F2F;">🛑</span> 日志不完整 → ❌禁止漏记错误，必须每项都有日志</li>
+    </ul>
+  </div>
+
+  <div style="flex: 1; min-width: 300px; border: 1px solid #EF9A9A; border-radius: 6px; padding: 10px;">
+    <h4 style="margin: 0 0 4px 0; font-size: 13px;">🔌 插件系统降级检测</h4>
+    <ul style="font-size: 11px; padding-left: 14px; margin: 0; line-height: 1.7;">
+      <li><span style="color:#D32F2F;">🛑</span> 插件列表加载失败 → ❌禁止静默显示空列表，必须显示错误+重试</li>
+      <li><span style="color:#D32F2F;">🛑</span> 插件执行异常 → ❌禁止静默返回未处理数据，必须报告错误</li>
+      <li><span style="color:#D32F2F;">🛑</span> 插件超时 → ❌禁止静默卡住，必须超时中断+提示</li>
+      <li><span style="color:#D32F2F;">🛑</span> Schema 版本不匹配 → ❌禁止使用错误的 schema，必须报版本冲突</li>
+      <li><span style="color:#D32F2F;">🛑</span> 插件注册失败 → ❌禁止静默不出现在列表中，必须日志记录</li>
+    </ul>
+  </div>
+
+  <div style="flex: 1; min-width: 300px; border: 1px solid #EF9A9A; border-radius: 6px; padding: 10px;">
+    <h4 style="margin: 0 0 4px 0; font-size: 13px;">📐 计算结果降级检测</h4>
+    <ul style="font-size: 11px; padding-left: 14px; margin: 0; line-height: 1.7;">
+      <li><span style="color:#D32F2F;">🛑</span> 曝光计算溢出 → ❌禁止静默裁到边界，必须日志记录溢出</li>
+      <li><span style="color:#D32F2F;">🛑</span> 色彩空间转换不支持 → ❌禁止用 sRGB 代替，必须报错"不支持"</li>
+      <li><span style="color:#D32F2F;">🛑</span> ICC 配置文件丢失 → ❌禁止静默不嵌入，必须提示"ICC缺失"</li>
+      <li><span style="color:#D32F2F;">🛑</span> 输出格式限制（如 16bit→8bit）→ ❌禁止静默降位，必须提示精度损失</li>
+    </ul>
+  </div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px;">
+  <div style="flex: 1; min-width: 300px; border: 1px solid #EF9A9A; border-radius: 6px; padding: 10px;">
+    <h4 style="margin: 0 0 4px 0; font-size: 13px;">💾 输出文件降级检测</h4>
+    <ul style="font-size: 11px; padding-left: 14px; margin: 0; line-height: 1.7;">
+      <li><span style="color:#D32F2F;">🛑</span> 格式不支持 → ❌禁止静默换格式输出，必须报错"格式不支持"</li>
+      <li><span style="color:#D32F2F;">🛑</span> 写入失败 → ❌禁止静默跳过，必须报错+记录</li>
+      <li><span style="color:#D32F2F;">🛑</span> 输出文件损坏 → ❌禁止静默生成不可读文件</li>
+      <li><span style="color:#D32F2F;">🛑</span> EXIF 处理失败 → ❌禁止静默丢掉全部 metadata，必须保留原始或报错</li>
+      <li><span style="color:#D32F2F;">🛑</span> 输出覆盖无确认 → ❌禁止静默覆盖用户文件</li>
+    </ul>
+  </div>
+
+  <div style="flex: 1; min-width: 300px; border: 1px solid #EF9A9A; border-radius: 6px; padding: 10px;">
+    <h4 style="margin: 0 0 4px 0; font-size: 13px;">💥 错误恢复降级检测</h4>
+    <ul style="font-size: 11px; padding-left: 14px; margin: 0; line-height: 1.7;">
+      <li><span style="color:#D32F2F;">🛑</span> Tauri 后端崩溃 → ❌禁止静默等待/卡死，必须前端检测+重连</li>
+      <li><span style="color:#D32F2F;">🛑</span> 事件丢失 → ❌禁止静默不同步，必须重新同步机制</li>
+      <li><span style="color:#D32F2F;">🛑</span> 状态文件损坏 → ❌禁止静默加载旧状态，必须安全启动+提示</li>
+      <li><span style="color:#D32F2F;">🛑</span> 内存不足 → ❌禁止静默 swap 变慢不通知，必须提示资源不足</li>
+      <li><span style="color:#D32F2F;">🛑</span> 权限不足 → ❌禁止静默用无权限方式操作，必须报错</li>
+    </ul>
+  </div>
+
+  <div style="flex: 1; min-width: 300px; border: 1px solid #EF9A9A; border-radius: 6px; padding: 10px;">
+    <h4 style="margin: 0 0 4px 0; font-size: 13px;">🎯 模式切换降级检测</h4>
+    <ul style="font-size: 11px; padding-left: 14px; margin: 0; line-height: 1.7;">
+      <li><span style="color:#D32F2F;">🛑</span> 切换时管道未保存 → ❌禁止静默切换丢数据，必须提示保存</li>
+      <li><span style="color:#D32F2F;">🛑</span> 批处理运行中切换 → ❌禁止静默中断不提示，必须确认</li>
+      <li><span style="color:#D32F2F;">🛑</span> 模式切换后 UI 不同步 → ❌禁止状态残留/混乱</li>
+    </ul>
+  </div>
+</div>
+
+<div style="margin-top: 20px; padding: 16px; background: #FFEBEE; border: 2px solid #D32F2F; border-radius: 8px;">
+  <h3 style="margin: 0 0 8px 0; font-size: 14px; color: #D32F2F;">📊 更新后清单统计</h3>
+  <table style="font-size: 12px; border-collapse: collapse; width: 100%;">
+    <tr><td><strong>A 用户操作</strong></td><td>133项</td><td><span style="color:#D32F2F;">+23 降级埋点</span></td></tr>
+    <tr><td><strong>B Schema & 验证</strong></td><td>61项</td><td><span style="color:#D32F2F;">+6 降级埋点</span></td></tr>
+    <tr><td><strong>C 结果验证</strong></td><td>54项</td><td><span style="color:#D32F2F;">+5 降级埋点</span></td></tr>
+    <tr><td><strong>D 错误 & 边界</strong></td><td>21项</td><td><span style="color:#D32F2F;">+5 降级埋点</span></td></tr>
+    <tr><td><strong>降级专项</strong></td><td colspan="2">覆盖10个子模块, 39个具体降级检测点</td></tr>
+    <tr style="background: #FFCDD2; font-weight: bold;"><td><strong>总计</strong></td><td></td><td><strong style="font-size: 16px;">269项 + 39降级埋点 = 308项</strong></td></tr>
+  </table>
+  <p style="margin: 8px 0 0 0; font-size: 12px; color: #C62828;">
+    <strong>⚡ 测试原则：</strong>每个 E2E 测试用例都必须包含降级检测断言。无降级断言 = 测试不完整。
+  </p>
+</div>

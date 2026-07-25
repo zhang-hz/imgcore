@@ -1,0 +1,312 @@
+<h2>📦 脚本集成 + CI E2E + 版本管理方案</h2>
+<p class="subtitle">让 E2E 测试成为开发流程的一等公民</p>
+
+<h3>一、package.json 脚本集成</h3>
+
+<div style="background: #f5f5f5; padding: 12px; border-radius: 6px; font-family: monospace; font-size: 11px; line-height: 1.6;">
+<strong style="color:#4CAF50;">// frontend/package.json — 新增脚本</strong>
+
+{
+  "scripts": {
+    <span style="color:#888;">// 原有脚本</span>
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+
+    <span style="color:#888;">// ──────── 新增 E2E 脚本 ────────</span>
+
+    <span style="color:#FF9800;">// 🎮 用户可见模式 (默认)</span>
+    <span style="color:#4CAF50;">"test:e2e"</span>: "playwright test --project=imgcore-e2e",
+
+    <span style="color:#FF9800;">// 🖥️ GUI 仪表盘模式 + 浏览器 Trace Viewer</span>
+    <span style="color:#4CAF50;">"test:e2e:ui"</span>: "playwright test --ui --project=imgcore-e2e",
+
+    <span style="color:#FF9800;">// 🎬 调试模式 (逐步执行, 每一步暂停)</span>
+    <span style="color:#4CAF50;">"test:e2e:debug"</span>: "playwright test --debug --project=imgcore-e2e",
+
+    <span style="color:#FF9800;">// ⚡ CI 模式 (无窗口, 快速)</span>
+    <span style="color:#4CAF50;">"test:e2e:ci"</span>: "playwright test --project=imgcore-e2e --reporter=json",
+
+    <span style="color:#FF9800;">// 📊 仅生成/查看上次报告</span>
+    <span style="color:#4CAF50;">"test:e2e:report"</span>: "playwright show-report e2e-report/",
+  }
+}
+</div>
+
+<h3 style="margin-top: 20px;">二、全局 cargo-make 集成</h3>
+
+<div style="background: #f5f5f5; padding: 12px; border-radius: 6px; font-family: monospace; font-size: 11px; line-height: 1.6;">
+<strong style="color:#4CAF50;">// Makefile.toml — 新增 E2E 任务</strong>
+
+[tasks.e2e]
+description = "Build app and run E2E tests with visible window"
+dependencies = ["build-release"]
+script = '''
+  cd frontend && npm run test:e2e
+'''
+
+[tasks.e2e-ui]
+description = "Run E2E tests with Playwright UI Mode dashboard"
+script = '''
+  cd frontend && npm run test:e2e:ui
+'''
+
+[tasks.e2e-ci]
+description = "Run E2E tests in CI mode (headless)"
+dependencies = ["build-release"]
+script = '''
+  cd frontend && npm run test:e2e:ci
+'''
+
+[tasks.check]
+description = "Full quality check (unit + e2e)"
+dependencies = [
+  "fmt-check",
+  "clippy",
+  "build-release",
+  "test-rust",
+  "test-frontend",
+  "e2e-ci",       <span style="color:#888;">// ← 新增: check 包含 E2E</span>
+]
+</div>
+
+<h3 style="margin-top: 20px;">三、CI E2E Workflow</h3>
+
+<div style="background: #0F172A; color: white; padding: 12px; border-radius: 6px; font-family: monospace; font-size: 11px; line-height: 1.5;">
+<strong style="color:#4CAF50;">// .github/workflows/ci-e2e.yml</strong>
+
+<span style="color:#888;"># 触发条件: PR 涉及前端或 Tauri 后端变更时</span>
+name: CI E2E
+on:
+  pull_request:
+    paths:
+      - 'frontend/**'
+      - 'crates/imgcore-tui/**'
+      - 'crates/imgcore-ops-builtin/**'
+      - 'Cargo.toml'
+      - '.github/workflows/ci-e2e.yml'
+  workflow_dispatch:         <span style="color:#888;"># 手动触发</span>
+
+jobs:
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30      <span style="color:#888;"># 最多 30 分钟</span>
+
+    steps:
+      - uses: actions/checkout@v4
+
+      <span style="color:#888;"># Rust 工具链 + 缓存</span>
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      <span style="color:#888;"># 安装系统依赖 (imgcore 构建 + Tauri 2)</span>
+      - name: Install system deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            lcms2-dev libraw-dev libjxl-dev libheif-dev libdav1d-dev \
+            libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev \
+            libxkbcommon-dev  <span style="color:#888;"># tauri-driver 需要</span>
+
+      <span style="color:#888;"># Node + npm cache</span>
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      <span style="color:#888;"># 安装前端依赖</span>
+      - run: npm ci
+        working-directory: ./frontend
+
+      <span style="color:#888;"># 安装 Playwright 浏览器 + tauri-driver</span>
+      - name: Install E2E dependencies
+        run: |
+          npx playwright install chromium
+          cargo install tauri-driver
+
+      <span style="color:#888;"># 构建 imgcore release (不含 Tauri bundle 加速)</span>
+      - name: Build app
+        run: cargo build --release -p imgcore-tui
+
+      <span style="color:#888;"># 启动 tauri-driver (后台)</span>
+      - name: Start tauri-driver
+        run: |
+          tauri-driver --port 4444 &
+          sleep 2
+          echo "tauri-driver started"
+
+      <span style="color:#888;"># 运行 E2E 测试 (CI 模式)</span>
+      - name: Run E2E tests
+        id: e2e
+        working-directory: ./frontend
+        run: npm run test:e2e:ci
+        continue-on-error: true   <span style="color:#888;"># 即使失败也上传报告</span>
+
+      <span style="color:#888;"># 上传测试报告 (总是执行)</span>
+      - name: Upload E2E artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report-${{ github.sha }}
+          path: |
+            frontend/e2e-report/
+            frontend/test-results/
+          retention-days: 14
+
+      <span style="color:#888;"># 上传失败截图 (总是执行)</span>
+      - name: Upload failure screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-failures-${{ github.sha }}
+          path: frontend/e2e-report/failures/
+          retention-days: 30
+
+      <span style="color:#888;"># 根据测试结果设置最终 exit code</span>
+      - name: Check E2E result
+        if: steps.e2e.outcome != 'success'
+        run: |
+          echo "❌ E2E tests failed!"
+          echo "📁 Download artifacts for detailed report"
+          exit 1
+</div>
+
+<h3 style="margin-top: 20px;">四、PR 门禁策略</h3>
+
+<div style="display: flex; gap: 12px;">
+  <div style="flex: 1; border: 1px solid #e0e0e0; border-radius: 6px; padding: 10px;">
+    <h4 style="margin: 0 0 4px 0; font-size: 13px;">🚦 CI 门禁矩阵</h4>
+    <table style="font-size: 10px; border-collapse: collapse; width: 100%;">
+      <tr><th>检查项</th><th>门禁</th><th>耗时</th></tr>
+      <tr><td>Rust 构建</td><td>✅ 必须通过</td><td>~3min</td></tr>
+      <tr><td>Rust 测试</td><td>✅ 必须通过</td><td>~1min</td></tr>
+      <tr><td>Clippy</td><td>✅ 必须通过</td><td>~2min</td></tr>
+      <tr><td>Rust fmt</td><td>✅ 必须通过</td><td>~10s</td></tr>
+      <tr><td>TS typecheck</td><td>✅ 必须通过</td><td>~30s</td></tr>
+      <tr><td>前端测试</td><td>✅ 必须通过</td><td>~20s</td></tr>
+      <tr><td>ESLint</td><td>✅ 必须通过</td><td>~15s</td></tr>
+      <tr><td>前端构建</td><td>✅ 必须通过</td><td>~10s</td></tr>
+      <tr style="background: #FFF8E1;"><td><strong>E2E 测试</strong></td><td><strong>⚠️ 信息性</strong></td><td><strong>~8min</strong></td></tr>
+    </table>
+    <p style="font-size: 10px; margin: 4px 0 0 0; color: #666;">
+      E2E 作为信息性检查（不 blocking PR 合并），
+      因为环境差异可能导致 flaky 失败。但降级检测失败标记为 🔴 严重。
+    </p>
+  </div>
+  <div style="flex: 1; border: 1px solid #eee; border-radius: 6px; padding: 10px;">
+    <h4 style="margin: 0 0 4px 0; font-size: 13px;">📋 PR Comment 格式</h4>
+    <div style="background: #f5f5f5; padding: 8px; border-radius: 4px; font-size: 10px; line-height: 1.5;">
+<strong>🧪 E2E Test Report</strong>
+━━━━━━━━━━━━━━━━━━━━
+✅ 297/308 passed
+❌  2 failed
+🛑  0 degradation
+⏱️  8m 12s
+━━━━━━━━━━━━━━━━━━━━
+<strong>❌ Failed tests:</strong>
+· pipeline.spec.ts → "user
+  can connect two operators"
+  (screenshot attached)
+· batch.spec.ts → "batch
+  with invalid output path"
+
+<strong>📁 Artifacts:</strong>
+e2e-report-abc123/
+    </div>
+  </div>
+</div>
+
+<h3 style="margin-top: 20px;">五、版本管理与测试版本挂钩</h3>
+
+<div style="background: #F3E5F5; padding: 12px; border-radius: 6px;">
+  <p style="margin: 0 0 8px 0; font-size: 12px; color: #6A1B9A;">
+    <strong>核心思路：</strong>E2E 测试的版本必须与构建的 imgcore 版本匹配。
+    否则测试用旧版 schema 测新版 → 误报；或用新版测旧版 → 漏测。
+  </p>
+</div>
+
+<div style="display: flex; gap: 12px; margin-top: 8px;">
+  <div style="flex: 1; border: 1px solid #e0e0e0; border-radius: 6px; padding: 10px;">
+    <h4 style="margin: 0 0 4px 0; font-size: 12px;">版本一致性策略</h4>
+    <div style="font-size: 11px; line-height: 1.6;">
+      1. 构建应用时生成 <strong>version.txt</strong>
+      <pre style="background: #f5f5f5; padding: 4px; font-size: 10px;">
+# 从 Cargo.toml + git 自动生成
+version=0.1.0
+commit=cdf4e6f
+build_time=2026-07-25T14:30:00Z
+      </pre>
+      2. 测试启动时读取 version.txt 核对
+      <pre style="background: #f5f5f5; padding: 4px; font-size: 10px;">
+// global-setup.ts
+const appVersion = readAppVersion();
+assert(
+  appVersion === EXPECTED_VERSION,
+  `E2E test v${EXPECTED_VERSION} requires app v${appVersion}`
+);
+      </pre>
+      3. 版本不匹配时立即报错，不运行测试
+    </div>
+  </div>
+  <div style="flex: 1; border: 1px solid #e0e0e0; border-radius: 6px; padding: 10px;">
+    <h4 style="margin: 0 0 4px 0; font-size: 12px;">测试数据版本化</h4>
+    <div style="font-size: 11px; line-height: 1.6;">
+      <pre style="background: #f5f5f5; padding: 4px; font-size: 10px;">
+e2e/fixtures/
+├── test-images/        # 通用测试图片
+├── test-pipelines/
+│   └── v1/            # 管道模板 v1
+│       ├── basic-exposure.json
+│       └── full-pipeline.json
+└── test-schemas/      # Schema fixture
+    └── v1/
+        ├── operators.json
+        └── operator-params.json
+      </pre>
+      <p style="font-size: 10px; margin: 2px 0;">如果 schema 版本变化, fixtures 也要更新版本。</p>
+    </div>
+  </div>
+</div>
+
+<h3 style="margin-top: 16px;">六、E2E 测试独立版本号</h3>
+
+<div style="background: #0F172A; color: white; padding: 12px; border-radius: 6px; font-family: monospace; font-size: 11px; line-height: 1.5;">
+<strong style="color:#4CAF50;">// e2e/version.ts</strong>
+
+<span style="color:#888;">// E2E 测试集独立版本号</span>
+<span style="color:#888;">// 主版本: 与 imgcore 应用主版本同步</span>
+<span style="color:#888;">// 次版本: E2E 测试用例变更时递增</span>
+
+export const E2E_VERSION = {
+  major: 0,        <span style="color:#888;">// 对应 imgcore v0</span>
+  minor: 1,        <span style="color:#888;">// 测试套件版本</span>
+  patch: 0,        <span style="color:#888;">// 修复/小调整</span>
+
+  <span style="color:#888;">// 测试用例统计</span>
+  totalTests: 22,
+  totalAssertions: 308,
+  degradationChecks: 133,
+
+  <span style="color:#888;">// 兼容的 imgcore 版本范围</span>
+  compatibleApp: '&gt;=0.1.0 &lt;0.2.0',
+};
+</div>
+
+<div style="margin-top: 20px; padding: 12px; background: #E8F5E9; border-radius: 6px;">
+  <p style="margin: 0; font-size: 12px; color: #2E7D32;">
+    <strong>✅ 至此全部设计完成。</strong><br/>
+    本屏覆盖了脚本集成、CI E2E workflow、PR 门禁、版本一致性管理。<br/><br/>
+    <strong>总计已设计：</strong><br/>
+    · 308 项验证清单<br/>
+    · 39 项降级检测埋点<br/>
+    · 6 路 Watchdog 监控器<br/>
+    · 22 个测试文件 / 500 步操作<br/>
+    · 三级终止策略 (HARD/SOFT/CONTINUE)<br/>
+    · 完整错误报告结构<br/>
+    · CI 集成 + 版本管理<br/><br/>
+    <strong>要不要我整理所有这些设计为一个完整的规格文档？</strong>
+  </p>
+</div>

@@ -1,0 +1,644 @@
+<h2 style="margin-bottom: 4px;">完整的详细布局 — EditMode</h2>
+<p class="subtitle" style="margin-top: 0;">所有已确认设计的完整呈现，无任何简化</p>
+
+<div class="mockup">
+  <div class="mockup-body">
+    <div style="background: #1a1a2e; border-radius: 6px; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: #e0e0e0; font-size: 11px; line-height: 1.4;">
+
+      <!-- ===== TITLE BAR (44px) ===== -->
+      <div style="display: flex; align-items: center; justify-content: space-between; height: 44px; padding: 0 16px; background: #16213e; border-bottom: 1px solid #0f3460; -webkit-app-region: drag;">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <span style="font-size: 20px;">📷</span>
+          <span style="font-weight: 600; font-size: 14px; letter-spacing: 0.3px;">imgcore</span>
+        </div>
+        <!-- ModeSwitch -->
+        <div style="display: flex; align-items: center; gap: 0; background: #0d0d1a; border-radius: 5px; border: 1px solid #0f3460; overflow: hidden; -webkit-app-region: no-drag;">
+          <span style="padding: 5px 18px; font-size: 12px; background: #4a6fa5; color: white; font-weight: 500; cursor: pointer;">✏️ Edit</span>
+          <span style="padding: 5px 18px; font-size: 12px; color: #667788; cursor: pointer;">⚡ Batch</span>
+        </div>
+        <div style="display: flex; gap: 14px; font-size: 14px; color: #667788; -webkit-app-region: no-drag;">
+          <span style="cursor: pointer;" title="Toggle Theme">🌙</span>
+          <span style="cursor: pointer;" title="Settings">⚙️</span>
+          <span style="cursor: pointer;" title="Minimize">─</span>
+          <span style="cursor: pointer;" title="Maximize">□</span>
+          <span style="cursor: pointer;" title="Close">✕</span>
+        </div>
+      </div>
+
+      <!-- ===== MAIN CONTENT ===== -->
+      <div style="display: flex; height: 520px;">
+
+        <!-- ======================== LEFT COLUMN (280px) ======================== -->
+        <div style="width: 280px; min-width: 200px; border-right: 1px solid #0f3460; display: flex; flex-direction: column;">
+
+          <!-- ---- FILMSTRIP (3*) ---- -->
+          <div style="flex: 3; display: flex; flex-direction: column; min-height: 0;">
+
+            <!-- Header: title + count -->
+            <div style="display: flex; align-items: center; justify-content: space-between; padding: 7px 12px; border-bottom: 1px solid #0f3460;">
+              <span style="font-size: 10px; font-weight: 700; color: #8899aa; letter-spacing: 0.8px; text-transform: uppercase;">📁 Candidate Files</span>
+              <span style="font-size: 10px; color: #556677;">12 images</span>
+            </div>
+
+            <!-- Toolbar: Import / Clear / To Batch -->
+            <div style="display: flex; gap: 4px; padding: 5px 8px; border-bottom: 1px solid #0f3460;">
+              <button style="background: #4a6fa5; border: none; border-radius: 4px; padding: 4px 14px; color: white; font-size: 11px; font-weight: 500; cursor: pointer; display: flex; align-items: center; gap: 4px;">📂 Import</button>
+              <button style="background: transparent; border: 1px solid #0f3460; border-radius: 4px; padding: 4px 10px; color: #8899aa; font-size: 11px; cursor: pointer;">🗑</button>
+              <button style="background: transparent; border: 1px solid #0f3460; border-radius: 4px; padding: 4px 10px; color: #8899aa; font-size: 11px; cursor: pointer; display: flex; align-items: center; gap: 4px;">📤 To Batch</button>
+            </div>
+
+            <!-- Sort Bar: Sort dropdown + Size S/M/L toggle -->
+            <div style="display: flex; align-items: center; justify-content: space-between; padding: 4px 8px; border-bottom: 1px solid #0f3460;">
+              <div style="display: flex; align-items: center; gap: 4px; font-size: 10px; color: #8899aa;">
+                Sort: <select style="background: transparent; border: none; color: #e0e0e0; font-size: 10px; padding: 0; cursor: pointer;"><option selected>Name ↓</option><option>Date ↓</option><option>Size ↓</option><option>ISO ↓</option><option>Group</option></select>
+              </div>
+              <div style="display: flex; gap: 1px; font-size: 10px;">
+                <span style="background: #0f3460; color: #e0e0e0; padding: 1px 6px; border-radius: 2px; cursor: pointer;">S</span>
+                <span style="background: transparent; color: #667788; padding: 1px 6px; border-radius: 2px; cursor: pointer;">M</span>
+                <span style="background: transparent; color: #667788; padding: 1px 6px; border-radius: 2px; cursor: pointer;">L</span>
+              </div>
+            </div>
+
+            <!-- MultiSelectBar (conditional, shown when ≥2 selected) -->
+            <div style="display: flex; align-items: center; justify-content: space-between; padding: 4px 8px; background: rgba(213,153,0,0.08); border-bottom: 1px solid rgba(213,153,0,0.15);">
+              <span style="font-size: 10px; color: #d4a74d;">📋 <strong>3</strong> images selected</span>
+              <div style="display: flex; gap: 8px; font-size: 10px;">
+                <span style="color: #8899aa; cursor: pointer;">+Group</span>
+                <span style="color: #8899aa; cursor: pointer;">To Batch</span>
+                <span style="color: #d46a6a; cursor: pointer;">Clear</span>
+              </div>
+            </div>
+
+            <!-- Image List -->
+            <div style="flex: 1; padding: 4px 6px; overflow-y: auto;">
+              <div style="display: flex; flex-direction: column; gap: 2px;">
+                <!-- Selected item -->
+                <div style="display: flex; align-items: center; gap: 6px; border-radius: 4px; padding: 5px 6px; border: 1px solid #4a6fa5; background: rgba(74,111,165,0.06); cursor: pointer;">
+                  <div style="width: 44px; height: 30px; background: #202040; border-radius: 3px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 16px;">🖼</div>
+                  <div style="flex: 1; min-width: 0;">
+                    <div style="font-size: 11px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">DSC_0034.ARW</div>
+                    <div style="font-size: 9px; color: #667788;">6000×4000 · ISO 640</div>
+                  </div>
+                  <div style="font-size: 9px; color: #556677;">24MB</div>
+                </div>
+                <!-- With group badge -->
+                <div style="display: flex; align-items: center; gap: 6px; border-radius: 4px; padding: 5px 6px; cursor: pointer;">
+                  <div style="width: 44px; height: 30px; background: #202040; border-radius: 3px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 16px;">🖼</div>
+                  <div style="flex: 1; min-width: 0;">
+                    <div style="font-size: 11px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">DSC_0035.CR3</div>
+                    <div style="font-size: 9px; color: #667788;">2400×1600 · ISO 12800</div>
+                  </div>
+                  <span style="background: rgba(212,167,77,0.15); color: #d4a74d; border-radius: 3px; padding: 1px 6px; font-size: 8px; font-weight: 500; white-space: nowrap;">High ISO</span>
+                </div>
+                <!-- Normal -->
+                <div style="display: flex; align-items: center; gap: 6px; border-radius: 4px; padding: 5px 6px; cursor: pointer;">
+                  <div style="width: 44px; height: 30px; background: #202040; border-radius: 3px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 16px;">🖼</div>
+                  <div style="flex: 1; min-width: 0;">
+                    <div style="font-size: 11px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">DSC_0036.JPG</div>
+                    <div style="font-size: 9px; color: #667788;">1920×1080 · ISO 400</div>
+                  </div>
+                  <span style="background: rgba(90,138,106,0.15); color: #5a8a6a; border-radius: 3px; padding: 1px 6px; font-size: 8px; font-weight: 500; white-space: nowrap;">Portrait</span>
+                </div>
+                <!-- No badge -->
+                <div style="display: flex; align-items: center; gap: 6px; border-radius: 4px; padding: 5px 6px; cursor: pointer;">
+                  <div style="width: 44px; height: 30px; background: #202040; border-radius: 3px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 16px;">🖼</div>
+                  <div style="flex: 1; min-width: 0;">
+                    <div style="font-size: 11px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">DSC_0037.TIFF</div>
+                    <div style="font-size: 9px; color: #667788;">3840×2160 · ISO 200</div>
+                  </div>
+                  <div style="font-size: 9px; color: #556677;">12MB</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Filter Chips + Filter bar -->
+            <div style="padding: 4px 8px; border-top: 1px solid #0f3460;">
+              <div style="display: flex; gap: 3px; flex-wrap: wrap; margin-bottom: 3px;">
+                <span style="background: #0f3460; border-radius: 10px; padding: 1px 8px; font-size: 8px; cursor: pointer; color: #8899aa;">All <strong>(12)</strong></span>
+                <span style="background: rgba(212,167,77,0.15); border-radius: 10px; padding: 1px 8px; font-size: 8px; cursor: pointer; color: #d4a74d;">High ISO <strong>(2)</strong> ✕</span>
+                <span style="background: transparent; border-radius: 10px; padding: 1px 8px; font-size: 8px; cursor: pointer; color: #667788;">Portrait <strong>(1)</strong></span>
+              </div>
+              <div style="display: flex; gap: 3px;">
+                <input placeholder="Filter images..." style="flex: 1; background: #16213e; border: 1px solid #0f3460; border-radius: 4px; padding: 4px 8px; color: #e0e0e0; font-size: 10px;">
+                <select style="background: #16213e; border: 1px solid #0f3460; border-radius: 4px; color: #8899aa; font-size: 10px; padding: 3px 4px;">
+                  <option>All</option><option>RAW</option><option>JPEG</option><option>TIFF</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- ---- PLUGIN BROWSER (2*) ---- -->
+          <div style="flex: 2; border-top: 1px solid #0f3460; display: flex; flex-direction: column; min-height: 0;">
+            <div style="display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; border-bottom: 1px solid #0f3460;">
+              <span style="font-size: 10px; font-weight: 700; color: #8899aa; letter-spacing: 0.8px; text-transform: uppercase;">🔌 Plugins</span>
+              <span style="font-size: 9px; color: #4a6fa5; cursor: pointer;">14 available</span>
+            </div>
+            <!-- Search + Category -->
+            <div style="padding: 4px 6px; display: flex; gap: 3px; border-bottom: 1px solid #0f3460;">
+              <input placeholder="Search plugins..." style="flex: 1; background: #16213e; border: 1px solid #0f3460; border-radius: 4px; padding: 3px 8px; color: #e0e0e0; font-size: 10px;">
+              <select style="background: #16213e; border: 1px solid #0f3460; border-radius: 4px; color: #8899aa; font-size: 10px; padding: 3px 4px;">
+                <option>All</option><option>Input</option><option>Adjust</option><option>Color</option><option>AI</option><option>Export</option>
+              </select>
+            </div>
+            <!-- Plugin Cards -->
+            <div style="flex: 1; padding: 4px 6px; overflow-y: auto;">
+              <div style="display: flex; flex-direction: column; gap: 2px;">
+                <!-- Selected card -->
+                <div draggable="true" style="display: flex; gap: 8px; align-items: flex-start; background: rgba(74,111,165,0.06); border-radius: 4px; padding: 5px 6px; border: 1px solid #4a6fa5; cursor: grab;">
+                  <div style="width: 26px; height: 26px; background: #1a2a1a; border-radius: 4px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 14px;">☀️</div>
+                  <div style="flex: 1; min-width: 0;">
+                    <div style="display: flex; align-items: center; gap: 4px;">
+                      <span style="font-size: 11px; font-weight: 600;">Exposure</span>
+                      <span style="font-size: 8px; color: #556677;">v1.0</span>
+                      <span style="margin-left: auto; background: #2a3a1a; color: #8aba6a; border-radius: 3px; padding: 0 6px; font-size: 8px;">Adjust</span>
+                    </div>
+                    <div style="font-size: 9px; color: #667788; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">EV compensation, highlight/shadow recovery</div>
+                  </div>
+                </div>
+                <!-- Normal card -->
+                <div draggable="true" style="display: flex; gap: 8px; align-items: flex-start; border-radius: 4px; padding: 5px 6px; cursor: grab;">
+                  <div style="width: 26px; height: 26px; background: #2a1a4a; border-radius: 4px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 14px;">🔩</div>
+                  <div style="flex: 1; min-width: 0;">
+                    <div style="display: flex; align-items: center; gap: 4px;">
+                      <span style="font-size: 11px; font-weight: 600;">Transform</span>
+                      <span style="font-size: 8px; color: #556677;">v1.0</span>
+                      <span style="margin-left: auto; background: #2a3a1a; color: #8aba6a; border-radius: 3px; padding: 0 6px; font-size: 8px;">Adjust</span>
+                    </div>
+                    <div style="font-size: 9px; color: #667788; margin-top: 1px;">Rotate, crop, flip, perspective</div>
+                  </div>
+                </div>
+                <div draggable="true" style="display: flex; gap: 8px; align-items: flex-start; border-radius: 4px; padding: 5px 6px; cursor: grab;">
+                  <div style="width: 26px; height: 26px; background: #1a2a4a; border-radius: 4px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 14px;">🎨</div>
+                  <div style="flex: 1; min-width: 0;">
+                    <div style="display: flex; align-items: center; gap: 4px;">
+                      <span style="font-size: 11px; font-weight: 600;">Colorspace</span>
+                      <span style="font-size: 8px; color: #556677;">v1.0</span>
+                      <span style="margin-left: auto; background: #2a3a1a; color: #8aba6a; border-radius: 3px; padding: 0 6px; font-size: 8px;">Color</span>
+                    </div>
+                    <div style="font-size: 9px; color: #667788; margin-top: 1px;">Color space conversion, transfer functions</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4px Splitter -->
+        <div style="width: 4px; background: #0f3460; cursor: col-resize;"></div>
+
+        <!-- ======================== CENTER COLUMN (flex) ======================== -->
+        <div style="flex: 1; display: flex; flex-direction: column; min-width: 300px;">
+
+          <!-- ---- PREVIEW (3*) ---- -->
+          <div style="flex: 3; display: flex; flex-direction: column; min-height: 0;">
+            <div style="display: flex; align-items: center; justify-content: space-between; padding: 7px 12px; border-bottom: 1px solid #0f3460;">
+              <span style="font-size: 10px; font-weight: 700; color: #8899aa; letter-spacing: 0.8px; text-transform: uppercase;">👁 Preview</span>
+              <div style="display: flex; gap: 8px; font-size: 10px; color: #667788;">
+                <span style="cursor: pointer;">−</span>
+                <span style="color: #e0e0e0; cursor: pointer;">100%</span>
+                <span style="cursor: pointer;">+</span>
+                <span style="cursor: pointer;">⊞ Fit</span>
+                <span style="cursor: pointer;">⟳ Before/After</span>
+              </div>
+            </div>
+            <div style="flex: 1; background: #0d0d1a; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden;">
+              <div style="text-align: center;">
+                <div style="font-size: 48px; opacity: 0.3;">🖼️</div>
+                <div style="font-size: 12px; color: #445566; margin-top: 4px;">Select an image to preview</div>
+              </div>
+              <!-- Overlay info -->
+              <div style="position: absolute; bottom: 8px; left: 8px; font-size: 10px; color: rgba(255,255,255,0.4); background: rgba(0,0,0,0.5); padding: 2px 8px; border-radius: 3px;">1920×1080 · 100%</div>
+            </div>
+            <!-- Info bar -->
+            <div style="display: flex; align-items: center; justify-content: space-between; padding: 4px 12px; border-top: 1px solid #0f3460; font-size: 10px; color: #667788;">
+              <span>ISO 400 · f/2.8 · 1/125s · 50mm</span>
+              <span>sRGB · 8-bit · ProPhoto</span>
+            </div>
+          </div>
+
+          <!-- ---- PIPELINE EDITOR (2*, same height as Plugin Browser) ---- -->
+          <div style="flex: 2; border-top: 1px solid #0f3460; display: flex; flex-direction: column; min-height: 0;">
+            <div style="display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; border-bottom: 1px solid #0f3460;">
+              <span style="font-size: 10px; font-weight: 700; color: #8899aa; letter-spacing: 0.8px; text-transform: uppercase;">🔀 Pipeline</span>
+              <div style="display: flex; gap: 10px;">
+                <span style="color: #4a6fa5; font-size: 10px; cursor: pointer;">+ Add Node</span>
+                <span style="color: #5a8a6a; font-size: 10px; cursor: pointer;">▶ Execute</span>
+                <span style="color: #8899aa; font-size: 10px; cursor: pointer;">⊞ Fit</span>
+              </div>
+            </div>
+            <div style="flex: 1; background: #12122a; position: relative; overflow: hidden;">
+              <!-- React Flow DAG Canvas -->
+              <div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 10px; color: #556677;">
+                <!-- Nodes with connections -->
+                <div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap; justify-content: center; padding: 10px;">
+                  <!-- Input node -->
+                  <div style="background: #1a3a6a; border: 1px solid #2a5aaa; border-radius: 8px; padding: 8px 14px; text-align: center; box-shadow: 0 2px 8px rgba(42,90,170,0.2);">
+                    <div style="font-size: 16px;">📷</div>
+                    <div style="font-size: 10px; font-weight: 600; margin-top: 2px;">RAW Input</div>
+                    <div style="font-size: 8px; color: #667788; margin-top: 1px;">Source</div>
+                  </div>
+                  <div style="display: flex; flex-direction: column; align-items: center; gap: 2px;">
+                    <span style="color: #0f3460;">────▶</span>
+                    <span style="color: #2a5aaa; font-size: 8px;">raw</span>
+                  </div>
+                  <!-- Selected node -->
+                  <div style="background: linear-gradient(135deg, #1a2a1a, #2a3a2a); border: 2px solid #4a6fa5; border-radius: 8px; padding: 8px 14px; text-align: center; box-shadow: 0 0 12px rgba(74,111,165,0.3);">
+                    <div style="font-size: 16px;">☀️</div>
+                    <div style="font-size: 10px; font-weight: 600; margin-top: 2px;">Exposure</div>
+                    <div style="font-size: 8px; color: #8aba6a; margin-top: 1px;">Adjust</div>
+                    <div style="font-size: 8px; color: #d4a74d; margin-top: 1px;">● 2 overrides</div>
+                  </div>
+                  <div style="display: flex; flex-direction: column; align-items: center; gap: 2px;">
+                    <span style="color: #0f3460;">────▶</span>
+                    <span style="color: #5a3a8a; font-size: 8px;">image</span>
+                  </div>
+                  <!-- Output node -->
+                  <div style="background: #1a3a2a; border: 1px solid #2a6a4a; border-radius: 8px; padding: 8px 14px; text-align: center;">
+                    <div style="font-size: 16px;">💾</div>
+                    <div style="font-size: 10px; font-weight: 600; margin-top: 2px;">HEIF Out</div>
+                    <div style="font-size: 8px; color: #667788; margin-top: 1px;">Export</div>
+                  </div>
+                </div>
+                <!-- Minimap (top right corner indicator) -->
+                <div style="position: absolute; top: 6px; right: 6px; width: 80px; height: 50px; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 3px; opacity: 0.6;">
+                  <div style="position: absolute; top: 10px; left: 15px; width: 8px; height: 6px; background: #2a5aaa; border-radius: 1px;"></div>
+                  <div style="position: absolute; top: 18px; left: 30px; width: 8px; height: 6px; background: #4a6fa5; border-radius: 1px;"></div>
+                  <div style="position: absolute; top: 25px; left: 50px; width: 8px; height: 6px; background: #2a6a4a; border-radius: 1px;"></div>
+                  <div style="position: absolute; top: 22px; left: 0; width: 12px; height: 30px; border: 1px solid rgba(255,255,255,0.15);"></div>
+                </div>
+              </div>
+            </div>
+            <!-- DAG status bar -->
+            <div style="display: flex; align-items: center; justify-content: space-between; padding: 3px 10px; background: #0d0d1a; border-top: 1px solid #0f3460; font-size: 9px; color: #556677;">
+              <span>Nodes: 3 · Edges: 2</span>
+              <span style="color: #5a8a6a;">✅ Pipeline Valid</span>
+              <span>🔍 Ctrl+Scroll Zoom</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4px Splitter -->
+        <div style="width: 4px; background: #0f3460; cursor: col-resize;"></div>
+
+        <!-- ======================== RIGHT COLUMN (340px) ======================== -->
+        <div style="width: 340px; min-width: 280px; display: flex; flex-direction: column;">
+
+          <!-- ---- PLUGIN PARAMETER PANEL (full height) ---- -->
+          <div style="flex: 1; display: flex; flex-direction: column; min-height: 0;">
+            <div style="display: flex; align-items: center; justify-content: space-between; padding: 7px 12px; border-bottom: 1px solid #0f3460;">
+              <span style="font-size: 10px; font-weight: 700; color: #4a6fa5; letter-spacing: 0.8px; text-transform: uppercase;">⚙ Parameters — Exposure</span>
+              <div style="display: flex; gap: 8px; font-size: 11px; color: #8899aa;">
+                <span style="cursor: pointer;" title="Copy parameters">📋</span>
+                <span style="cursor: pointer;" title="Reset to defaults">↻</span>
+                <span style="cursor: pointer;" title="Collapse">─</span>
+              </div>
+            </div>
+
+            <div style="flex: 1; padding: 10px 12px; overflow-y: auto;">
+
+              <!-- Context Bar (4-level override) -->
+              <div style="display: flex; gap: 2px; margin-bottom: 14px; background: #16213e; border-radius: 5px; padding: 3px; font-size: 10px;">
+                <span style="flex: 1; text-align: center; background: #0f3460; border-radius: 3px; padding: 3px 0; color: #8899aa; cursor: pointer;">Template</span>
+                <span style="flex: 1; text-align: center; border-radius: 3px; padding: 3px 0; color: #556677; cursor: pointer; border: 1px dashed #0f3460;">Group</span>
+                <span style="flex: 1; text-align: center; border-radius: 3px; padding: 3px 0; color: #d4a74d; cursor: pointer; border-bottom: 2px solid #d4a74d;">Image ●</span>
+                <span style="flex: 1; text-align: center; border-radius: 3px; padding: 3px 0; color: #556677; cursor: pointer;">Manual</span>
+              </div>
+
+              <!-- Parameters -->
+              <div style="display: flex; flex-direction: column; gap: 14px;">
+
+                <!-- EV Compensation - with override marker -->
+                <div>
+                  <div style="display: flex; justify-content: space-between; align-items: center; font-size: 10px; color: #8899aa; margin-bottom: 4px;">
+                    <span>EV Compensation <span style="color: #d4a74d; font-size: 8px; margin-left: 2px;">● Override</span></span>
+                    <span style="font-size: 9px; color: #4a6fa5; cursor: pointer;" title="Open expression editor">✎</span>
+                  </div>
+                  <div style="display: flex; gap: 4px; align-items: center;">
+                    <input type="range" style="flex: 1;" value="70" min="0" max="200">
+                    <input value="+0.7" style="width: 50px; background: #16213e; border: 1px solid #d4a74d; border-radius: 4px; padding: 4px 8px; color: #e0e0e0; font-size: 11px; text-align: center;">
+                    <span style="color: #667788; font-size: 10px; width: 20px;">EV</span>
+                  </div>
+                </div>
+
+                <!-- Highlight Recovery - slider + number -->
+                <div>
+                  <div style="display: flex; justify-content: space-between; font-size: 10px; color: #8899aa; margin-bottom: 4px;">
+                    <span>Highlight Recovery</span>
+                    <span style="font-size: 9px; color: #4a6fa5; cursor: pointer;">✎</span>
+                  </div>
+                  <div style="display: flex; gap: 6px; align-items: center;">
+                    <input type="range" style="flex: 1;" value="60" min="0" max="100">
+                    <input value="60" style="width: 40px; background: #16213e; border: 1px solid #0f3460; border-radius: 4px; padding: 4px 6px; color: #e0e0e0; font-size: 11px; text-align: center;">
+                    <span style="color: #667788; font-size: 10px;">%</span>
+                  </div>
+                </div>
+
+                <!-- Shadow Recovery -->
+                <div>
+                  <div style="display: flex; justify-content: space-between; font-size: 10px; color: #8899aa; margin-bottom: 4px;">
+                    <span>Shadow Recovery</span>
+                  </div>
+                  <div style="display: flex; gap: 6px; align-items: center;">
+                    <input type="range" style="flex: 1;" value="30" min="0" max="100">
+                    <input value="30" style="width: 40px; background: #16213e; border: 1px solid #0f3460; border-radius: 4px; padding: 4px 6px; color: #e0e0e0; font-size: 11px; text-align: center;">
+                    <span style="color: #667788; font-size: 10px;">%</span>
+                  </div>
+                </div>
+
+                <!-- Contrast - dropdown -->
+                <div>
+                  <div style="display: flex; justify-content: space-between; font-size: 10px; color: #8899aa; margin-bottom: 4px;">
+                    <span>Contrast</span>
+                  </div>
+                  <select style="width: 100%; background: #16213e; border: 1px solid #0f3460; border-radius: 4px; color: #e0e0e0; font-size: 11px; padding: 5px 8px;">
+                    <option>Auto</option>
+                    <option>Linear</option>
+                    <option selected>Medium Contrast</option>
+                    <option>High Contrast</option>
+                    <option>Custom</option>
+                  </select>
+                </div>
+
+                <!-- Tone Curve - toggle -->
+                <div>
+                  <div style="display: flex; justify-content: space-between; font-size: 10px; color: #8899aa; margin-bottom: 4px;">
+                    <span>Enable Tone Curve</span>
+                  </div>
+                  <div style="display: flex; gap: 12px;">
+                    <label style="display: flex; align-items: center; gap: 4px; font-size: 10px; cursor: pointer;">
+                      <input type="radio" name="tonecurve" checked> On
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 4px; font-size: 10px; cursor: pointer;">
+                      <input type="radio" name="tonecurve"> Off
+                    </label>
+                  </div>
+                </div>
+
+                <!-- Blend Mode -->
+                <div>
+                  <div style="display: flex; justify-content: space-between; font-size: 10px; color: #8899aa; margin-bottom: 4px;">
+                    <span>Blend Mode</span>
+                  </div>
+                  <select style="width: 100%; background: #16213e; border: 1px solid #0f3460; border-radius: 4px; color: #e0e0e0; font-size: 11px; padding: 5px 8px;">
+                    <option selected>Normal</option>
+                    <option>Screen</option>
+                    <option>Multiply</option>
+                    <option>Overlay</option>
+                    <option>Soft Light</option>
+                  </select>
+                </div>
+
+                <!-- Active / Solo -->
+                <div>
+                  <div style="font-size: 10px; color: #8899aa; margin-bottom: 4px;">Node Behavior</div>
+                  <div style="display: flex; gap: 16px;">
+                    <label style="display: flex; align-items: center; gap: 4px; font-size: 10px; cursor: pointer;">
+                      <input type="checkbox" checked> Enable
+                    </label>
+                    <label style="display: flex; align-items: center; gap: 4px; font-size: 10px; cursor: pointer;">
+                      <input type="checkbox"> Solo (bypass others)
+                    </label>
+                  </div>
+                </div>
+
+              </div>
+
+              <!-- Apply / Reset buttons -->
+              <div style="margin-top: 18px; padding-top: 12px; border-top: 1px solid #0f3460; display: flex; gap: 8px;">
+                <button style="flex: 1; background: #4a6fa5; border: none; border-radius: 5px; padding: 8px 0; color: white; font-size: 12px; font-weight: 500; cursor: pointer;">Apply Changes</button>
+                <button style="background: transparent; border: 1px solid #0f3460; border-radius: 5px; padding: 8px 16px; color: #8899aa; font-size: 12px; cursor: pointer;">Reset</button>
+              </div>
+
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== STATUS BAR (36px) ===== -->
+      <div style="display: flex; align-items: center; justify-content: space-between; height: 36px; padding: 0 16px; background: #16213e; border-top: 1px solid #0f3460; font-size: 11px; color: #667788;">
+        <div style="display: flex; align-items: center; gap: 12px;">
+          <span>Ready</span>
+          <span style="color: #556677;">|</span>
+          <span>Edit Mode</span>
+          <span style="color: #556677;">|</span>
+          <span>DSC_0034.ARW</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 12px;">
+          <span style="display: flex; align-items: center; gap: 4px;"><span style="width: 8px; height: 8px; background: #5a8a6a; border-radius: 50%; display: inline-block;"></span> Backend Connected</span>
+          <span style="color: #556677;">|</span>
+          <span>12 files loaded</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div style="margin: 20px 0; text-align: center; font-size: 24px; color: #0f3460;">⬇ ⬇ ⬇ ⬇ BATCH MODE ⬇ ⬇ ⬇ ⬇</div>
+
+<h2 style="margin-bottom: 4px;">完整的详细布局 — BatchMode</h2>
+<p class="subtitle" style="margin-top: 0;">无预览，文件列表与主界面等大，右侧设置+进度+日志</p>
+
+<div class="mockup">
+  <div class="mockup-body">
+    <div style="background: #1a1a2e; border-radius: 6px; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: #e0e0e0; font-size: 11px;">
+
+      <!-- TitleBar -->
+      <div style="display: flex; align-items: center; justify-content: space-between; height: 44px; padding: 0 16px; background: #16213e; border-bottom: 1px solid #0f3460;">
+        <div style="display: flex; align-items: center; gap: 10px;">
+          <span style="font-size: 20px;">📷</span>
+          <span style="font-weight: 600; font-size: 14px;">imgcore</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 0; background: #0d0d1a; border-radius: 5px; border: 1px solid #0f3460; overflow: hidden;">
+          <span style="padding: 5px 18px; font-size: 12px; color: #667788; cursor: pointer;">✏️ Edit</span>
+          <span style="padding: 5px 18px; font-size: 12px; background: #d4a74d; color: #1a1a2e; font-weight: 600; cursor: pointer;">⚡ Batch</span>
+        </div>
+        <div style="display: flex; gap: 14px; font-size: 14px; color: #667788;">
+          <span>🌙</span><span>⚙️</span><span>─</span><span>□</span><span>✕</span>
+        </div>
+      </div>
+
+      <!-- Content -->
+      <div style="display: flex; height: 520px;">
+        <!-- Left: Queue - full height, like main interface file list -->
+        <div style="flex: 1; border-right: 1px solid #0f3460; display: flex; flex-direction: column;">
+          <div style="display: flex; align-items: center; justify-content: space-between; padding: 7px 12px; border-bottom: 1px solid #0f3460;">
+            <span style="font-size: 10px; font-weight: 700; color: #8899aa; letter-spacing: 0.8px; text-transform: uppercase;">⚡ Batch Queue</span>
+            <div style="display: flex; gap: 10px;">
+              <span style="color: #4a6fa5; font-size: 11px; cursor: pointer;">▶ Start All</span>
+              <span style="color: #d46a6a; font-size: 11px; cursor: pointer;">■ Cancel</span>
+            </div>
+          </div>
+          <div style="flex: 1; padding: 6px 8px; overflow-y: auto;">
+            <div style="display: flex; flex-direction: column; gap: 3px;">
+              <!-- Processing -->
+              <div style="display: flex; align-items: center; gap: 8px; border-radius: 4px; padding: 6px 8px; border: 1px solid #4a6fa5; background: rgba(74,111,165,0.06);">
+                <div style="width: 36px; height: 26px; background: #202040; border-radius: 3px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 14px;">🖼</div>
+                <div style="flex: 1; min-width: 0;">
+                  <div style="font-size: 11px; font-weight: 500;">DSC_0035.CR3</div>
+                  <div style="font-size: 9px; color: #667788;">2400×1600 · RAW · ISO 12800</div>
+                </div>
+                <div style="width: 120px;">
+                  <div style="display: flex; align-items: center; gap: 6px;">
+                    <div style="flex: 1; height: 6px; background: #0f3460; border-radius: 3px; overflow: hidden;">
+                      <div style="height: 100%; width: 72%; background: linear-gradient(90deg, #4a6fa5, #6a8fda);"></div>
+                    </div>
+                    <span style="font-size: 10px; color: #4a6fa5; width: 35px; text-align: right;">72%</span>
+                  </div>
+                </div>
+              </div>
+              <!-- Queued -->
+              <div style="display: flex; align-items: center; gap: 8px; border-radius: 4px; padding: 6px 8px;">
+                <div style="width: 36px; height: 26px; background: #202040; border-radius: 3px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 14px;">🖼</div>
+                <div style="flex: 1;">
+                  <div style="font-size: 11px; font-weight: 500;">DSC_0034.ARW</div>
+                  <div style="font-size: 9px; color: #667788;">6000×4000 · RAW · ISO 640</div>
+                </div>
+                <span style="font-size: 10px; color: #d4a74d; width: 80px; text-align: right;">⏳ Queued</span>
+              </div>
+              <!-- Queued -->
+              <div style="display: flex; align-items: center; gap: 8px; border-radius: 4px; padding: 6px 8px;">
+                <div style="width: 36px; height: 26px; background: #202040; border-radius: 3px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 14px;">🖼</div>
+                <div style="flex: 1;">
+                  <div style="font-size: 11px; font-weight: 500;">DSC_0036.JPG</div>
+                  <div style="font-size: 9px; color: #667788;">1920×1080 · JPEG · ISO 400</div>
+                </div>
+                <span style="font-size: 10px; color: #d4a74d; width: 80px; text-align: right;">⏳ Queued</span>
+              </div>
+              <!-- Queued -->
+              <div style="display: flex; align-items: center; gap: 8px; border-radius: 4px; padding: 6px 8px;">
+                <div style="width: 36px; height: 26px; background: #202040; border-radius: 3px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 14px;">🖼</div>
+                <div style="flex: 1;">
+                  <div style="font-size: 11px; font-weight: 500;">DSC_0038.CR3</div>
+                  <div style="font-size: 9px; color: #667788;">6000×4000 · RAW · ISO 200</div>
+                </div>
+                <span style="font-size: 10px; color: #d4a74d; width: 80px; text-align: right;">⏳ Queued</span>
+              </div>
+              <!-- Complete -->
+              <div style="display: flex; align-items: center; gap: 8px; border-radius: 4px; padding: 6px 8px; background: rgba(90,138,106,0.06);">
+                <div style="width: 36px; height: 26px; background: #202040; border-radius: 3px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 14px;">🖼</div>
+                <div style="flex: 1;">
+                  <div style="font-size: 11px; font-weight: 500;">DSC_0032.CR3</div>
+                  <div style="font-size: 9px; color: #667788;">6000×4000 · RAW · ISO 800</div>
+                </div>
+                <span style="font-size: 10px; color: #5a8a6a; width: 80px; text-align: right;">✅ Complete</span>
+              </div>
+              <!-- Failed -->
+              <div style="display: flex; align-items: center; gap: 8px; border-radius: 4px; padding: 6px 8px; border: 1px solid #d46a6a; background: rgba(212,106,106,0.06);">
+                <div style="width: 36px; height: 26px; background: #202040; border-radius: 3px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 14px;">🖼</div>
+                <div style="flex: 1;">
+                  <div style="font-size: 11px; font-weight: 500;">DSC_0037.TIFF</div>
+                  <div style="font-size: 9px; color: #d46a6a;">3840×2160 · TIFF · Decode error</div>
+                </div>
+                <span style="font-size: 10px; color: #d46a6a; width: 80px; text-align: right;">❌ Failed</span>
+              </div>
+            </div>
+          </div>
+          <!-- Stats bar -->
+          <div style="display: flex; align-items: center; justify-content: space-between; padding: 5px 12px; border-top: 1px solid #0f3460; font-size: 10px; color: #667788;">
+            <span>Total: 6 files</span>
+            <div style="display: flex; gap: 14px;">
+              <span style="color: #5a8a6a;">✅ 1</span>
+              <span style="color: #d4a74d;">⏳ 4</span>
+              <span style="color: #d46a6a;">❌ 1</span>
+              <span>⏱ 00:12:45</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Batch Settings + Progress + Log (no output format params - those in EditMode) -->
+        <div style="width: 320px; display: flex; flex-direction: column;">
+          <!-- Preset selection (which EditMode DAG to apply) -->
+          <div style="padding: 7px 12px; border-bottom: 1px solid #0f3460;">
+            <span style="font-size: 10px; font-weight: 700; color: #8899aa; letter-spacing: 0.8px; text-transform: uppercase;">⚙ Batch Processing</span>
+          </div>
+
+          <!-- Preset / Pipeline to apply -->
+          <div style="padding: 10px 12px; border-bottom: 1px solid #0f3460;">
+            <div style="font-size: 10px; color: #8899aa; margin-bottom: 4px;">Apply Pipeline</div>
+            <select style="width: 100%; background: #16213e; border: 1px solid #0f3460; border-radius: 4px; color: #e0e0e0; font-size: 11px; padding: 5px 8px;">
+              <option selected>Current DAG (Exposure → HEIF Out)</option>
+              <option>Preset: Standard Develop</option>
+              <option>Preset: High ISO NR</option>
+              <option>Preset: Portrait Soft</option>
+            </select>
+          </div>
+
+          <!-- Overall Progress Bar -->
+          <div style="padding: 10px 12px; border-bottom: 1px solid #0f3460;">
+            <div style="display: flex; justify-content: space-between; font-size: 10px; color: #8899aa; margin-bottom: 4px;">
+              <span>Overall Progress</span>
+              <span style="color: #4a6fa5;">1/6 · 16%</span>
+            </div>
+            <div style="width: 100%; height: 8px; background: #0f3460; border-radius: 4px; overflow: hidden;">
+              <div style="height: 100%; width: 16%; background: linear-gradient(90deg, #4a6fa5, #6a8fda); border-radius: 4px;"></div>
+            </div>
+            <div style="display: flex; justify-content: space-between; font-size: 9px; color: #556677; margin-top: 2px;">
+              <span>ETA: ~02:15</span>
+              <span>Speed: 3.2 img/min</span>
+            </div>
+          </div>
+
+          <!-- Batch Actions -->
+          <div style="padding: 8px 12px; display: flex; gap: 6px; border-bottom: 1px solid #0f3460;">
+            <button style="flex: 1; background: #4a6fa5; border: none; border-radius: 4px; padding: 6px; color: white; font-size: 11px; font-weight: 500; cursor: pointer;">▶ Start</button>
+            <button style="background: transparent; border: 1px solid #0f3460; border-radius: 4px; padding: 6px 12px; color: #8899aa; font-size: 11px; cursor: pointer;">■ Pause</button>
+            <button style="background: transparent; border: 1px solid #0f3460; border-radius: 4px; padding: 6px 12px; color: #8899aa; font-size: 11px; cursor: pointer;">↻ Retry Failed</button>
+          </div>
+
+          <!-- Log -->
+          <div style="flex: 1; display: flex; flex-direction: column;">
+            <div style="padding: 4px 12px; font-size: 9px; font-weight: 600; color: #8899aa;">LOG</div>
+            <div style="flex: 1; padding: 4px 12px; font-size: 10px; color: #667788; font-family: 'Cascadia Code', 'Fira Code', monospace; overflow-y: auto; line-height: 1.6;">
+              <div>[12:34:56] <span style="color: #4a6fa5;">▶</span> Batch started — 6 files</div>
+              <div>[12:34:57] <span style="color: #4a6fa5;">●</span> Processing DSC_0035.CR3...</div>
+              <div>[12:35:10] <span style="color: #5a8a6a;">✓</span> DSC_0032.CR3 completed</div>
+              <div>[12:35:12] <span style="color: #d46a6a;">✗</span> DSC_0037.TIFF failed: decode error</div>
+              <div>[12:35:15] <span style="color: #4a6fa5;">●</span> DSC_0035.CR3 — 72%</div>
+              <div style="color: #556677;">[12:35:20] Applying Exposure preset...</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- StatusBar -->
+      <div style="display: flex; align-items: center; justify-content: space-between; height: 36px; padding: 0 16px; background: #16213e; border-top: 1px solid #0f3460; font-size: 11px; color: #667788;">
+        <span>Batch Processing</span>
+        <span>🟢 Connected · 6 queued · 1 complete</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section" style="margin-top: 16px;">
+  <h3>请确认最终布局</h3>
+  <div class="options">
+    <div class="option" data-choice="approve" onclick="toggleSelect(this)">
+      <div class="content"><h3>✅ 布局确认，继续细节设计</h3></div>
+    </div>
+    <div class="option" data-choice="adjust" onclick="toggleSelect(this)">
+      <div class="content"><h3>🔧 还需调整</h3></div>
+    </div>
+  </div>
+</div>
+
+<div class="section" style="margin-top: 24px;">
+  <div style="padding: 20px; background: #1a1a2e; border-radius: 8px; border: 1px solid #0f3460;">
+    <h3 style="margin-top: 0; margin-bottom: 4px;">✏️ 自定义输入</h3>
+    <textarea id="ci6_text" rows="3" placeholder="..." style="width: 100%; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 4px; padding: 8px 10px; color: #e0e0e0; font-size: 13px; font-family: inherit; resize: vertical; box-sizing: border-box;"></textarea>
+    <div id="ci6_status" style="font-size: 12px; color: #4a6fa5; min-height: 20px; display: none;"></div>
+    <button onclick="submitCI6()" style="margin-top: 8px; background: #4a6fa5; border: none; border-radius: 4px; padding: 10px 24px; color: white; font-size: 14px; font-weight: 500; cursor: pointer; align-self: flex-end;">提交</button>
+  </div>
+</div>
+
+<script>
+window.submitCI6 = function() {
+  var t = document.getElementById('ci6_text');
+  var text = t.value.trim();
+  if (!text) { var s = document.getElementById('ci6_status'); s.textContent = '⚠️ 请输入内容'; s.style.color = '#d46a6a'; s.style.display = 'block'; setTimeout(function(){ s.style.display = 'none'; }, 3000); return; }
+  if (window.brainstorm && window.brainstorm.send) { window.brainstorm.send({ type: 'custom_input', question: 'final-detailed', text: text }); }
+  var s = document.getElementById('ci6_status');
+  s.textContent = '✅ 已提交: "' + text.substring(0, 60) + (text.length > 60 ? '..."' : '"');
+  s.style.color = '#4a6fa5'; s.style.display = 'block'; t.value = '';
+  setTimeout(function(){ s.style.display = 'none'; }, 4000);
+};
+</script>

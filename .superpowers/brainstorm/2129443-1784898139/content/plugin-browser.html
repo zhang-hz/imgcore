@@ -1,0 +1,173 @@
+<h2 style="margin-bottom: 4px;">Plugin Browser — 插件浏览器</h2>
+<p class="subtitle" style="margin-top: 0;">左栏下半部分 (2*) ，插件目录与拖放入口</p>
+
+<div class="section">
+  <p style="color: #8899aa; font-size: 13px; margin-bottom: 12px;">
+    用途: 浏览所有可用插件的目录，拖放或点击添加到 DAG 管线<br>
+    <strong>不包含参数编辑功能</strong> — 参数编辑在 DAG 节点选中后进行
+  </p>
+</div>
+
+<h3>Plugin Browser 完整布局</h3>
+
+<div class="mockup">
+  <div class="mockup-body">
+    <div style="background: #1a1a2e; border-radius: 6px; overflow: hidden; font-family: 'Segoe UI', sans-serif; color: #e0e0e0; max-width: 320px;">
+      <!-- Header -->
+      <div style="display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; border-bottom: 1px solid #0f3460;">
+        <span style="font-size: 10px; font-weight: 600; color: #8899aa; letter-spacing: 0.5px;">🔌 PLUGINS</span>
+        <span style="font-size: 9px; color: #4a6fa5; cursor: pointer;">14 available</span>
+      </div>
+      <!-- Search + Category -->
+      <div style="padding: 6px 8px; display: flex; gap: 4px; border-bottom: 1px solid #0f3460;">
+        <input placeholder="Search plugins..." style="flex: 1; background: #16213e; border: 1px solid #0f3460; border-radius: 3px; padding: 3px 6px; color: #e0e0e0; font-size: 10px;">
+        <select style="background: #16213e; border: 1px solid #0f3460; border-radius: 3px; color: #8899aa; font-size: 10px; padding: 3px 4px;">
+          <option>All</option>
+        </select>
+      </div>
+      <!-- Plugin Cards -->
+      <div style="padding: 6px 8px; overflow-y: auto; max-height: 280px;">
+        <div style="display: flex; flex-direction: column; gap: 4px;">
+          <!-- Card 1 -->
+          <div draggable="true" style="background: #16213e; border-radius: 4px; padding: 6px 8px; border: 1px solid transparent; cursor: grab; display: flex; gap: 8px; align-items: flex-start;">
+            <div style="width: 28px; height: 28px; background: #2a1a4a; border-radius: 4px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 14px;">🔩</div>
+            <div style="flex: 1; min-width: 0;">
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <span style="font-size: 11px; font-weight: 600;">Transform</span>
+                <span style="font-size: 8px; color: #556677;">v1.0</span>
+                <span style="margin-left: auto; background: #2a3a1a; color: #8aba6a; border-radius: 2px; padding: 0 5px; font-size: 8px;">Adjust</span>
+              </div>
+              <div style="font-size: 9px; color: #667788; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Geometric transform: rotate, crop, flip...</div>
+            </div>
+          </div>
+          <!-- Card 2 -->
+          <div draggable="true" style="background: #16213e; border-radius: 4px; padding: 6px 8px; border: 1px solid transparent; cursor: grab; display: flex; gap: 8px; align-items: flex-start;">
+            <div style="width: 28px; height: 28px; background: #1a2a4a; border-radius: 4px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 14px;">🎨</div>
+            <div style="flex: 1; min-width: 0;">
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <span style="font-size: 11px; font-weight: 600;">Colorspace</span>
+                <span style="font-size: 8px; color: #556677;">v1.0</span>
+                <span style="margin-left: auto; background: #2a3a1a; color: #8aba6a; border-radius: 2px; padding: 0 5px; font-size: 8px;">Adjust</span>
+              </div>
+              <div style="font-size: 9px; color: #667788; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Convert between color spaces, transfer functions</div>
+            </div>
+          </div>
+          <!-- Card 3: selected -->
+          <div draggable="true" style="background: rgba(74,111,165,0.08); border-radius: 4px; padding: 6px 8px; border: 1px solid #4a6fa5; cursor: grab; display: flex; gap: 8px; align-items: flex-start;">
+            <div style="width: 28px; height: 28px; background: #1a2a1a; border-radius: 4px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 14px;">☀️</div>
+            <div style="flex: 1; min-width: 0;">
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <span style="font-size: 11px; font-weight: 600;">Exposure</span>
+                <span style="font-size: 8px; color: #556677;">v1.0</span>
+                <span style="margin-left: auto; background: #2a3a1a; color: #8aba6a; border-radius: 2px; padding: 0 5px; font-size: 8px;">Adjust</span>
+              </div>
+              <div style="font-size: 9px; color: #667788; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">EV compensation, highlight/shadow recovery</div>
+            </div>
+          </div>
+          <!-- Card 4 -->
+          <div draggable="true" style="background: #16213e; border-radius: 4px; padding: 6px 8px; border: 1px solid transparent; cursor: grab; display: flex; gap: 8px; align-items: flex-start;">
+            <div style="width: 28px; height: 28px; background: #4a1a1a; border-radius: 4px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 14px;">🧠</div>
+            <div style="flex: 1; min-width: 0;">
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <span style="font-size: 11px; font-weight: 600;">AI Denoise</span>
+                <span style="font-size: 8px; color: #556677;">v1.0</span>
+                <span style="margin-left: auto; background: #3a1a2a; color: #da6a8a; border-radius: 2px; padding: 0 5px; font-size: 8px;">AI</span>
+              </div>
+              <div style="font-size: 9px; color: #667788; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Neural network based noise reduction</div>
+            </div>
+          </div>
+          <!-- Card 5 -->
+          <div draggable="true" style="background: #16213e; border-radius: 4px; padding: 6px 8px; border: 1px solid transparent; cursor: grab; display: flex; gap: 8px; align-items: flex-start;">
+            <div style="width: 28px; height: 28px; background: #1a2a3a; border-radius: 4px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 14px;">📷</div>
+            <div style="flex: 1; min-width: 0;">
+              <div style="display: flex; align-items: center; gap: 6px;">
+                <span style="font-size: 11px; font-weight: 600;">RAW Input</span>
+                <span style="font-size: 8px; color: #556677;">v1.0</span>
+                <span style="margin-left: auto; background: #1a2a3a; color: #6a8ada; border-radius: 2px; padding: 0 5px; font-size: 8px;">Input</span>
+              </div>
+              <div style="font-size: 9px; color: #667788; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">RAW demosaic, white balance, denoise</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section" style="margin-top: 16px;">
+  <h3>关键设计决策</h3>
+  <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+    <tr><td style="padding: 8px 12px; border-bottom: 1px solid #0f3460;"><b>插件卡片展示</b></td><td style="padding: 8px 12px; border-bottom: 1px solid #0f3460;">图标(28×28) + 名称/版本 + 分类标签 + 描述(单行省略)</td></tr>
+    <tr><td style="padding: 8px 12px; border-bottom: 1px solid #0f3460;"><b>搜索/筛选</b></td><td style="padding: 8px 12px; border-bottom: 1px solid #0f3460;">实时文本搜索 + 分类下拉筛选</td></tr>
+    <tr><td style="padding: 8px 12px; border-bottom: 1px solid #0f3460;"><b>添加到 DAG</b></td><td style="padding: 8px 12px; border-bottom: 1px solid #0f3460;">两种方式: ① 拖拽卡片到 DAG 画布; ② 点击卡片 + DAG 右键菜单 "Add Node"</td></tr>
+    <tr><td style="padding: 8px 12px; border-bottom: 1px solid #0f3460;"><b>参数编辑位置</b></td><td style="padding: 8px 12px; border-bottom: 1px solid #0f3460;">❓ 需要确认 — 见下方</td></tr>
+  </table>
+</div>
+
+<div class="section" style="margin-top: 16px;">
+  <h3>❓ 插件参数编辑面板的位置</h3>
+  <p style="font-size: 12px; color: #8899aa;">用户在 DAG 中双击/选中某个节点时，参数编辑面板出现在哪里？</p>
+  <div class="options">
+    <div class="option" data-choice="params-inline" onclick="toggleSelect(this)">
+      <div class="letter">A</div>
+      <div class="content">
+        <h3>右栏 DAG 内嵌参数面板</h3>
+        <p>选中 DAG 节点时，Pipeline Editor 区域右侧(split)或下方显示参数面板。Batch 区域临时隐藏或缩小。</p>
+      </div>
+    </div>
+    <div class="option" data-choice="params-floating" onclick="toggleSelect(this)">
+      <div class="letter">B</div>
+      <div class="content">
+        <h3>浮动参数面板</h3>
+        <p>点击节点时弹出浮动窗口/抽屉，可拖拽移动。类似 VS Code 的设置面板。</p>
+      </div>
+    </div>
+    <div class="option" data-choice="params-right" onclick="toggleSelect(this)">
+      <div class="letter">C</div>
+      <div class="content">
+        <h3>专用右参数栏（切换 Batch）</h3>
+        <p>右栏上半部分在 Pipeline Editor ↔ 参数面板 之间切换。下半部分始终为 Batch。</p>
+      </div>
+    </div>
+    <div class="option" data-choice="params-dagnode" onclick="toggleSelect(this)">
+      <div class="letter">D</div>
+      <div class="content">
+        <h3>DAG 节点内联展开</h3>
+        <p>双击节点时，节点在画布上展开显示参数控件。类似节点编辑器的弹出式扩展。</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section" style="margin-top: 24px;">
+  <div style="padding: 20px; background: #1a1a2e; border-radius: 8px; border: 1px solid #0f3460;">
+    <h3 style="margin-top: 0; margin-bottom: 4px;">✏️ 自定义输入</h3>
+    <p style="font-size: 12px; color: #8899aa; margin-bottom: 16px; margin-top: 0;">有其他想法？在此输入</p>
+    <div style="display: flex; flex-direction: column; gap: 10px;">
+      <textarea id="ci3_text" rows="3" placeholder="..." style="width: 100%; background: #0d0d1a; border: 1px solid #0f3460; border-radius: 4px; padding: 8px 10px; color: #e0e0e0; font-size: 13px; font-family: inherit; resize: vertical; box-sizing: border-box;"></textarea>
+      <div id="ci3_status" style="font-size: 12px; color: #4a6fa5; min-height: 20px; display: none;"></div>
+      <button onclick="submitCI3()" style="background: #4a6fa5; border: none; border-radius: 4px; padding: 10px 24px; color: white; font-size: 14px; font-weight: 500; cursor: pointer; align-self: flex-end;">提交</button>
+    </div>
+  </div>
+</div>
+
+<script>
+window.submitCI3 = function() {
+  var t = document.getElementById('ci3_text');
+  var text = t.value.trim();
+  if (!text) {
+    var s = document.getElementById('ci3_status');
+    s.textContent = '⚠️ 请输入内容'; s.style.color = '#d46a6a'; s.style.display = 'block';
+    setTimeout(function(){ s.style.display = 'none'; }, 3000);
+    return;
+  }
+  if (window.brainstorm && window.brainstorm.send) {
+    window.brainstorm.send({ type: 'custom_input', question: 'plugin-params', text: text });
+  }
+  var s = document.getElementById('ci3_status');
+  s.textContent = '✅ 已提交: "' + text.substring(0, 60) + (text.length > 60 ? '..."' : '"');
+  s.style.color = '#4a6fa5'; s.style.display = 'block';
+  t.value = '';
+  setTimeout(function(){ s.style.display = 'none'; }, 4000);
+};
+</script>

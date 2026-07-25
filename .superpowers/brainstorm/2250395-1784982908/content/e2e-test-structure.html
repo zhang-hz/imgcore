@@ -1,0 +1,273 @@
+<h2>📝 测试用例文件结构 + 实际操作流程</h2>
+<p class="subtitle">Playwright + tauri-driver 实现方式</p>
+
+<h3>一、测试文件组织</h3>
+
+<div style="background: #f5f5f5; padding: 12px; border-radius: 6px; font-family: monospace; font-size: 12px; line-height: 1.6;">
+frontend/
+├── e2e/
+│   ├── <strong style="color:#1565C0;">playwright.config.ts</strong>       # 全局配置
+│   ├── <strong style="color:#1565C0;">global-setup.ts</strong>           # 构建+启动 Tauri app
+│   ├── <strong style="color:#1565C0;">global-teardown.ts</strong>        # 关闭 app + 生成报告
+│   ├── <strong style="color:#1565C0;">fixtures/</strong>
+│   │   ├── test-images/          # E2E 专用测试图片
+│   │   └── test-pipelines/       # 测试用管道模板
+│   ├── <strong style="color:#1565C0;">watchdog/</strong>
+│   │   ├── <strong style="color:#FF9800;">Watchdog.ts</strong>              # 六路监控器主类
+│   │   ├── <strong style="color:#FF9800;">ConsoleMonitor.ts</strong>        # M1
+│   │   ├── <strong style="color:#FF9800;">ProcessMonitor.ts</strong>         # M2
+│   │   ├── <strong style="color:#FF9800;">TimeoutWatchdog.ts</strong>         # M3
+│   │   ├── <strong style="color:#FF9800;">DOMMonitor.ts</strong>             # M4
+│   │   ├── <strong style="color:#FF9800;">LogKeywordMonitor.ts</strong>       # M5
+│   │   └── <strong style="color:#FF9800;">BehaviorMonitor.ts</strong>          # M6
+│   ├── <strong style="color:#1565C0;">helpers/</strong>
+│   │   ├── <strong style="color:#1565C0;">app.ts</strong>                  # 启动/停止/截图
+│   │   ├── <strong style="color:#1565C0">assertions.ts</strong>            # 自定义断言
+│   │   └── <strong style="color:#1565C0">degradation.ts</strong>           # 降级检测辅助
+│   └── <strong style="color:#4CAF50;">specs/</strong>                     # 22 个测试文件
+│       ├── A1_app.spec.ts
+│       ├── A2_file.spec.ts
+│       ├── A3_filmstrip.spec.ts
+│       ├── A4_preview.spec.ts
+│       ├── A5_pipeline.spec.ts
+│       ├── A6_params.spec.ts
+│       ├── A7_override.spec.ts
+│       ├── A8_plugin.spec.ts
+│       ├── A9_batch.spec.ts
+│       ├── B1_schema.spec.ts
+│       ├── B2_pipeline_val.spec.ts
+│       ├── B3_runtime.spec.ts
+│       ├── B4_prebatch.spec.ts
+│       ├── C1_visual_result.spec.ts
+│       ├── C2_compute_result.spec.ts
+│       ├── C3_composition.spec.ts
+│       ├── C4_override_result.spec.ts
+│       ├── C5_output_file.spec.ts
+│       ├── C6_error_result.spec.ts
+│       ├── D1_error_recovery.spec.ts
+│       ├── D2_edge_cases.spec.ts
+│       └── Z1_degradation.spec.ts
+</div>
+
+<h3 style="margin-top: 20px;">二、核心实现 — Watchdog 集成到 Playwright</h3>
+
+<div style="background: #0F172A; color: white; padding: 12px; border-radius: 6px; font-family: monospace; font-size: 11px; line-height: 1.5;">
+<strong style="color:#4CAF50;">// e2e/watchdog/Watchdog.ts</strong>
+
+export class Watchdog {
+  monitors: Monitor[];
+  onTerminate: (reason: TerminateReason) =&gt; void;
+
+  <span style="color:#FF9800;">// 启动所有监控器</span>
+  start() {
+    this.monitors.forEach(m =&gt; m.start());
+  }
+
+  <span style="color:#FF9800;">// 监控器触发终止</span>
+  trigger(reason: TerminateReason) {
+    <span style="color:#FF9800;">// 1. 确定终止等级 (HARD/SOFT/CONTINUE)</span>
+    <span style="color:#FF9800;">// 2. 截图现场 (失败快照)</span>
+    <span style="color:#FF9800;">// 3. 保存 DOM 快照</span>
+    <span style="color:#FF9800;">// 4. 收集 Console 日志 (前 100 条)</span>
+    <span style="color:#FF9800;">// 5. 终止测试 / 或标记</span>
+    <span style="color:#FF9800;">// 6. 输出错误报告</span>
+    this.onTerminate(reason);
+  }
+
+  <span style="color:#FF9800;">// 停止所有监控器</span>
+  stop() {
+    this.monitors.forEach(m =&gt; m.stop());
+  }
+}
+</div>
+
+<h3 style="margin-top: 16px;">三、测试用例代码示例</h3>
+
+<div style="background: #f5f5f5; padding: 12px; border-radius: 6px; font-family: monospace; font-size: 11px; line-height: 1.5;">
+<strong style="color:#4CAF50;">// e2e/specs/A5_pipeline.spec.ts</strong>
+import { test, expect } from '../helpers/app';
+
+test.describe(<span style="color:#1565C0;">'管道编辑器 — 添加曝光度节点并调整参数'</span>, () =&gt; {
+
+  test(<span style="color:#1565C0;">'用户拖入曝光度节点 → 参数面板显示 → 滑块调整 → 预览更新'</span>, async ({ page, watchdog }) =&gt; {
+
+    <span style="color:#888;">// ─── 前提: 应用中已打开测试图片 ───</span>
+    await page.goto('/');
+    await page.waitForSelector('[data-testid="filmstrip"]');
+
+    <span style="color:#888;">// ─── Step 1: 点击图片选中 ───</span>
+    <span style="color:#FF9800;">// watchdog 自动计时 + 监听异常</span>
+    await page.click('[data-testid="image-card-0"]');
+    await page.waitForSelector('[data-testid="preview-view"]');
+
+    <span style="color:#888;">// ─── Step 2: 打开插件浏览器 ───</span>
+    await page.click('[data-testid="open-plugin-browser"]');
+    await expect(page.locator('[data-testid="plugin-browser"]')).toBeVisible();
+
+    <span style="color:#888;">// ─── Step 3: 搜索 "exposure" ───</span>
+    await page.fill('[data-testid="plugin-search"]', 'exposure');
+    await expect(page.locator('[data-testid="plugin-card-exposure"]')).toBeVisible();
+
+    <span style="color:#888;">// ─── Step 4: 拖拽到 DAG ───</span>
+    await page.dragAndDrop(
+      '[data-testid="plugin-card-exposure"]',
+      '[data-testid="dag-canvas"]'
+    );
+    await expect(page.locator('[data-testid="dag-node"]')).toHaveCount(1);
+
+    <span style="color:#888;">// ─── Step 5: 选中节点 → 参数面板出现 ───</span>
+    await page.click('[data-testid="dag-node"]');
+    await expect(page.locator('[data-testid="parameter-panel"]')).toBeVisible();
+    await expect(page.locator('[data-testid="param-slider-exposure"]')).toBeVisible();
+
+    <span style="color:#888;">// ─── Step 6: 拖动滑块到 1.5 ───</span>
+    await page.fill('[data-testid="param-slider-exposure"]', '1.5');
+    await expect(page.locator('[data-testid="param-slider-exposure"]')).toHaveValue('1.5');
+
+    <span style="color:#888;">// ─── 🛑 降级检测: 预览应该自动更新 ───</span>
+    <span style="color:#D32F2F;">await watchdog.expectPreviewUpdated('[data-testid="preview-view"]');</span>
+
+    <span style="color:#888;">// ─── 🛑 降级检测: 控制台无错误 ───</span>
+    <span style="color:#D32F2F;">await watchdog.expectNoConsoleErrors();</span>
+
+    <span style="color:#888;">// ─── Step 7: 截图 ───</span>
+    await page.screenshot({ path: `screenshots/pipeline-exposure-done.png` });
+  });
+
+  test(<span style="color:#1565C0;">'用户连接两个节点 → 管道有效 → 可以批处理'</span>, async ({ page, watchdog }) =&gt; {
+    <span style="color:#888;">// ...</span>
+  });
+});
+</div>
+
+<h3 style="margin-top: 20px;">四、用户实际操作流程（分步展示）</h3>
+
+<div style="display: flex; gap: 12px;">
+  <div style="flex: 1; border: 1px solid #e0e0e0; border-radius: 6px; padding: 12px;">
+    <h4 style="margin: 0 0 8px 0; font-size: 13px;">🟢 场景: 全部通过</h4>
+    <div style="font-size: 11px; line-height: 1.7;">
+      <span style="color: #90CAF9;">$</span> npm run test:e2e:visible<br/>
+      <br/>
+      <span style="color: #888;">📦 Building imgcore...</span><br/>
+      <span style="color: #888;">🚀 Starting tauri-driver...</span><br/>
+      <span style="color: #888;">🖥️  Starting app with window visible</span><br/>
+      <br/>
+      <span style="color: #4CAF50;">🧪 Testing started — 308 assertions</span><br/>
+      ─────────────────────────────────<br/>
+      <br/>
+      <span style="color: #4CAF50;">✅ A1_app.spec.ts ............. 7/7 (4.2s)</span><br/>
+      <span style="color: #4CAF50;">✅ A2_file.spec.ts ............ 16/16 (8.1s)</span><br/>
+      <span style="color: #4CAF50;">✅ A3_filmstrip.spec.ts ....... 15/15 (7.3s)</span><br/>
+      <span style="color: #4CAF50;">✅ A4_preview.spec.ts ......... 13/13 (5.6s)</span><br/>
+      <span style="color: #4CAF50;">✅ A5_pipeline.spec.ts ........ 24/24 (12.4s)</span><br/>
+      ...<br/>
+      <span style="color: #4CAF50;">✅ Z1_degradation.spec.ts ..... 39/39 (18.2s)</span><br/>
+      <br/>
+      <span style="color: #4CAF50;">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span><br/>
+      <span style="color: #4CAF50;">✅ 308/308 passed (0 failed)</span><br/>
+      <span style="color: #4CAF50;">🛑 0 degradation detected</span><br/>
+      <span style="color: #4CAF50;">⏱️  Total: 2m 34s</span><br/>
+      <span style="color: #4CAF50;">📁 Report: e2e-report/2026-07-25T14-30/</span>
+    </div>
+  </div>
+
+  <div style="flex: 1; border: 1px solid #D32F2F; border-radius: 6px; padding: 12px; background: #FFF5F5;">
+    <h4 style="margin: 0 0 8px 0; font-size: 13px; color: #D32F2F;">🔴 场景: 触发 Watchdog 终止</h4>
+    <div style="font-size: 11px; line-height: 1.7;">
+      <span style="color: #90CAF9;">$</span> npm run test:e2e:visible<br/>
+      <br/>
+      <span style="color: #4CAF50;">✅ A1_app.spec.ts ............. 7/7</span><br/>
+      <span style="color: #4CAF50;">✅ A2_file.spec.ts ............ 16/16</span><br/>
+      <span style="color: #FF9800;">🔄 A5_pipeline.spec.ts ..... 12/24 ...</span><br/>
+      <br/>
+      <span style="color: #D32F2F;">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span><br/>
+      <span style="color: #D32F2F;">🚨 WATCHDOG TRIGGERED</span><br/>
+      <span style="color: #D32F2F;">─────────────────────────</span><br/>
+      <span style="color: #D32F2F;">Monitor:   M1 ConsoleMonitor</span><br/>
+      <span style="color: #D32F2F;">Level:     ERROR</span><br/>
+      <span style="color: #D32F2F;">File:      A5_pipeline.spec.ts</span><br/>
+      <span style="color: #D32F2F;">Step:      6/8 — 调整曝光度滑块→1.5EV</span><br/>
+      <span style="color: #D32F2F;">Message:   console.error: "Invoke</span><br/>
+      <span style="color: #D32F2F;">           failed: operator not found"</span><br/>
+      <span style="color: #D32F2F;">─────────────────────────</span><br/>
+      <span style="color: #D32F2F;">📸 Screenshot: failures/pipeline-</span><br/>
+      <span style="color: #D32F2F;">   exposure-slider.png</span><br/>
+      <span style="color: #D32F2F;">📝 Report:    e2e-report/...</span><br/>
+      <span style="color: #D32F2F;">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</span><br/>
+      <br/>
+      <span style="color: #D32F2F;">❌ 23/308 passed (1 failed)</span><br/>
+      <span style="color: #4CAF50;">🛑 0 degradation</span><br/>
+      <span style="color: #FF9800;">⏹️  Tests stopped by Watchdog</span>
+    </div>
+  </div>
+</div>
+
+<h3 style="margin-top: 16px;">五、用户视角的测试监控体验</h3>
+
+<div style="background: #0F172A; color: white; padding: 12px; border-radius: 6px; font-family: monospace; font-size: 10px; line-height: 1.5;">
+┌─────────────────────────────────────────────────────────────────────────┐
+│  👤 用户坐在电脑前                                                        │
+│                                                                          │
+│  [屏幕左上]                              [屏幕右上]                       │
+│  ┌──────────────────────────────┐       ┌──────────────────────────┐    │
+│  │  🖼️ <strong style="color:#4CAF50;">imgcore 窗口</strong>                │       │  💻 <strong style="color:#90CAF9;">终端窗口</strong>                 │    │
+│  │  (正在被自动操作)              │       │                          │    │
+│  │                              │       │  test:e2e:visible $      │    │
+│  │  ┌──── 胶片条 ────┬─预览─┐   │       │  ✅ 12/308 pass          │    │
+│  │  │ [img1] [img2]  │ 照片 │   │       │  🔄 pipeline... 15/28   │    │
+│  │  │  ⬆️ 鼠标点这里  │      │   │       │  📸 截图 captured        │    │
+│  │  │                │      │   │       │  🛑 降级: 0              │    │
+│  │  └────────────────┴──────┘   │       │                          │    │
+│  │                              │       │  [实时日志滚动...]         │    │
+│  └──────────────────────────────┘       └──────────────────────────┘    │
+│                                                                          │
+│  [屏幕左下]                              [屏幕右下]                       │
+│  ┌──────────────────────────────┐       ┌──────────────────────────┐    │
+│  │  📊 仪表盘 (可选浏览器窗口)    │       │  📝 测试日志 (第二个终端)   │    │
+│  │  · 进度条                     │       │                          │    │
+│  │  · 实时截图流                 │       │  [watchdog] M1 监控启动  │    │
+│  │  · 降级告警面板               │       │  [watchdog] M2 进程健康  │    │
+│  │  · 测试历史记录               │       │  [tauri] 后端日志流      │    │
+│  └──────────────────────────────┘       └──────────────────────────┘    │
+</div>
+
+<h3 style="margin-top: 16px;">六、测试配置</h3>
+
+<div style="background: #f5f5f5; padding: 12px; border-radius: 6px; font-family: monospace; font-size: 11px; line-height: 1.5;">
+<strong style="color:#4CAF50;">// e2e/playwright.config.ts</strong>
+import { defineConfig } from '@playwright/test';
+
+export default defineConfig({
+  testDir: './e2e/specs',
+  timeout: 60_000,                <span style="color:#888;">// 单测试最大 60s</span>
+  expect: { timeout: 10_000 },
+  fullyParallel: false,           <span style="color:#888;">// E2E 串行操作一个窗口</span>
+  retries: 0,                     <span style="color:#888;">// Watchdog 触发不重试</span>
+
+  use: {
+    baseURL: 'tauri://localhost',
+    <span style="color:#888;">// 每步截图 (Watchdog 会触发额外截图)</span>
+    screenshot: 'on',
+    <span style="color:#888;">// 失败时留录像</span>
+    video: 'retain-on-failure',
+    <span style="color:#888;">// 首次失败录 trace</span>
+    trace: 'on-first-retry',
+  },
+
+  <span style="color:#888;">// 自定义 Watchdog fixture</span>
+  projects: [{
+    name: 'imgcore-e2e',
+    testDir: './e2e/specs',
+  }],
+});
+</div>
+
+<div style="margin-top: 16px; padding: 12px; background: #E3F2FD; border-radius: 6px;">
+  <p style="margin: 0; font-size: 12px; color: #1565C0;">
+    <strong>✅ 接下来继续展开：</strong><br/>
+    1. 具体每个监控器 (M1-M6) 的 Playwright 实现代码<br/>
+    2. 降级检测引擎的详细规则（什么时候判定为降级）<br/>
+    3. package.json 脚本 + CI 集成方案<br/>
+    4. 构建产物版本管理与测试版本挂勾方案
+  </p>
+</div>
