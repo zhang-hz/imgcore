@@ -12,3 +12,6 @@ tracing = { workspace = true }
 
 jsonschema = { version = "0.17", default-features = false, features = ["resolve-http", "resolve-file"] }
 schemars = { version = "0.8", features = ["derive"] }
+
+[dev-dependencies]
+proptest = { workspace = true }
