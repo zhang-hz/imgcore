@@ -1,0 +1,35 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install deps
+        run: sudo apt-get update && sudo apt-get install -y lcms2-dev libraw-dev libjxl-dev libheif-dev libdav1d-dev libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build frontend
+        working-directory: ./frontend
+        run: |
+          npm ci
+          npm run build
+      - name: Build Tauri release
+        run: cargo tauri build
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: imgcore-${{ runner.os }}
+          path: |
+            crates/imgcore-tui/target/release/bundle/*/
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            crates/imgcore-tui/target/release/bundle/appimage/*.AppImage
+            crates/imgcore-tui/target/release/bundle/deb/*.deb

@@ -1,0 +1,57 @@
+name: CI E2E
+on:
+  pull_request:
+    paths:
+      - 'frontend/**'
+      - 'crates/imgcore-tui/**'
+      - 'crates/imgcore-ops-builtin/**'
+      - 'Cargo.toml'
+      - '.github/workflows/ci-e2e.yml'
+  workflow_dispatch:
+jobs:
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install system deps
+        run: sudo apt-get update && sudo apt-get install -y lcms2-dev libraw-dev libjxl-dev libheif-dev libdav1d-dev libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libxkbcommon-dev
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+        working-directory: ./frontend
+      - name: Install Playwright + tauri-driver
+        run: |
+          npx playwright install chromium
+          cargo install tauri-driver
+      - name: Build app
+        run: cargo build --release -p imgcore-tui
+      - name: Start tauri-driver
+        run: |
+          tauri-driver --port 4444 &
+          sleep 3
+      - name: Run E2E tests
+        id: e2e
+        working-directory: ./frontend
+        run: npm run test:e2e:ci
+        continue-on-error: true
+      - name: Upload E2E artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report-${{ github.sha }}
+          path: |
+            frontend/e2e-report/
+            frontend/test-results/
+          retention-days: 14
+      - name: Check E2E result
+        if: steps.e2e.outcome != 'success'
+        run: |
+          echo "❌ E2E tests failed!"
+          echo "📁 Download artifacts for detailed report"
+          exit 1
