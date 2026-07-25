@@ -1,6 +1,4 @@
-const LOG_LEVELS = { DEBUG: 0, INFO: 1, WARN: 2, ERROR: 3 } as const;
-
-type LogLevel = keyof typeof LOG_LEVELS;
+type LogLevel = 'DEBUG' | 'INFO' | 'WARN' | 'ERROR';
 
 class Logger {
   private prefix = '[imgcore]';
