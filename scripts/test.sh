@@ -8,7 +8,8 @@ log_section
 log_info "🧪 imgcore test suite"
 log_section
 
-case "${1:-all}" in
+arg="${1#--}"
+case "${arg:-all}" in
   rust)
     log_step "Rust tests"
     cargo test --workspace
