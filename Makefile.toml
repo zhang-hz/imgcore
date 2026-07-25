@@ -1,0 +1,71 @@
+[tasks.dev]
+description = "Start development mode (backend + frontend)"
+command = "scripts/dev.sh"
+
+[tasks.dev-frontend]
+description = "Start frontend dev server only"
+command = "bash"
+args = ["-c", "scripts/dev.sh --frontend-only"]
+
+[tasks.check]
+description = "Run full quality check"
+command = "scripts/check.sh"
+
+[tasks.check-quick]
+description = "Quick check (skip format and lint)"
+command = "bash"
+args = ["-c", "SKIP_FMT=true SKIP_CLIPPY=true SKIP_LINT=true ./scripts/check.sh"]
+
+[tasks.test]
+description = "Run all tests"
+command = "scripts/test.sh"
+
+[tasks.test-rust]
+description = "Run Rust tests only"
+command = "scripts/test.sh rust"
+
+[tasks.test-frontend]
+description = "Run frontend tests only"
+command = "scripts/test.sh frontend"
+
+[tasks.test-no-tauri]
+description = "Run non-Tauri tests"
+command = "scripts/test.sh no-tauri"
+
+[tasks.test-fuzz]
+description = "Run fuzz tests"
+command = "scripts/test.sh fuzz"
+
+[tasks.clean]
+description = "Clean build artifacts"
+command = "scripts/clean.sh"
+
+[tasks.clean-deep]
+description = "Deep clean including node_modules"
+command = "bash"
+args = ["-c", "CLEAN_DEEP=true ./scripts/clean.sh"]
+
+[tasks.e2e]
+description = "Build app and run E2E tests"
+dependencies = ["build-release"]
+command = "bash"
+args = ["-c", "cd frontend && npm run test:e2e"]
+
+[tasks.e2e-ui]
+description = "Run E2E tests with Playwright UI dashboard"
+command = "bash"
+args = ["-c", "cd frontend && npm run test:e2e:ui"]
+
+[tasks.e2e-ci]
+description = "Run E2E tests in CI mode"
+dependencies = ["build-release"]
+command = "bash"
+args = ["-c", "cd frontend && npm run test:e2e:ci"]
+
+[tasks.release]
+description = "Build release artifacts"
+command = "scripts/release.sh"
+
+[tasks.build-release]
+description = "Build imgcore release binary"
+command = "cargo build --release -p imgcore-tui"
