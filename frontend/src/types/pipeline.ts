@@ -1,6 +1,6 @@
 import type { OperatorInstance } from './operator';
 
-export type PipelineId = string;
+export type PipelineId = string | null;
 
 export interface PipelineNode {
   id: string;
