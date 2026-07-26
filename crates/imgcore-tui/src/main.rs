@@ -45,6 +45,10 @@ fn main() {
                     imgcore_tui::commands::geocode_search,
                     // New v2 commands
                     imgcore_tui::commands::system::system_ping,
+                    imgcore_tui::commands::files::files_list,
+                    imgcore_tui::commands::files::files_add,
+                    imgcore_tui::commands::files::files_remove,
+                    imgcore_tui::commands::files::files_read,
                 ])
                 .run(tauri::generate_context!())
                 .expect("error while running imgcore");
