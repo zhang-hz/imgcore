@@ -55,6 +55,10 @@ fn main() {
                     imgcore_tui::commands::files::files_set_rating,
                     imgcore_tui::commands::files::files_set_tags,
                     imgcore_tui::commands::files::files_open_dialog,
+                    // v2 operators
+                    imgcore_tui::commands::operators::operators_list,
+                    imgcore_tui::commands::operators::operators_categories,
+                    imgcore_tui::commands::operators::operators_schema,
                 ])
                 .run(tauri::generate_context!())
                 .expect("error while running imgcore");
