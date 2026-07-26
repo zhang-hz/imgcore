@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, type ReactNode } from 'react';
+import { useState, useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { makeStyles, tokens } from '@fluentui/react-components';
 import { Splitter } from './Splitter';
 
@@ -23,6 +23,8 @@ const useStyles = makeStyles({
     display: 'flex',
     flexDirection: 'column',
     background: tokens.colorNeutralBackground1,
+  },
+  panelAnimating: {
     transition: 'width 200ms ease',
   },
   collapsed: {
@@ -68,6 +70,8 @@ export function ResizablePanel({
 
   const [internalCollapsed, setInternalCollapsed] = useState(false);
   const [size, setSize] = useState(getSavedSize);
+  const [isAnimating, setIsAnimating] = useState(false);
+  const dragCount = useRef(0);
 
   const collapsed = isControlled ? controlledCollapsed : internalCollapsed;
 
@@ -80,6 +84,8 @@ export function ResizablePanel({
 
   const handleResize = useCallback(
     (delta: number) => {
+      dragCount.current++;
+      setIsAnimating(false);
       setSize((prev) => {
         const next = side === 'left' ? prev + delta : prev - delta;
         return Math.max(minSize, Math.min(maxSize, next));
@@ -90,6 +96,7 @@ export function ResizablePanel({
 
   const handleCollapseToggle = useCallback(() => {
     const next = !collapsed;
+    setIsAnimating(true);
     if (!isControlled) {
       setInternalCollapsed(next);
     }
@@ -119,7 +126,7 @@ export function ResizablePanel({
   return (
     <div className={styles.container}>
       {side === 'right' && <Splitter onResize={handleResize} />}
-      <div className={styles.panel} style={{ width: size, minWidth: minSize }}>
+      <div className={`${styles.panel} ${isAnimating ? styles.panelAnimating : ''}`} style={{ width: size, minWidth: minSize }}>
         {children}
       </div>
       {side === 'left' && <Splitter onResize={handleResize} />}
