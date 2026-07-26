@@ -1,72 +1,72 @@
-import { makeStyles, tokens, Tag, TagGroup, Input } from '@fluentui/react-components';
-import { Dismiss12Regular } from '@fluentui/react-icons';
-import type { FunctionComponent } from 'react';
+import { useCallback } from 'react';
+import { makeStyles } from '@fluentui/react-components';
 import { useFilmstripStore } from '../../stores/useFilmstripStore';
-import type { FilterMode } from '../../stores/useFilmstripStore';
 
 const useStyles = makeStyles({
-  root: {
+  filterBar: {
     display: 'flex',
-    flexDirection: 'column',
-    padding: `0 ${tokens.spacingHorizontalS}`,
-    gap: tokens.spacingVerticalXS,
-    borderBottom: `1px solid ${tokens.colorNeutralStroke1}`,
-    paddingTop: tokens.spacingVerticalXS,
-    paddingBottom: tokens.spacingVerticalXS,
-    flexShrink: 0,
+    gap: '6px',
+    padding: '6px var(--spacing-m)',
+    alignItems: 'center',
   },
-  tags: {
-    display: 'flex',
-    gap: tokens.spacingHorizontalXS,
-    flexWrap: 'wrap',
+  searchInput: {
+    flex: 1,
+    height: '26px',
+    padding: '0 8px',
+    fontSize: 'var(--fontSizeCaption1)',
+    background: 'var(--neutralBg2)',
+    color: 'var(--neutralFg1)',
+    border: '1px solid var(--neutralStroke1)',
+    borderRadius: 'var(--radiusMedium)',
+    outline: 'none',
   },
-  search: {
-    width: '100%',
+  typeSelect: {
+    width: '80px',
+    height: '26px',
+    fontSize: 'var(--fontSizeCaption1)',
+    background: 'var(--neutralBg2)',
+    color: 'var(--neutralFg2)',
+    border: '1px solid var(--neutralStroke1)',
+    borderRadius: 'var(--radiusMedium)',
+    padding: '0 4px',
+    outline: 'none',
   },
 });
 
-const FILTERS: { value: FilterMode; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'starred', label: 'Starred' },
-  { value: 'recent', label: 'Recent' },
-];
-
-export const FilterBar: FunctionComponent = () => {
+export function FilterBar() {
   const styles = useStyles();
-  const filterMode = useFilmstripStore((s) => s.filterMode);
-  const setFilterMode = useFilmstripStore((s) => s.setFilterMode);
-  const searchQuery = useFilmstripStore((s) => s.searchQuery);
-  const setSearchQuery = useFilmstripStore((s) => s.setSearchQuery);
+  const filterText = useFilmstripStore((s) => s.filterText);
+  const filterType = useFilmstripStore((s) => s.filterType);
+  const setFilter = useFilmstripStore((s) => s.setFilter);
+  const setFilterType = useFilmstripStore((s) => s.setFilterType);
+
+  // Debounced search
+  const handleSearch = useCallback((() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    return (e: React.ChangeEvent<HTMLInputElement>) => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => setFilter(e.target.value), 300);
+    };
+  })(), [setFilter]);
 
   return (
-    <div className={styles.root}>
-      <div className={styles.tags}>
-        <TagGroup>
-          {FILTERS.map((f) => (
-            <Tag
-              key={f.value}
-              size="small"
-              appearance={filterMode === f.value ? 'filled' : 'outline'}
-              onClick={() => setFilterMode(f.value)}
-              style={{ cursor: 'pointer' }}
-            >
-              {f.label}
-              {filterMode === f.value && (
-                <Dismiss12Regular
-                  onClick={(e) => { e.stopPropagation(); setFilterMode('all'); }}
-                />
-              )}
-            </Tag>
-          ))}
-        </TagGroup>
-      </div>
-      <Input
-        className={styles.search}
-        size="small"
-        placeholder="Search files..."
-        value={searchQuery}
-        onChange={(_e) => setSearchQuery((_e.target as HTMLInputElement).value)}
+    <div className={styles.filterBar}>
+      <input
+        className={styles.searchInput}
+        type="text"
+        placeholder="Search..."
+        defaultValue={filterText}
+        onChange={handleSearch}
       />
+      <select
+        className={styles.typeSelect}
+        value={filterType}
+        onChange={(e) => setFilterType(e.target.value as 'all' | 'image' | 'raw')}
+      >
+        <option value="all">All</option>
+        <option value="image">Image</option>
+        <option value="raw">RAW</option>
+      </select>
     </div>
   );
-};
+}

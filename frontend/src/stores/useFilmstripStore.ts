@@ -50,6 +50,8 @@ export interface FilmstripState {
   loadThumbnails: (ids: string[], size: ThumbnailSize) => Promise<void>;
   setSort: (by: string, order: string) => void;
   setFilter: (text: string) => void;
+  setFilterType: (type: 'all' | 'image' | 'raw') => void;
+  setActiveGroup: (id: string | null) => void;
 
   loadGroups: () => Promise<void>;
   createGroup: (name: string) => Promise<void>;
@@ -138,6 +140,10 @@ export const useFilmstripStore = create<FilmstripState>()(
     }),
 
     setFilter: (text) => set({ filterText: text }),
+
+    setFilterType: (type) => set({ filterType: type }),
+
+    setActiveGroup: (id) => set({ activeGroupId: id }),
 
     loadGroups: async () => {
       try {

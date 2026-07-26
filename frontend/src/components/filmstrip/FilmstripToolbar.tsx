@@ -1,46 +1,94 @@
-import { makeStyles, tokens, Toolbar, ToolbarButton } from '@fluentui/react-components';
-import {
-  ArrowSort20Regular,
-  Search20Regular,
-  Settings20Regular,
-} from '@fluentui/react-icons';
-import type { FunctionComponent } from 'react';
+import { useCallback } from 'react';
+import { makeStyles } from '@fluentui/react-components';
+import { useAppStore } from '../../stores/useAppStore';
+import { useFilmstripStore } from '../../stores/useFilmstripStore';
+import { filesApi } from '../../api/files';
 
 const useStyles = makeStyles({
-  root: {
+  toolbar: {
+    display: 'flex',
+    gap: 'var(--spacing-xs)',
+    padding: '6px var(--spacing-m)',
+    alignItems: 'center',
+  },
+  importBtn: {
+    padding: '3px 10px',
+    fontSize: 'var(--fontSizeCaption1)',
+    background: 'var(--brandFg1)',
+    color: 'var(--neutralFg1)',
+    border: 'none',
+    borderRadius: 'var(--radiusMedium)',
+    cursor: 'pointer',
+    fontWeight: 500,
+    ':hover': { opacity: 0.9 },
+  },
+  clearBtn: {
+    padding: '3px 8px',
+    fontSize: 'var(--fontSizeCaption1)',
+    background: 'transparent',
+    color: 'var(--neutralFg2)',
+    border: 'none',
+    borderRadius: 'var(--radiusMedium)',
+    cursor: 'pointer',
+    ':hover': { background: 'var(--neutralBg3)' },
+  },
+  spacer: { flex: 1 },
+  sortBtn: {
+    padding: '3px 8px',
+    fontSize: 'var(--fontSizeCaption1)',
+    background: 'transparent',
+    color: 'var(--neutralFg2)',
+    border: 'none',
+    borderRadius: 'var(--radiusMedium)',
+    cursor: 'pointer',
     display: 'flex',
     alignItems: 'center',
-    padding: `0 ${tokens.spacingHorizontalS}`,
-    borderBottom: `1px solid ${tokens.colorNeutralStroke1}`,
-    minHeight: 'var(--toolbar-height)',
-    flexShrink: 0,
-  },
-  spacer: {
-    flex: 1,
+    gap: 'var(--spacing-xs)',
+    ':hover': { background: 'var(--neutralBg3)' },
   },
 });
 
-export interface FilmstripToolbarProps {
-  onSortToggle?: () => void;
-  onSearchToggle?: () => void;
-}
-
-export const FilmstripToolbar: FunctionComponent<FilmstripToolbarProps> = ({
-  onSortToggle,
-  onSearchToggle,
-}) => {
+export function FilmstripToolbar() {
   const styles = useStyles();
+  const addFilePaths = useAppStore((s) => s.addFilePaths);
+  const removeFilesById = useAppStore((s) => s.removeFilesById);
+  const selectedFileIds = useAppStore((s) => s.selectedFileIds);
+  const sortBy = useFilmstripStore((s) => s.sortBy);
+  const setSort = useFilmstripStore((s) => s.setSort);
+
+  const handleImport = useCallback(async () => {
+    try {
+      const paths = await filesApi.openDialog(true);
+      if (paths.length > 0) {
+        await addFilePaths(paths);
+      }
+    } catch {
+      // Dialog cancelled or API error
+    }
+  }, [addFilePaths]);
+
+  const handleClear = useCallback(() => {
+    if (selectedFileIds.size > 0) {
+      removeFilesById(Array.from(selectedFileIds));
+    }
+  }, [selectedFileIds, removeFilesById]);
+
+  const toggleSort = useCallback(() => {
+    setSort(sortBy, 'asc');
+  }, [sortBy, setSort]);
 
   return (
-    <div className={styles.root}>
-      <Toolbar size="small">
-        <ToolbarButton icon={<ArrowSort20Regular />} onClick={onSortToggle} title="Sort" />
-        <ToolbarButton icon={<Search20Regular />} onClick={onSearchToggle} title="Search" />
-      </Toolbar>
+    <div className={styles.toolbar}>
+      <button className={styles.importBtn} onClick={handleImport}>
+        📂 Import
+      </button>
+      <button className={styles.clearBtn} onClick={handleClear} disabled={selectedFileIds.size === 0}>
+        Clear
+      </button>
       <div className={styles.spacer} />
-      <Toolbar size="small">
-        <ToolbarButton icon={<Settings20Regular />} title="Filmstrip settings" />
-      </Toolbar>
+      <button className={styles.sortBtn} onClick={toggleSort}>
+        Sort ▾
+      </button>
     </div>
   );
-};
+}

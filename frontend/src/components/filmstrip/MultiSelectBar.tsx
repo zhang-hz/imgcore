@@ -1,58 +1,48 @@
-import { makeStyles, tokens, Button, Text } from '@fluentui/react-components';
-import { SelectAllOff24Regular, Delete24Regular } from '@fluentui/react-icons';
-import type { FunctionComponent } from 'react';
-import { useFilmstripStore } from '../../stores/useFilmstripStore';
+import { makeStyles } from '@fluentui/react-components';
+import { useAppStore } from '../../stores/useAppStore';
 
 const useStyles = makeStyles({
-  root: {
+  bar: {
     display: 'flex',
     alignItems: 'center',
-    padding: `0 ${tokens.spacingHorizontalS}`,
-    gap: tokens.spacingHorizontalS,
-    borderBottom: `1px solid ${tokens.colorNeutralStroke1}`,
-    minHeight: '28px',
-    backgroundColor: tokens.colorNeutralBackground1,
-    flexShrink: 0,
+    gap: 'var(--spacing-s)',
+    padding: '6px var(--spacing-m)',
+    background: 'rgba(213, 153, 0, 0.06)',
+    fontSize: 'var(--fontSizeCaption1)',
   },
   count: {
-    fontSize: tokens.fontSizeBase100,
-    color: tokens.colorNeutralForeground2,
+    color: 'var(--warningFg)',
+    fontWeight: 500,
     flex: 1,
+  },
+  actionBtn: {
+    padding: '2px 8px',
+    fontSize: '9px',
+    background: 'transparent',
+    color: 'var(--brandFg1)',
+    border: '1px solid var(--brandFg1)',
+    borderRadius: 'var(--radiusMedium)',
+    cursor: 'pointer',
+    ':hover': { background: 'rgba(71, 158, 245, 0.08)' },
   },
 });
 
-export interface MultiSelectBarProps {
-  onRemoveSelected?: (ids: string[]) => void;
-}
-
-export const MultiSelectBar: FunctionComponent<MultiSelectBarProps> = ({ onRemoveSelected }) => {
+export function MultiSelectBar() {
   const styles = useStyles();
-  const selectedIds = useFilmstripStore((s) => s.selectedIds);
-  const clearSelection = useFilmstripStore((s) => s.clearSelection);
+  const selectedFileIds = useAppStore((s) => s.selectedFileIds);
+  const sendToBatch = useAppStore((s) => s.sendToBatch);
 
-  if (selectedIds.length === 0) return null;
+  if (selectedFileIds.size === 0) return null;
 
   return (
-    <div className={styles.root}>
-      <Text className={styles.count}>{selectedIds.length} selected</Text>
-      <Button
-        size="small"
-        icon={<SelectAllOff24Regular />}
-        onClick={clearSelection}
-        title="Clear selection"
-      >
-        Clear
-      </Button>
-      {onRemoveSelected && (
-        <Button
-          size="small"
-          icon={<Delete24Regular />}
-          onClick={() => onRemoveSelected(selectedIds)}
-          title="Remove selected"
-        >
-          Remove
-        </Button>
-      )}
+    <div className={styles.bar}>
+      <span className={styles.count}>{selectedFileIds.size} images selected</span>
+      <button className={styles.actionBtn} onClick={() => { /* group action */ }}>
+        Group
+      </button>
+      <button className={styles.actionBtn} onClick={sendToBatch}>
+        Batch
+      </button>
     </div>
   );
-};
+}
