@@ -11,7 +11,6 @@ interface ImageCardProps {
   file: FileEntry;
   selected: boolean;
   multiSelected: boolean;
-  selectIndex?: number;
 }
 
 const useStyles = makeStyles({
