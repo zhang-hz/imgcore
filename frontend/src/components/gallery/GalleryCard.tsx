@@ -1,0 +1,72 @@
+import { makeStyles } from '@fluentui/react-components';
+import { useAppStore } from '../../stores/useAppStore';
+import { useFilmstripStore } from '../../stores/useFilmstripStore';
+import type { FileEntry } from '../../types/image';
+
+interface GalleryCardProps {
+  file: FileEntry;
+  selected: boolean;
+}
+
+const useStyles = makeStyles({
+  card: {
+    aspectRatio: '16 / 10',
+    borderRadius: 'var(--radiusLarge)',
+    overflow: 'hidden',
+    cursor: 'pointer',
+    position: 'relative',
+    background: 'var(--neutralBg2)',
+    border: '2px solid transparent',
+    ':hover': {
+      border: '2px solid var(--neutralStroke2)',
+    },
+  },
+  selected: {
+    border: '2px solid var(--brandFg1)',
+    boxShadow: '0 0 0 2px rgba(71, 158, 245, 0.2)',
+  },
+  img: {
+    width: '100%',
+    height: '100%',
+    objectFit: 'cover',
+  },
+  overlay: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    padding: '4px 8px',
+    background: 'linear-gradient(transparent, rgba(0,0,0,0.7))',
+    fontSize: '9px',
+    color: 'var(--neutralFg1)',
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+  },
+  rating: {
+    position: 'absolute',
+    top: '4px',
+    right: '4px',
+    fontSize: '8px',
+    color: 'var(--warningFg)',
+  },
+});
+
+export function GalleryCard({ file, selected }: GalleryCardProps) {
+  const styles = useStyles();
+  const thumbnail = useFilmstripStore((s) => s.thumbnailEntries.get(file.id));
+  const selectFile = useAppStore((s) => s.selectFile);
+
+  return (
+    <div
+      className={`${styles.card} ${selected ? styles.selected : ''}`}
+      onClick={() => selectFile(file.id)}
+    >
+      {thumbnail && <img className={styles.img} src={thumbnail.image_url} alt="" />}
+      <div className={styles.overlay}>{file.path.split('/').pop()}</div>
+      {file.rating != null && file.rating > 0 && (
+        <div className={styles.rating}>{'★'.repeat(file.rating)}</div>
+      )}
+    </div>
+  );
+}

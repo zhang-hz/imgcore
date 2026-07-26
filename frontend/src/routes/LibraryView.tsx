@@ -1,6 +1,7 @@
 import { makeStyles } from '@fluentui/react-components';
 import { ResizablePanel } from '../components/layout/ResizablePanel';
 import { FilmstripPanel } from '../components/filmstrip/FilmstripPanel';
+import { GalleryGrid } from '../components/gallery/GalleryGrid';
 
 const useStyles = makeStyles({
   container: {
@@ -8,13 +9,10 @@ const useStyles = makeStyles({
     display: 'flex',
     overflow: 'hidden',
   },
-  center: {
-    flex: 1,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    color: '#6e6e6e',
-    fontSize: '12px',
+  infoPlaceholder: {
+    padding: '20px',
+    color: 'var(--neutralFg3)',
+    fontSize: 'var(--fontSizeBody1)',
   },
 });
 
@@ -26,11 +24,9 @@ export function LibraryView() {
       <ResizablePanel side="left" defaultSize={272} minSize={180} maxSize={400} storageKey="filmstrip-width">
         <FilmstripPanel />
       </ResizablePanel>
-      <div className={styles.center}>
-        Gallery view coming in Plan B
-      </div>
+      <GalleryGrid />
       <ResizablePanel side="right" defaultSize={320} minSize={240} maxSize={480} storageKey="info-width">
-        <div style={{ padding: '20px', color: '#6e6e6e', fontSize: '12px' }}>
+        <div className={styles.infoPlaceholder}>
           Info panel coming in Plan B
         </div>
       </ResizablePanel>
