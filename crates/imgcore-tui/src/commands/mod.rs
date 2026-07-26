@@ -1,3 +1,13 @@
+pub mod batch;
+pub mod files;
+pub mod groups;
+pub mod operators;
+pub mod pipeline;
+pub mod presets;
+pub mod preview;
+pub mod settings;
+pub mod system;
+
 use crate::AppStateHandle;
 use crate::AppStateWrapper;
 use imgcore_buffer::SharedImage;

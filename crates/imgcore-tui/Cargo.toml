@@ -9,7 +9,7 @@ name = "imgcore_tui"
 
 [features]
 default = []
-tauri-backend = ["dep:tauri"]
+tauri-backend = ["dep:tauri", "tauri?/wry", "tauri?/compression", "tauri?/x11", "tauri?/dbus", "tauri?/common-controls-v6", "tauri?/dynamic-acl"]
 
 [dependencies]
 tauri = { version = "2", default-features = false, optional = true }
@@ -30,6 +30,9 @@ imgcore-io = { path = "../imgcore-io" }
 imgcore-ops-sdk = { path = "../imgcore-ops-sdk" }
 imgcore-meta = { path = "../imgcore-meta" }
 imgcore-buffer = { path = "../imgcore-buffer" }
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
 
 [dev-dependencies]
 tempfile = "3"
