@@ -5,6 +5,7 @@ use imgcore_io::CodecRegistry;
 use imgcore_state::Preset;
 use rayon::prelude::*;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::runtime::Handle;
@@ -20,6 +21,7 @@ pub enum BatchState {
 pub struct BatchScheduler {
     pub registry: Arc<CodecRegistry>,
     pub cancel: CancelToken,
+    pub paused: AtomicBool,
 }
 
 impl BatchScheduler {
@@ -27,11 +29,27 @@ impl BatchScheduler {
         Self {
             registry,
             cancel: CancelToken::new(),
+            paused: AtomicBool::new(false),
         }
     }
 
     pub fn cancel(&self) {
         self.cancel.cancel();
+    }
+
+    /// Pause batch processing (placeholder — signals check via atomic flag).
+    pub fn pause(&self) {
+        self.paused.store(true, Ordering::Release);
+    }
+
+    /// Resume batch processing.
+    pub fn resume(&self) {
+        self.paused.store(false, Ordering::Release);
+    }
+
+    /// Check if batch is paused.
+    pub fn is_paused(&self) -> bool {
+        self.paused.load(Ordering::Acquire)
     }
 
     /// Run batch: per-file parallel via rayon, per-layer parallel inside DAG.
