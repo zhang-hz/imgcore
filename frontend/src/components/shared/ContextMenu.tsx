@@ -9,7 +9,6 @@ export interface ContextMenuItem {
   disabled?: boolean;
   type?: 'item' | 'separator';
   action?: () => void;
-  children?: ContextMenuItem[];
 }
 
 export interface ContextMenuProps {
@@ -107,6 +106,8 @@ export function ContextMenu({ items, position, onClose }: ContextMenuProps) {
       <div className={styles.overlay} />
       <div
         ref={menuRef}
+        role="menu"
+        aria-orientation="vertical"
         className={styles.menu}
         style={{ left: adjustedX, top: adjustedY }}
       >
@@ -117,6 +118,8 @@ export function ContextMenu({ items, position, onClose }: ContextMenuProps) {
           return (
             <div
               key={i}
+              role="menuitem"
+              aria-disabled={item.disabled ? true : undefined}
               className={`${styles.item} ${item.danger ? styles.itemDanger : ''} ${item.disabled ? styles.itemDisabled : ''}`}
               onClick={() => {
                 if (!item.disabled && item.action) {
