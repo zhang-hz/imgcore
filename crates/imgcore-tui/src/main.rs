@@ -45,6 +45,9 @@ fn main() {
                     imgcore_tui::commands::geocode_search,
                     // New v2 commands
                     imgcore_tui::commands::system::system_ping,
+                    imgcore_tui::commands::system::system_info,
+                    imgcore_tui::commands::system::system_diagnostics,
+                    imgcore_tui::commands::system::system_geocode,
                     imgcore_tui::commands::files::files_list,
                     imgcore_tui::commands::files::files_add,
                     imgcore_tui::commands::files::files_remove,
@@ -89,6 +92,10 @@ fn main() {
                     imgcore_tui::commands::pipeline::pipeline_validate,
                     imgcore_tui::commands::pipeline::pipeline_status,
                     imgcore_tui::commands::pipeline::pipeline_logs,
+                    // v2 preview
+                    imgcore_tui::commands::preview::preview_request,
+                    imgcore_tui::commands::preview::preview_status,
+                    imgcore_tui::commands::preview::preview_cancel,
                     // v2 groups
                     imgcore_tui::commands::groups::groups_list,
                     imgcore_tui::commands::groups::groups_create,
