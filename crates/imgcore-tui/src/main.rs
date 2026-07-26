@@ -59,6 +59,24 @@ fn main() {
                     imgcore_tui::commands::operators::operators_list,
                     imgcore_tui::commands::operators::operators_categories,
                     imgcore_tui::commands::operators::operators_schema,
+                    // v2 pipeline
+                    imgcore_tui::commands::pipeline::pipeline_save,
+                    imgcore_tui::commands::pipeline::pipeline_load,
+                    imgcore_tui::commands::pipeline::pipeline_add_node,
+                    imgcore_tui::commands::pipeline::pipeline_remove_node,
+                    imgcore_tui::commands::pipeline::pipeline_rename_node,
+                    imgcore_tui::commands::pipeline::pipeline_toggle_node,
+                    imgcore_tui::commands::pipeline::pipeline_connect_nodes,
+                    imgcore_tui::commands::pipeline::pipeline_disconnect_nodes,
+                    // v2 pipeline params + exec + status
+                    imgcore_tui::commands::pipeline::pipeline_set_params,
+                    imgcore_tui::commands::pipeline::pipeline_get_params,
+                    imgcore_tui::commands::pipeline::pipeline_copy_node,
+                    imgcore_tui::commands::pipeline::pipeline_duplicate_node,
+                    imgcore_tui::commands::pipeline::pipeline_execute,
+                    imgcore_tui::commands::pipeline::pipeline_validate,
+                    imgcore_tui::commands::pipeline::pipeline_status,
+                    imgcore_tui::commands::pipeline::pipeline_logs,
                 ])
                 .run(tauri::generate_context!())
                 .expect("error while running imgcore");
