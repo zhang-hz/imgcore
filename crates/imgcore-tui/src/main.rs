@@ -59,6 +59,18 @@ fn main() {
                     imgcore_tui::commands::operators::operators_list,
                     imgcore_tui::commands::operators::operators_categories,
                     imgcore_tui::commands::operators::operators_schema,
+                    // v2 presets
+                    imgcore_tui::commands::presets::presets_list,
+                    imgcore_tui::commands::presets::presets_get,
+                    imgcore_tui::commands::presets::presets_save,
+                    // v2 batch
+                    imgcore_tui::commands::batch::batch_start,
+                    imgcore_tui::commands::batch::batch_cancel,
+                    imgcore_tui::commands::batch::batch_pause,
+                    imgcore_tui::commands::batch::batch_resume,
+                    imgcore_tui::commands::batch::batch_status,
+                    imgcore_tui::commands::batch::batch_retry,
+                    imgcore_tui::commands::batch::batch_params,
                     // v2 pipeline
                     imgcore_tui::commands::pipeline::pipeline_save,
                     imgcore_tui::commands::pipeline::pipeline_load,
@@ -77,6 +89,14 @@ fn main() {
                     imgcore_tui::commands::pipeline::pipeline_validate,
                     imgcore_tui::commands::pipeline::pipeline_status,
                     imgcore_tui::commands::pipeline::pipeline_logs,
+                    // v2 groups
+                    imgcore_tui::commands::groups::groups_list,
+                    imgcore_tui::commands::groups::groups_create,
+                    imgcore_tui::commands::groups::groups_remove,
+                    imgcore_tui::commands::groups::groups_rename,
+                    imgcore_tui::commands::groups::groups_add_files,
+                    imgcore_tui::commands::groups::groups_remove_files,
+                    imgcore_tui::commands::groups::groups_set_color,
                 ])
                 .run(tauri::generate_context!())
                 .expect("error while running imgcore");

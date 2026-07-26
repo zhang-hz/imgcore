@@ -18,6 +18,11 @@ impl GroupManager {
             id,
             name: name.to_string(),
             file_ids: file_ids.into_iter().collect(),
+            color: None,
+            created_at: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs() as i64,
         };
         self.groups.insert(id, group);
         id
