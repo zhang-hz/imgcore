@@ -1,6 +1,6 @@
-# 事件通信
+# 事件通信 (v2 API)
 
-本文档定义 imgcore 前端与后端 Rust 之间通过 Tauri IPC 进行的事件通信机制, 包含 6 个 Tauri 事件、自定义 Hooks 封装、Store 更新模式和错误处理策略。
+本文档定义 imgcore v2 API 的前端与后端 Rust 之间通过 Tauri IPC 进行的事件通信机制, 包含 6 个 Tauri 事件、自定义 Hooks 封装、Store 更新模式和错误处理策略。
 
 ## 通信架构总览
 

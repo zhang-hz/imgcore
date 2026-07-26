@@ -224,7 +224,7 @@ pub struct AppStateHandle {
 - `system.diagnostics` — 诊断信息（DAG 状态、缓存命中率、任务队列）
 - `system.geocode` — 地理编码查询（坐标↔地址）
 
-### 事件系统
+### 事件系统 (v2 API，6 种事件)
 
 后端通过 Tauri 事件系统向前端推送异步通知，共 6 种事件类型，统一在 `app_event` 通道上通过 `kind` 字段区分：
 

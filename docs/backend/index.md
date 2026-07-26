@@ -38,7 +38,7 @@ crates/
 | [状态管理](./state) | imgcore-state | 设置、文件库、应用持久化 |
 | [批处理调度](./tasks) | imgcore-tasks | 任务队列、并行执行、进度报告 |
 | [缩略图引擎](./thumb) | imgcore-thumb | LRU 缓存、异步生成 |
-| [Tauri 后端](./tauri) | imgcore-tui | 56 个命令 (v2 API)、事件系统 |
+| [Tauri 后端](./tauri) | imgcore-tui | 56 个命令 (v2 API)、事件系统；另有旧版 TUI 键盘命令（v1，详见文档内说明） |
 
 ---
 
