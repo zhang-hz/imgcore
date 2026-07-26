@@ -5,7 +5,7 @@ export interface Toast {
   type: 'success' | 'error' | 'warning' | 'info';
   title: string;
   message?: string;
-  duration: number;
+  duration?: number;
   action?: { label: string; onClick: () => void };
 }
 
@@ -21,6 +21,8 @@ const DEFAULT_DURATIONS: Record<Toast['type'], number> = {
   warning: 5000,
   info: 4000,
 };
+
+const toastTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 let nextId = 1;
 
@@ -40,25 +42,20 @@ export const useToastStore = create<ToastState>()((set) => ({
 
     // Auto-dismiss
     if (duration > 0) {
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
+        toastTimers.delete(id);
       }, duration);
+      toastTimers.set(id, timer);
     }
   },
 
   dismissToast: (id) => {
+    const timer = toastTimers.get(id);
+    if (timer) {
+      clearTimeout(timer);
+      toastTimers.delete(id);
+    }
     set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
   },
 }));
-
-// Listen for API errors and show toasts automatically
-if (typeof window !== 'undefined') {
-  window.addEventListener('imgcore:api-error', ((e: CustomEvent) => {
-    const { cmd, error } = e.detail;
-    useToastStore.getState().showToast({
-      type: 'error',
-      title: `Command failed: ${cmd}`,
-      message: error,
-    });
-  }) as EventListener);
-}
