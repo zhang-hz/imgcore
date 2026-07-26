@@ -19,7 +19,7 @@ const useStyles = makeStyles({
       },
     },
     ':active': {
-      backgroundColor: tokens.colorNeutralStroke2Pressed,
+      backgroundColor: tokens.colorNeutralStroke1Pressed,
     },
   },
   horizontal: {

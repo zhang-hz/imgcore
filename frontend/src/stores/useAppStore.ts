@@ -52,7 +52,7 @@ export interface AppState {
 export const useAppStore = create<AppState>()(
   subscribeWithSelector((set, get) => ({
     // --- V1 state & methods ---
-    mode: 'edit',
+    mode: 'develop',
     setMode: (mode) => set({ mode }),
     toggleMode: () => set((s) => ({ mode: s.mode === 'edit' ? 'batch' : 'edit' })),
 

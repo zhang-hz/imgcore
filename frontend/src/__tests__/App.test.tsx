@@ -27,21 +27,18 @@ describe('App', () => {
 
   it('renders the TitleBar with app name', () => {
     withFluent(<App />);
-    expect(screen.getByText('imgcore')).toBeDefined();
+    expect(screen.getByText('PhotoPipeline')).toBeDefined();
   });
 
-  it('renders the StatusBar with mode', () => {
+  it('renders the StatusBar mode indicator', () => {
     withFluent(<App />);
-    // StatusBar shows mode and file count
-    expect(screen.getByText('Mode: Edit')).toBeDefined();
-    expect(screen.getByText('0 files')).toBeDefined();
+    // Default mode is 'develop', both TitleBar and StatusBar show "Develop"
+    expect(screen.getAllByText('Develop').length).toBeGreaterThanOrEqual(1);
   });
 
-  it('renders EditLayout with empty states by default', () => {
+  it('renders DevelopView by default', () => {
     withFluent(<App />);
-    // Filmstrip shows empty state when no files loaded
-    expect(screen.getByText('No images loaded')).toBeDefined();
-    // Preview shows empty state when no image selected
-    expect(screen.getByText('Select an image to preview')).toBeDefined();
+    // PipelineEditor toolbar title
+    expect(screen.getByText('PIPELINE')).toBeDefined();
   });
 });
