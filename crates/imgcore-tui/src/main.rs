@@ -49,6 +49,7 @@ fn main() {
                     imgcore_tui::commands::files::files_add,
                     imgcore_tui::commands::files::files_remove,
                     imgcore_tui::commands::files::files_read,
+                    imgcore_tui::commands::files::files_thumbnails,
                 ])
                 .run(tauri::generate_context!())
                 .expect("error while running imgcore");

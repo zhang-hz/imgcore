@@ -5,6 +5,7 @@ use imgcore_buffer::SharedImage;
 use imgcore_io::IoError;
 use imgcore_meta::MetaDataBag;
 use imgcore_state::FileEntry;
+use imgcore_thumb::ThumbnailSize;
 use std::path::PathBuf;
 use tauri::State;
 use uuid::Uuid;
@@ -68,4 +69,43 @@ pub async fn files_read(
         .await
         .map_err(|e: IoError| e.to_string())
         .map_err(|msg| api_err!("decode_error", msg))
+}
+
+#[tauri::command]
+pub async fn files_thumbnails(
+    file_ids: Vec<Uuid>,
+    size: String,
+    wrapper: State<'_, AppStateWrapper>,
+) -> ApiResult<Vec<SharedImage>> {
+    let thumb_size = match size.as_str() {
+        "tiny" => ThumbnailSize::Tiny,
+        "small" => ThumbnailSize::Small,
+        "medium" => ThumbnailSize::Medium,
+        "large" => ThumbnailSize::Large,
+        _ => return Err(api_err!("invalid_param", "invalid thumbnail size")),
+    };
+    let paths: Vec<(Uuid, PathBuf)> = {
+        let state = wrapper.0.state.read();
+        file_ids
+            .iter()
+            .map(|id| {
+                state
+                    .library
+                    .file(*id)
+                    .map(|f| (*id, f.path.clone()))
+                    .ok_or_else(|| api_err!("file_not_found", format!("file {} not found", id)))
+            })
+            .collect::<ApiResult<Vec<_>>>()?
+    };
+    let mut out = Vec::new();
+    for (id, path) in paths {
+        let meta = MetaDataBag::new();
+        let img = wrapper
+            .0
+            .thumb_gen
+            .get_or_generate(id, &path, thumb_size, &meta)
+            .map_err(|e| api_err!("generate_error", e.to_string()))?;
+        out.push(img);
+    }
+    Ok(out)
 }
