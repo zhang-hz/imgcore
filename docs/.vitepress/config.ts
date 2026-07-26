@@ -199,6 +199,8 @@ export default defineConfig({
 
   srcExclude: [
     'superpowers/plans/**',
+    'superpowers/specs/2026-07-19-*.md',
+    'superpowers/specs/2026-07-2[0-5]-*.md',
     '**/*.checklist.md',
     'plugin-author.md',
     'depth-analysis*.md',
