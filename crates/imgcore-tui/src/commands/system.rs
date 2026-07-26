@@ -1,18 +1,16 @@
 use std::time::Instant;
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 use serde_json::json;
-use tauri::State;
-use crate::state::AppStateWrapper;
 use crate::error::ApiResult;
 
-static START_TIME: OnceLock<Instant> = OnceLock::new();
+static START_TIME: LazyLock<Instant> = LazyLock::new(Instant::now);
 
 fn uptime_secs() -> u64 {
-    START_TIME.get_or_init(Instant::now).elapsed().as_secs()
+    START_TIME.elapsed().as_secs()
 }
 
 #[tauri::command]
-pub async fn system_ping(wrapper: State<'_, AppStateWrapper>) -> ApiResult<serde_json::Value> {
+pub async fn system_ping() -> ApiResult<serde_json::Value> {
     Ok(json!({
         "status": "ok",
         "version": env!("CARGO_PKG_VERSION"),
