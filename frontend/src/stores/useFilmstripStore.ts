@@ -3,6 +3,7 @@ import { subscribeWithSelector } from 'zustand/middleware';
 import type { ImageId, SortMode, SortDirection, ThumbnailSize, FileGroup, ThumbnailEntry } from '../types/image';
 import { filesApi } from '../api/files';
 import { groupsApi } from '../api/groups';
+import { useAppStore } from './useAppStore';
 
 export type FilterMode = 'all' | 'starred' | 'group' | 'recent' | 'format';
 
@@ -87,7 +88,8 @@ export const useFilmstripStore = create<FilmstripState>()(
           : [...s.selectedIds, id],
       })),
     selectAll: () => {
-      // Implementation receives files from outside
+      const { library } = useAppStore.getState();
+      set({ selectedIds: library.map((f) => f.id) });
     },
     clearSelection: () => set({ selectedIds: [] }),
 

@@ -127,7 +127,7 @@ export const usePipelineStore = create<PipelineState>()(
       setPipelineName: (name) => { set((s) => { s.pipelineName = name; }); markDirty(); },
       pushUndo: () =>
         set((s) => {
-          s.undoStack.push({ nodes: JSON.parse(JSON.stringify(s.nodes)), edges: JSON.parse(JSON.stringify(s.edges)) });
+          s.undoStack.push({ nodes: structuredClone(_get().nodes), edges: structuredClone(_get().edges) });
           if (s.undoStack.length > 50) s.undoStack.shift();
           s.redoStack = [];
         }),
@@ -135,7 +135,7 @@ export const usePipelineStore = create<PipelineState>()(
         const prev = _get().undoStack.at(-1);
         if (!prev) return;
         set((s) => {
-          const current = { nodes: JSON.parse(JSON.stringify(s.nodes)), edges: JSON.parse(JSON.stringify(s.edges)) };
+          const current = { nodes: structuredClone(_get().nodes), edges: structuredClone(_get().edges) };
           s.undoStack.pop();
           s.redoStack.push(current);
           s.nodes = prev.nodes;
@@ -147,7 +147,7 @@ export const usePipelineStore = create<PipelineState>()(
         const next = _get().redoStack.at(-1);
         if (!next) return;
         set((s) => {
-          const current = { nodes: JSON.parse(JSON.stringify(s.nodes)), edges: JSON.parse(JSON.stringify(s.edges)) };
+          const current = { nodes: structuredClone(_get().nodes), edges: structuredClone(_get().edges) };
           s.redoStack.pop();
           s.undoStack.push(current);
           s.nodes = next.nodes;
