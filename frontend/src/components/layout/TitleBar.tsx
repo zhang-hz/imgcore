@@ -136,16 +136,17 @@ export function TitleBar() {
 
   return (
     <>
-      <div className={styles.titleBar} data-tauri-drag-region>
-        <div className={styles.appIcon}>◆</div>
-        <div className={styles.appName}>PhotoPipeline</div>
+      <div className={styles.titleBar} data-tauri-drag-region data-testid="titlebar">
+        <div className={styles.appIcon} data-testid="app-icon">◆</div>
+        <div className={styles.appName} data-testid="app-title">PhotoPipeline</div>
 
-        <div className={styles.modeSwitch}>
+        <div className={styles.modeSwitch} data-testid="mode-switch">
           {MODES.map((m) => (
             <button
               key={m}
               className={`${styles.modeTab} ${mode === m ? styles.modeTabActive : ''}`}
               onClick={() => setMode(m)}
+              data-testid={`switch-${m}`}
             >
               {MODE_LABELS[m]}
             </button>
@@ -154,17 +155,18 @@ export function TitleBar() {
 
         <div className={styles.spacer} />
 
-        <div className={styles.backendIndicator}>
+        <div className={styles.backendIndicator} data-testid="backend-indicator">
           <div
             className={styles.backendDot}
             style={{ background: BACKEND_COLORS[backendStatus] ?? '#d13447' }}
+            data-testid="backend-dot"
           />
-          <span style={{ color: '#6e6e6e' }}>
+          <span style={{ color: '#6e6e6e' }} data-testid="backend-label">
             {BACKEND_LABELS[backendStatus] ?? 'Disconnected'}
           </span>
         </div>
 
-        <button className={styles.settingsBtn} onClick={() => setSettingsOpen(true)} title="Settings">
+        <button className={styles.settingsBtn} onClick={() => setSettingsOpen(true)} title="Settings" data-testid="settings-button">
           ⚙
         </button>
       </div>

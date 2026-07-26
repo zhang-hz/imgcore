@@ -1,13 +1,15 @@
-import { makeStyles, tokens, Text } from '@fluentui/react-components';
+import { makeStyles, tokens } from '@fluentui/react-components';
 import type { FunctionComponent } from 'react';
 import { useBatchStore } from '../../stores/useBatchStore';
 import { BatchQueueRow } from './BatchQueueRow';
+import { EmptyState } from '../common/EmptyState';
 
 const useStyles = makeStyles({
   root: {
     display: 'flex',
     flexDirection: 'column',
     height: '100%',
+    overflow: 'hidden',
   },
   header: {
     display: 'flex',
@@ -24,39 +26,28 @@ const useStyles = makeStyles({
     flex: 1,
     overflow: 'auto',
   },
-  emptyState: {
-    display: 'flex',
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    color: tokens.colorNeutralForeground2,
-    fontSize: tokens.fontSizeBase200,
-    padding: tokens.spacingVerticalXXL,
-  },
 });
 
 export const BatchQueue: FunctionComponent = () => {
   const styles = useStyles();
-  const activeJobId = useBatchStore((s) => s.activeJobId);
-  const jobs = useBatchStore((s) => s.jobs);
-
-  const activeJob = activeJobId ? jobs[activeJobId] : null;
-  const items = activeJob?.items ?? [];
+  const queue = useBatchStore((s) => s.queue);
 
   return (
     <div className={styles.root}>
       <div className={styles.header}>
-        <span>Queue</span>
-        {activeJob && <span>{items.length} items</span>}
+        <span>QUEUE &middot; {queue.length} files</span>
       </div>
       <div className={styles.list}>
-        {items.length === 0 ? (
-          <div className={styles.emptyState}>
-            <Text>No items in queue. Add files and run a batch.</Text>
+        {queue.length === 0 ? (
+          <div data-testid="batch-queue-empty">
+            <EmptyState
+              title="No files in batch queue"
+              description="Select files from the library and send them to batch processing"
+            />
           </div>
         ) : (
-          items.map((item) => (
-            <BatchQueueRow key={item.id} item={item} />
+          queue.map((item) => (
+            <BatchQueueRow key={item.file_id} item={item} />
           ))
         )}
       </div>

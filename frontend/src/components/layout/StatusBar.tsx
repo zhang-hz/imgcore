@@ -81,29 +81,29 @@ export function StatusBar() {
   const ramUsage = ram ? `${(ram.process_mb / 1024).toFixed(1)} / ${(ram.total_mb / 1024).toFixed(0)} GB` : '—';
 
   return (
-    <div className={styles.statusBar}>
-      <div className={styles.left}>
+    <div className={styles.statusBar} data-testid="status-bar">
+      <div className={styles.left} data-testid="status-left">
         <div className={styles.dot} style={{
           background: backendStatus === 'connected' ? '#54b054' : backendStatus === 'connecting' ? '#d59900' : '#d13447',
-        }} />
-        <span>
+        }} data-testid="backend-dot" />
+        <span data-testid="backend-status">
           {backendStatus === 'connected' ? 'Backend Ready' : backendStatus === 'connecting' ? 'Connecting…' : 'Offline'}
         </span>
         <span className={styles.separator}>|</span>
-        <span>{files.length} images</span>
+        <span data-testid="file-count">{files.length} images</span>
         {selectedFileIds.size > 0 && (
           <>
             <span className={styles.separator}>|</span>
-            <span>{selectedFileIds.size} selected</span>
+            <span data-testid="selection-count">{selectedFileIds.size} selected</span>
           </>
         )}
       </div>
 
       <div className={styles.center}>
-        <span className={styles.modeTag} style={{ color: tag.color, background: tag.bg }}>
+        <span className={styles.modeTag} style={{ color: tag.color, background: tag.bg }} data-testid="status-mode">
           {tag.label}
         </span>
-        <span style={{ color: pipelineState === 'error' ? '#d13447' : pipelineState === 'computing' ? '#479ef5' : '#505050' }}>
+        <span style={{ color: pipelineState === 'error' ? '#d13447' : pipelineState === 'computing' ? '#479ef5' : '#505050' }} data-testid="pipeline-status">
           {statusLabel}
         </span>
       </div>

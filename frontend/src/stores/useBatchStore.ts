@@ -59,7 +59,7 @@ export interface BatchState {
   onBatchProgress: (payload: {
     state: string; done: number; total: number;
     success: number; failed: number; current_file: string | null;
-    elapsed_sec: number; eta_sec: number | null;
+    elapsed_sec: number; eta_sec: number | null; batch_id?: string;
     stages: { name: string; state: string; progress: number }[];
   }) => void;
   addLog: (entry: TimelineEntry) => void;
@@ -343,8 +343,52 @@ export const useBatchStore = create<BatchState>()(
 
       onBatchProgress: (payload) => {
         set((s) => {
-          s.isRunning = payload.state === 'running' || payload.state === 'paused';
-          s.isPaused = payload.state === 'paused';
+          const isRunning = payload.state === 'running' || payload.state === 'paused';
+          const isPaused = payload.state === 'paused';
+          s.isRunning = isRunning;
+          s.isPaused = isPaused;
+
+          const batchState = payload.state as BatchFullStatus['state'];
+          const eta = payload.eta_sec ?? undefined;
+          const stages = (payload.stages ?? []) as BatchFullStatus['stages'];
+
+          // Update status
+          if (s.status) {
+            s.status.state = batchState;
+            s.status.done = payload.done;
+            s.status.total = payload.total;
+            s.status.success = payload.success;
+            s.status.failed = payload.failed;
+            s.status.elapsed_sec = payload.elapsed_sec;
+            s.status.eta_sec = eta;
+            s.status.stages = stages;
+          } else {
+            s.status = {
+              batch_id: payload.batch_id ?? '',
+              state: batchState,
+              items: s.queue,
+              total: payload.total,
+              done: payload.done,
+              success: payload.success,
+              failed: payload.failed,
+              elapsed_sec: payload.elapsed_sec,
+              eta_sec: eta,
+              stages,
+            };
+          }
+
+          // Update queue items if current_file is provided
+          if (payload.current_file) {
+            const existing = s.queue.find((i) => i.file_name === payload.current_file);
+            if (!existing) {
+              s.queue.push({
+                file_id: `batch_${Date.now()}_${s.queue.length}`,
+                file_name: payload.current_file,
+                status: 'processing',
+                progress: 0,
+              });
+            }
+          }
         });
       },
 

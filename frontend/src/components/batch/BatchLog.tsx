@@ -2,57 +2,73 @@ import { makeStyles, tokens, Text } from '@fluentui/react-components';
 import type { FunctionComponent } from 'react';
 import { useRef, useEffect } from 'react';
 import { useBatchStore } from '../../stores/useBatchStore';
-import { StatusDot } from '../common/StatusDot';
-import type { StatusDotVariant } from '../common/StatusDot';
 
 const useStyles = makeStyles({
   root: {
     display: 'flex',
     flexDirection: 'column',
-    height: '100%',
     overflow: 'hidden',
   },
   header: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: `${tokens.spacingVerticalXS} ${tokens.spacingHorizontalM}`,
-    borderBottom: `1px solid ${tokens.colorNeutralStroke2}`,
     fontSize: tokens.fontSizeBase200,
     fontWeight: tokens.fontWeightSemibold,
     color: tokens.colorNeutralForeground2,
-    flexShrink: 0,
+    marginBottom: '4px',
   },
-  list: {
+  timeline: {
+    position: 'relative',
     flex: 1,
     overflow: 'auto',
-    fontFamily: 'monospace',
-    fontSize: tokens.fontSizeBase100,
-    padding: tokens.spacingVerticalXS,
+    maxHeight: '200px',
+  },
+  timelineLine: {
+    position: 'absolute',
+    left: '7px',
+    top: '0',
+    bottom: '0',
+    width: '1px',
+    backgroundColor: 'var(--neutralStroke1)',
   },
   entry: {
     display: 'flex',
     alignItems: 'flex-start',
-    gap: tokens.spacingHorizontalXS,
-    padding: `1px ${tokens.spacingHorizontalS}`,
-    lineHeight: '1.6',
+    gap: tokens.spacingHorizontalS,
+    padding: `2px ${tokens.spacingHorizontalS}`,
+    position: 'relative',
+    lineHeight: 1.6,
+  },
+  dot: {
+    width: '7px',
+    height: '7px',
+    borderRadius: '50%',
+    flexShrink: 0,
+    marginTop: '5px',
+    position: 'relative',
+    zIndex: 1,
+  },
+  dotInfo: {
+    backgroundColor: tokens.colorNeutralForeground3,
+  },
+  dotSuccess: {
+    backgroundColor: '#54b054',
+  },
+  dotError: {
+    backgroundColor: '#ff453a',
   },
   timestamp: {
+    fontSize: '8px',
+    fontFamily: 'monospace',
     color: tokens.colorNeutralForeground3,
+    minWidth: '48px',
     flexShrink: 0,
-    minWidth: '70px',
+    marginTop: '1px',
   },
   message: {
+    fontSize: '9px',
     color: tokens.colorNeutralForeground1,
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
-  },
-  messageError: {
-    color: 'var(--color-error)',
-  },
-  messageWarn: {
-    color: 'var(--color-warning)',
   },
   emptyState: {
     display: 'flex',
@@ -60,69 +76,55 @@ const useStyles = makeStyles({
     justifyContent: 'center',
     height: '100%',
     color: tokens.colorNeutralForeground2,
-    fontSize: tokens.fontSizeBase200,
+    fontSize: tokens.fontSizeBase100,
+    padding: tokens.spacingVerticalL,
   },
 });
 
-const LEVEL_DOT: Record<string, StatusDotVariant> = {
-  info: 'info',
-  warn: 'warning',
-  error: 'error',
+const LEVEL_DOT: Record<string, string> = {
+  info: 'dotInfo',
+  success: 'dotSuccess',
+  error: 'dotError',
 };
 
 export const BatchLog: FunctionComponent = () => {
   const styles = useStyles();
-  const logEntries = useBatchStore((s) => s.logEntries);
+  const logs = useBatchStore((s) => s.logs);
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (listRef.current) {
       listRef.current.scrollTop = listRef.current.scrollHeight;
     }
-  }, [logEntries.length]);
+  }, [logs.length]);
 
   const formatTime = (ts: number): string => {
     const d = new Date(ts);
-    return `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}:${d.getSeconds().toString().padStart(2, '0')}`;
+    return `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
   };
-
-  if (logEntries.length === 0) {
-    return (
-      <div className={styles.root}>
-        <div className={styles.header}>
-          <span>Log</span>
-        </div>
-        <div className={styles.emptyState}>
-          <Text>No log entries</Text>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className={styles.root}>
-      <div className={styles.header}>
-        <span>Log</span>
-        <span>{logEntries.length} entries</span>
-      </div>
-      <div ref={listRef} className={styles.list}>
-        {logEntries.map((entry) => (
-          <div key={entry.id} className={styles.entry}>
-            <StatusDot variant={LEVEL_DOT[entry.level] ?? 'info'} />
-            <span className={styles.timestamp}>{formatTime(entry.timestamp)}</span>
-            <span
-              className={
-                entry.level === 'error'
-                  ? styles.messageError
-                  : entry.level === 'warn'
-                  ? styles.messageWarn
-                  : styles.message
-              }
-            >
-              {entry.message}
-            </span>
+      <Text className={styles.header}>LOG</Text>
+      <div ref={listRef} className={styles.timeline}>
+        <div className={styles.timelineLine} />
+        {logs.length === 0 ? (
+          <div className={styles.emptyState}>
+            <Text>No log entries yet</Text>
           </div>
-        ))}
+        ) : (
+          logs.map((entry, idx) => {
+                      const dotVariant = LEVEL_DOT[entry.level] ?? 'dotInfo';
+            const dotColor = dotVariant === 'dotSuccess' ? '#54b054' : dotVariant === 'dotError' ? '#ff453a' : undefined;
+            return (
+              <div key={idx} className={styles.entry}>
+                <span className={styles.dot} style={{ backgroundColor: dotColor }} />
+                <span className={styles.timestamp}>{formatTime(entry.timestamp)}</span>
+                <span className={styles.message}>{entry.message}</span>
+              </div>
+            );
+          })
+        )}
       </div>
     </div>
   );

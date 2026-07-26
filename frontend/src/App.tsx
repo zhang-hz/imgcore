@@ -31,6 +31,18 @@ const useStyles = makeStyles({
     flexDirection: 'column',
     overflow: 'hidden',
   },
+  view: {
+    flex: 1,
+    display: 'flex',
+    flexDirection: 'column',
+    overflow: 'hidden',
+    animationName: {
+      from: { opacity: 0.4 },
+      to: { opacity: 1 },
+    },
+    animationDuration: '150ms',
+    animationTimingFunction: 'ease',
+  },
 });
 
 export function App() {
@@ -106,19 +118,25 @@ export function App() {
       <TitleBar />
       <div className={styles.main}>
         {mode === 'library' && (
-          <ErrorBoundary>
-            <LibraryView />
-          </ErrorBoundary>
+          <div key="library" className={styles.view}>
+            <ErrorBoundary>
+              <LibraryView />
+            </ErrorBoundary>
+          </div>
         )}
         {mode === 'develop' && (
-          <ErrorBoundary>
-            <DevelopView />
-          </ErrorBoundary>
+          <div key="develop" className={styles.view}>
+            <ErrorBoundary>
+              <DevelopView />
+            </ErrorBoundary>
+          </div>
         )}
         {mode === 'batch' && (
-          <ErrorBoundary>
-            <BatchView />
-          </ErrorBoundary>
+          <div key="batch" className={styles.view}>
+            <ErrorBoundary>
+              <BatchView />
+            </ErrorBoundary>
+          </div>
         )}
       </div>
       <StatusBar />

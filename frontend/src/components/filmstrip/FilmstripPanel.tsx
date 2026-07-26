@@ -19,7 +19,7 @@ export const FilmstripPanel: FunctionComponent = () => {
   const styles = useStyles();
 
   return (
-    <div className={styles.root}>
+    <div className={styles.root} data-testid="filmstrip-panel">
       <FilmstripToolbar />
       <FilterBar />
       <MultiSelectBar />

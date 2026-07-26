@@ -1,130 +1,171 @@
-import { makeStyles, tokens, Button, Text } from '@fluentui/react-components';
-import {
-  Play24Regular,
-  Square24Regular,
-  ArrowReset24Regular,
-} from '@fluentui/react-icons';
+import { makeStyles, tokens, Button, Text, Input, Select, Label } from '@fluentui/react-components';
 import type { FunctionComponent } from 'react';
 import { useBatchStore } from '../../stores/useBatchStore';
-import { useAppStore } from '../../stores/useAppStore';
-import { usePipelineStore } from '../../stores/usePipelineStore';
 
 const useStyles = makeStyles({
   root: {
     display: 'flex',
     flexDirection: 'column',
-    gap: tokens.spacingVerticalS,
+    height: '100%',
+    overflow: 'hidden',
   },
-  row: {
+  header: {
     display: 'flex',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: `${tokens.spacingVerticalXS} ${tokens.spacingHorizontalM}`,
+    borderBottom: `1px solid ${tokens.colorNeutralStroke2}`,
+    fontSize: tokens.fontSizeBase200,
+    fontWeight: tokens.fontWeightSemibold,
+    color: tokens.colorNeutralForeground2,
+    flexShrink: 0,
+  },
+  content: {
+    flex: 1,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: tokens.spacingVerticalM,
+    padding: tokens.spacingVerticalM,
+    overflow: 'auto',
+  },
+  sectionTitle: {
+    fontSize: tokens.fontSizeBase100,
+    fontWeight: tokens.fontWeightSemibold,
+    color: tokens.colorNeutralForeground3,
+    textTransform: 'uppercase',
+    letterSpacing: '0.5px',
+    marginTop: tokens.spacingVerticalS,
+    '&:first-child': {
+      marginTop: 0,
+    },
+  },
+  fieldRow: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     gap: tokens.spacingHorizontalS,
   },
-  label: {
+  fieldLabel: {
     fontSize: tokens.fontSizeBase200,
     color: tokens.colorNeutralForeground2,
+    flexShrink: 0,
+  },
+  fieldControl: {
+    maxWidth: '100px',
     minWidth: '60px',
   },
-  toolbar: {
-    display: 'flex',
-    gap: tokens.spacingHorizontalXS,
+  applyBtn: {
+    width: '100%',
+    border: `1px solid var(--brandFg1)`,
+    color: 'var(--brandFg1)',
+    backgroundColor: 'transparent',
+    marginTop: 'auto',
   },
 });
 
 export const BatchControls: FunctionComponent = () => {
   const styles = useStyles();
-  const createJob = useBatchStore((s) => s.createJob);
-  const updateJobState = useBatchStore((s) => s.updateJobState);
-  const setActiveJob = useBatchStore((s) => s.setActiveJob);
-  const addLogEntry = useBatchStore((s) => s.addLogEntry);
-  const activeJobId = useBatchStore((s) => s.activeJobId);
-  const jobs = useBatchStore((s) => s.jobs);
-  const library = useAppStore((s) => s.library);
-  const pipelineName = usePipelineStore((s) => s.pipelineName);
+  const params = useBatchStore((s) => s.params);
+  const isRunning = useBatchStore((s) => s.isRunning);
+  const isPaused = useBatchStore((s) => s.isPaused);
+  const updateParams = useBatchStore((s) => s.updateParams);
 
-  const activeJob = activeJobId ? jobs[activeJobId] : null;
-  const isRunning = activeJob?.state === 'running';
-
-  const handleRun = () => {
-    if (isRunning) return;
-    if (!activeJob) {
-      const jobId = createJob(`Batch - ${pipelineName}`);
-      // Add library files to job
-      useBatchStore.getState().addItems(
-        jobId,
-        library.map((f) => ({
-          id: `item_${f.id}`,
-          fileId: f.id,
-          fileName: f.name,
-          state: 'queued' as const,
-        })),
-      );
-      setActiveJob(jobId);
-      updateJobState(jobId, 'running');
-      addLogEntry({
-        id: `log_${Date.now()}`,
-        timestamp: Date.now(),
-        level: 'info',
-        message: `Batch started with ${library.length} files`,
-      });
-    } else {
-      updateJobState(activeJobId!, 'running');
-    }
-  };
-
-  const handleStop = () => {
-    if (activeJobId) {
-      updateJobState(activeJobId, 'cancelled');
-      addLogEntry({
-        id: `log_${Date.now()}`,
-        timestamp: Date.now(),
-        level: 'warn',
-        message: 'Batch cancelled by user',
-      });
-    }
-  };
-
-  const handleReset = () => {
-    if (activeJobId) {
-      setActiveJob(null);
-    }
-  };
+  const locked = isRunning || isPaused;
 
   return (
     <div className={styles.root}>
-      <div className={styles.row}>
-        <span className={styles.label}>Preset:</span>
-        <Text size={200}>{pipelineName}</Text>
+      <div className={styles.header}>
+        <span>BATCH SETTINGS</span>
       </div>
-      <div className={styles.row}>
-        <span className={styles.label}>Files:</span>
-        <Text size={200}>{library.length} files in library</Text>
-      </div>
-      <div className={styles.toolbar}>
+      <div className={styles.content}>
+        <Text className={styles.sectionTitle}>Process</Text>
+
+        <div className={styles.fieldRow}>
+          <Label className={styles.fieldLabel}>Concurrency</Label>
+          <Input
+            className={styles.fieldControl}
+            type="number"
+            size="small"
+            min={1}
+            max={16}
+            value={String(params.concurrency)}
+            disabled={locked}
+            onChange={(_e) => {
+              const val = parseInt((_e.target as HTMLInputElement).value) || 1;
+              updateParams({ concurrency: Math.max(1, Math.min(16, val)) });
+            }}
+          />
+        </div>
+
+        <div className={styles.fieldRow}>
+          <Label className={styles.fieldLabel}>Retry</Label>
+          <Input
+            className={styles.fieldControl}
+            type="number"
+            size="small"
+            min={0}
+            max={10}
+            value={String(params.retry_count)}
+            disabled={locked}
+            onChange={(_e) => {
+              const val = parseInt((_e.target as HTMLInputElement).value) || 0;
+              updateParams({ retry_count: Math.max(0, Math.min(10, val)) });
+            }}
+          />
+        </div>
+
+        <div className={styles.fieldRow}>
+          <Label className={styles.fieldLabel}>On Error</Label>
+          <Select
+            className={styles.fieldControl}
+            size="small"
+            value={params.on_error}
+            disabled={locked}
+            onChange={(_e, data) => updateParams({ on_error: data.value as 'continue' | 'pause' | 'skip' })}
+          >
+            <option value="continue">Continue</option>
+            <option value="pause">Pause</option>
+            <option value="skip">Skip</option>
+          </Select>
+        </div>
+
+        <Text className={styles.sectionTitle}>Pipeline</Text>
+
+        <div className={styles.fieldRow}>
+          <Label className={styles.fieldLabel}>Preset</Label>
+          <Select
+            className={styles.fieldControl}
+            size="small"
+            value="default"
+            disabled={locked}
+          >
+            <option value="default">Default</option>
+          </Select>
+        </div>
+
+        <div className={styles.fieldRow}>
+          <Label className={styles.fieldLabel}>Override</Label>
+          <Select
+            className={styles.fieldControl}
+            size="small"
+            value="none"
+            disabled={locked}
+          >
+            <option value="none">None</option>
+            <option value="template">Template</option>
+            <option value="group">Group</option>
+          </Select>
+        </div>
+
         <Button
-          icon={<Play24Regular />}
-          appearance="primary"
-          size="small"
-          onClick={handleRun}
-          disabled={isRunning || library.length === 0}
+          className={styles.applyBtn}
+          appearance="outline"
+          disabled={locked}
+          onClick={() => {
+            // Apply settings to all items
+          }}
         >
-          Run
-        </Button>
-        <Button
-          icon={<Square24Regular />}
-          size="small"
-          onClick={handleStop}
-          disabled={!isRunning}
-        >
-          Stop
-        </Button>
-        <Button
-          icon={<ArrowReset24Regular />}
-          size="small"
-          onClick={handleReset}
-          disabled={!activeJob}
-        >
-          Reset
+          Apply to All
         </Button>
       </div>
     </div>

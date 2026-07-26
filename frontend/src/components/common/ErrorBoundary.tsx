@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { makeStyles, Text, Button } from '@fluentui/react-components';
+import { useToastStore } from '../../stores/useToastStore';
 
 const useStyles = makeStyles({
   container: {
@@ -49,6 +50,17 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error('[ErrorBoundary] Caught error:', error, errorInfo);
+    // Show error toast via the toast store
+    try {
+      useToastStore.getState().showToast({
+        type: 'error',
+        title: 'An error occurred',
+        message: error.message,
+        duration: 8000,
+      });
+    } catch {
+      // Ignore toast errors in case toast store itself is broken
+    }
   }
 
   handleRetry = () => {

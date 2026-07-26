@@ -6,11 +6,18 @@ import { useSettingsStore } from '../../stores/useSettingsStore';
 import { DefaultSettings, type AppSettings, type GpsProvider, type RawEngine, type OutputFormat, type ThemeMode, type Language } from '../../types/settings';
 
 const useStyles = makeStyles({
-  root: {
+  surface: {
+    width: '640px',
+    maxHeight: '560px',
     display: 'flex',
     flexDirection: 'column',
-    minHeight: '400px',
-    minWidth: '500px',
+  },
+  body: {
+    display: 'flex',
+    flexDirection: 'column',
+    overflow: 'hidden',
+    padding: '0 !important',
+    flex: 1,
   },
   tabPanel: {
     flex: 1,
@@ -19,17 +26,32 @@ const useStyles = makeStyles({
   },
   fieldRow: {
     display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    alignItems: 'flex-start',
     marginBottom: tokens.spacingVerticalM,
     gap: tokens.spacingHorizontalL,
   },
+  fieldLabelArea: {
+    width: '140px',
+    flexShrink: 0,
+    textAlign: 'right',
+    paddingTop: '4px',
+  },
   fieldLabel: {
     fontSize: tokens.fontSizeBase200,
-    minWidth: '120px',
+  },
+  fieldControlArea: {
+    flex: 1,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '2px',
   },
   fieldInput: {
-    maxWidth: '200px',
+    maxWidth: '240px',
+  },
+  fieldDescription: {
+    fontSize: '9px',
+    color: tokens.colorNeutralForeground3,
+    lineHeight: 1.4,
   },
   sectionTitle: {
     fontSize: tokens.fontSizeBase300,
@@ -40,11 +62,16 @@ const useStyles = makeStyles({
       marginTop: 0,
     },
   },
-  description: {
-    fontSize: tokens.fontSizeBase100,
-    color: tokens.colorNeutralForeground3,
-    marginTop: `-${tokens.spacingVerticalS}`,
-    marginBottom: tokens.spacingVerticalM,
+  footer: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    width: '100%',
+    borderTop: `1px solid ${tokens.colorNeutralStroke2}`,
+    padding: `${tokens.spacingVerticalM} ${tokens.spacingHorizontalL}`,
+  },
+  footerRight: {
+    display: 'flex',
+    gap: tokens.spacingHorizontalS,
   },
 });
 
@@ -69,24 +96,28 @@ export const SettingsDialog: FunctionComponent<{ open: boolean; onClose: () => v
     onClose();
   };
 
+  const handleReset = () => {
+    setLocal({ ...DefaultSettings });
+  };
+
   const updateField = <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => {
     setLocal((prev) => ({ ...prev, [key]: value }));
   };
 
   return (
     <Dialog open={open} onOpenChange={(_e, data) => { if (!data.open) handleCancel(); }}>
-      <DialogSurface className={styles.root}>
+      <DialogSurface className={styles.surface} data-testid="settings-dialog">
         <DialogTitle
           action={<Button appearance="subtle" aria-label="close" icon={<Dismiss24Regular />} onClick={handleCancel} />}
         >
           Settings
         </DialogTitle>
-        <DialogBody style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', padding: 0 }}>
-          <TabList selectedValue={tab} onTabSelect={(_e, data) => setTab(data.value as string)}>
-            <Tab value="general">General</Tab>
-            <Tab value="backend">Backend</Tab>
-            <Tab value="output">Output</Tab>
-            <Tab value="advanced">Advanced</Tab>
+        <DialogBody className={styles.body}>
+          <TabList selectedValue={tab} onTabSelect={(_e, data) => setTab(data.value as string)} data-testid="settings-tabs">
+            <Tab value="general" data-testid="settings-tab-general">General</Tab>
+            <Tab value="backend" data-testid="settings-tab-backend">Backend</Tab>
+            <Tab value="output" data-testid="settings-tab-output">Output</Tab>
+            <Tab value="advanced" data-testid="settings-tab-advanced">Advanced</Tab>
           </TabList>
 
           {/* General */}
@@ -94,36 +125,48 @@ export const SettingsDialog: FunctionComponent<{ open: boolean; onClose: () => v
             <div className={styles.tabPanel}>
               <Text className={styles.sectionTitle}>Appearance</Text>
               <div className={styles.fieldRow}>
-                <Label className={styles.fieldLabel}>Theme</Label>
-                <Select
-                  className={styles.fieldInput}
-                  value={local.themeMode}
-                  onChange={(_e, data) => updateField('themeMode', data.value as ThemeMode)}
-                  size="small"
-                >
-                  <option value="dark">Dark</option>
-                  <option value="light">Light</option>
-                  <option value="system">System</option>
-                </Select>
+                <div className={styles.fieldLabelArea}>
+                  <Label className={styles.fieldLabel}>Theme</Label>
+                </div>
+                <div className={styles.fieldControlArea}>
+                  <Select
+                    className={styles.fieldInput}
+                    value={local.themeMode}
+                    onChange={(_e, data) => updateField('themeMode', data.value as ThemeMode)}
+                    size="small"
+                  >
+                    <option value="dark">Dark</option>
+                    <option value="light">Light</option>
+                    <option value="system">System</option>
+                  </Select>
+                  <Text className={styles.fieldDescription}>Choose between dark, light, or auto-detect from system preference</Text>
+                </div>
               </div>
               <div className={styles.fieldRow}>
-                <Label className={styles.fieldLabel}>Language</Label>
-                <Select
-                  className={styles.fieldInput}
-                  value={local.language}
-                  onChange={(_e, data) => updateField('language', data.value as Language)}
-                  size="small"
-                >
-                  <option value="en">English</option>
-                  <option value="zh-CN">简体中文</option>
-                  <option value="ja">日本語</option>
-                </Select>
+                <div className={styles.fieldLabelArea}>
+                  <Label className={styles.fieldLabel}>Language</Label>
+                </div>
+                <div className={styles.fieldControlArea}>
+                  <Select
+                    className={styles.fieldInput}
+                    value={local.language}
+                    onChange={(_e, data) => updateField('language', data.value as Language)}
+                    size="small"
+                  >
+                    <option value="en">English</option>
+                    <option value="zh-CN">简体中文</option>
+                    <option value="ja">日本語</option>
+                  </Select>
+                  <Text className={styles.fieldDescription}>Interface language (app restart may be required)</Text>
+                </div>
               </div>
 
               <Text className={styles.sectionTitle}>Thumbnails</Text>
               <div className={styles.fieldRow}>
-                <Label className={styles.fieldLabel}>Cache size</Label>
-                <div className={styles.fieldInput}>
+                <div className={styles.fieldLabelArea}>
+                  <Label className={styles.fieldLabel}>Cache size</Label>
+                </div>
+                <div className={styles.fieldControlArea}>
                   <Slider
                     min={50}
                     max={1000}
@@ -132,49 +175,70 @@ export const SettingsDialog: FunctionComponent<{ open: boolean; onClose: () => v
                     onChange={(_e, data) => updateField('thumbnailCacheMb', data.value)}
                   />
                   <Text size={100}>{local.thumbnailCacheMb} MB</Text>
+                  <Text className={styles.fieldDescription}>Maximum disk space for thumbnail cache</Text>
                 </div>
               </div>
               <div className={styles.fieldRow}>
-                <Label className={styles.fieldLabel}>Thumbnail size</Label>
-                <Select
-                  className={styles.fieldInput}
-                  value={local.thumbnailSize}
-                  onChange={(_e, data) => updateField('thumbnailSize', data.value as 'tiny' | 'small' | 'medium' | 'large')}
-                  size="small"
-                >
-                  <option value="tiny">Tiny (16px)</option>
-                  <option value="small">Small (64px)</option>
-                  <option value="medium">Medium (256px)</option>
-                  <option value="large">Large (1024px)</option>
-                </Select>
+                <div className={styles.fieldLabelArea}>
+                  <Label className={styles.fieldLabel}>Thumbnail size</Label>
+                </div>
+                <div className={styles.fieldControlArea}>
+                  <Select
+                    className={styles.fieldInput}
+                    value={local.thumbnailSize}
+                    onChange={(_e, data) => updateField('thumbnailSize', data.value as 'tiny' | 'small' | 'medium' | 'large')}
+                    size="small"
+                  >
+                    <option value="tiny">Tiny (16px)</option>
+                    <option value="small">Small (64px)</option>
+                    <option value="medium">Medium (256px)</option>
+                    <option value="large">Large (1024px)</option>
+                  </Select>
+                  <Text className={styles.fieldDescription}>Resolution of generated thumbnails</Text>
+                </div>
               </div>
 
               <Text className={styles.sectionTitle}>DAG Editor</Text>
               <div className={styles.fieldRow}>
-                <Label className={styles.fieldLabel}>Show grid</Label>
-                <Switch
-                  checked={local.showGrid}
-                  onChange={(_e, data) => updateField('showGrid', data.checked === true)}
-                />
+                <div className={styles.fieldLabelArea}>
+                  <Label className={styles.fieldLabel}>Show grid</Label>
+                </div>
+                <div className={styles.fieldControlArea}>
+                  <Switch
+                    checked={local.showGrid}
+                    onChange={(_e, data) => updateField('showGrid', data.checked === true)}
+                  />
+                  <Text className={styles.fieldDescription}>Display grid background in the pipeline editor</Text>
+                </div>
               </div>
               <div className={styles.fieldRow}>
-                <Label className={styles.fieldLabel}>Snap to grid</Label>
-                <Switch
-                  checked={local.snapToGrid}
-                  onChange={(_e, data) => updateField('snapToGrid', data.checked === true)}
-                />
+                <div className={styles.fieldLabelArea}>
+                  <Label className={styles.fieldLabel}>Snap to grid</Label>
+                </div>
+                <div className={styles.fieldControlArea}>
+                  <Switch
+                    checked={local.snapToGrid}
+                    onChange={(_e, data) => updateField('snapToGrid', data.checked === true)}
+                  />
+                  <Text className={styles.fieldDescription}>Snap nodes to grid when dragging</Text>
+                </div>
               </div>
               <div className={styles.fieldRow}>
-                <Label className={styles.fieldLabel}>Grid size</Label>
-                <Input
-                  className={styles.fieldInput}
-                  type="number"
-                  min={5}
-                  max={50}
-                  value={String(local.gridSize)}
-                  onChange={(_e) => updateField('gridSize', parseInt((_e.target as HTMLInputElement).value) || 20)}
-                  size="small"
-                />
+                <div className={styles.fieldLabelArea}>
+                  <Label className={styles.fieldLabel}>Grid size</Label>
+                </div>
+                <div className={styles.fieldControlArea}>
+                  <Input
+                    className={styles.fieldInput}
+                    type="number"
+                    min={5}
+                    max={50}
+                    value={String(local.gridSize)}
+                    onChange={(_e) => updateField('gridSize', parseInt((_e.target as HTMLInputElement).value) || 20)}
+                    size="small"
+                  />
+                  <Text className={styles.fieldDescription}>Grid spacing in pixels</Text>
+                </div>
               </div>
             </div>
           )}
@@ -184,38 +248,27 @@ export const SettingsDialog: FunctionComponent<{ open: boolean; onClose: () => v
             <div className={styles.tabPanel}>
               <Text className={styles.sectionTitle}>RAW Processing</Text>
               <div className={styles.fieldRow}>
-                <Label className={styles.fieldLabel}>RAW engine</Label>
-                <Select
-                  className={styles.fieldInput}
-                  value={local.rawEngine}
-                  onChange={(_e, data) => updateField('rawEngine', data.value as RawEngine)}
-                  size="small"
-                >
-                  <option value="libraw">LibRaw</option>
-                  <option value="libraw_rs">LibRaw RS</option>
-                </Select>
+                <div className={styles.fieldLabelArea}>
+                  <Label className={styles.fieldLabel}>RAW engine</Label>
+                </div>
+                <div className={styles.fieldControlArea}>
+                  <Select
+                    className={styles.fieldInput}
+                    value={local.rawEngine}
+                    onChange={(_e, data) => updateField('rawEngine', data.value as RawEngine)}
+                    size="small"
+                  >
+                    <option value="libraw">LibRaw</option>
+                    <option value="libraw_rs">LibRaw RS</option>
+                  </Select>
+                  <Text className={styles.fieldDescription}>Engine used for decoding RAW files</Text>
+                </div>
               </div>
-
-              <Text className={styles.sectionTitle}>GPS</Text>
               <div className={styles.fieldRow}>
-                <Label className={styles.fieldLabel}>Provider</Label>
-                <Select
-                  className={styles.fieldInput}
-                  value={local.gpsProvider}
-                  onChange={(_e, data) => updateField('gpsProvider', data.value as GpsProvider)}
-                  size="small"
-                >
-                  <option value="none">None</option>
-                  <option value="gaode">Gaode</option>
-                  <option value="baidu">Baidu</option>
-                  <option value="google">Google</option>
-                </Select>
-              </div>
-
-              <Text className={styles.sectionTitle}>Performance</Text>
-              <div className={styles.fieldRow}>
-                <Label className={styles.fieldLabel}>Smart debounce</Label>
-                <div className={styles.fieldInput}>
+                <div className={styles.fieldLabelArea}>
+                  <Label className={styles.fieldLabel}>Smart debounce</Label>
+                </div>
+                <div className={styles.fieldControlArea}>
                   <Slider
                     min={0}
                     max={500}
@@ -224,11 +277,14 @@ export const SettingsDialog: FunctionComponent<{ open: boolean; onClose: () => v
                     onChange={(_e, data) => updateField('smartDebounceMs', data.value)}
                   />
                   <Text size={100}>{local.smartDebounceMs}ms</Text>
+                  <Text className={styles.fieldDescription}>Debounce interval for live preview updates</Text>
                 </div>
               </div>
               <div className={styles.fieldRow}>
-                <Label className={styles.fieldLabel}>Auto-save interval</Label>
-                <div className={styles.fieldInput}>
+                <div className={styles.fieldLabelArea}>
+                  <Label className={styles.fieldLabel}>Auto-save interval</Label>
+                </div>
+                <div className={styles.fieldControlArea}>
                   <Slider
                     min={1000}
                     max={30000}
@@ -237,6 +293,28 @@ export const SettingsDialog: FunctionComponent<{ open: boolean; onClose: () => v
                     onChange={(_e, data) => updateField('autoSaveIntervalMs', data.value)}
                   />
                   <Text size={100}>{local.autoSaveIntervalMs / 1000}s</Text>
+                  <Text className={styles.fieldDescription}>Automatic save interval for pipeline changes</Text>
+                </div>
+              </div>
+
+              <Text className={styles.sectionTitle}>GPS</Text>
+              <div className={styles.fieldRow}>
+                <div className={styles.fieldLabelArea}>
+                  <Label className={styles.fieldLabel}>Provider</Label>
+                </div>
+                <div className={styles.fieldControlArea}>
+                  <Select
+                    className={styles.fieldInput}
+                    value={local.gpsProvider}
+                    onChange={(_e, data) => updateField('gpsProvider', data.value as GpsProvider)}
+                    size="small"
+                  >
+                    <option value="none">None</option>
+                    <option value="gaode">Gaode</option>
+                    <option value="baidu">Baidu</option>
+                    <option value="google">Google</option>
+                  </Select>
+                  <Text className={styles.fieldDescription}>GPS reverse-geocoding provider for location data</Text>
                 </div>
               </div>
             </div>
@@ -247,36 +325,48 @@ export const SettingsDialog: FunctionComponent<{ open: boolean; onClose: () => v
             <div className={styles.tabPanel}>
               <Text className={styles.sectionTitle}>Default Output</Text>
               <div className={styles.fieldRow}>
-                <Label className={styles.fieldLabel}>Format</Label>
-                <Select
-                  className={styles.fieldInput}
-                  value={local.defaultOutputFormat}
-                  onChange={(_e, data) => updateField('defaultOutputFormat', data.value as OutputFormat)}
-                  size="small"
-                >
-                  <option value="jxl">JPEG XL (JXL)</option>
-                  <option value="avif">AVIF</option>
-                  <option value="heif">HEIF</option>
-                  <option value="png">PNG</option>
-                  <option value="jpeg">JPEG</option>
-                  <option value="tiff">TIFF</option>
-                </Select>
+                <div className={styles.fieldLabelArea}>
+                  <Label className={styles.fieldLabel}>Format</Label>
+                </div>
+                <div className={styles.fieldControlArea}>
+                  <Select
+                    className={styles.fieldInput}
+                    value={local.defaultOutputFormat}
+                    onChange={(_e, data) => updateField('defaultOutputFormat', data.value as OutputFormat)}
+                    size="small"
+                  >
+                    <option value="jxl">JPEG XL (JXL)</option>
+                    <option value="avif">AVIF</option>
+                    <option value="heif">HEIF</option>
+                    <option value="png">PNG</option>
+                    <option value="jpeg">JPEG</option>
+                    <option value="tiff">TIFF</option>
+                  </Select>
+                  <Text className={styles.fieldDescription}>Default output format for processed images</Text>
+                </div>
               </div>
               <div className={styles.fieldRow}>
-                <Label className={styles.fieldLabel}>Output directory</Label>
-                <Input
-                  className={styles.fieldInput}
-                  value={local.defaultOutputDir}
-                  onChange={(_e) => updateField('defaultOutputDir', (_e.target as HTMLInputElement).value)}
-                  placeholder="Same as input"
-                  size="small"
-                />
+                <div className={styles.fieldLabelArea}>
+                  <Label className={styles.fieldLabel}>Output directory</Label>
+                </div>
+                <div className={styles.fieldControlArea}>
+                  <Input
+                    className={styles.fieldInput}
+                    value={local.defaultOutputDir}
+                    onChange={(_e) => updateField('defaultOutputDir', (_e.target as HTMLInputElement).value)}
+                    placeholder="Same as input"
+                    size="small"
+                  />
+                  <Text className={styles.fieldDescription}>Default directory for saving processed images</Text>
+                </div>
               </div>
 
               <Text className={styles.sectionTitle}>JXL Settings</Text>
               <div className={styles.fieldRow}>
-                <Label className={styles.fieldLabel}>Effort</Label>
-                <div className={styles.fieldInput}>
+                <div className={styles.fieldLabelArea}>
+                  <Label className={styles.fieldLabel}>Effort</Label>
+                </div>
+                <div className={styles.fieldControlArea}>
                   <Slider
                     min={1}
                     max={9}
@@ -285,11 +375,14 @@ export const SettingsDialog: FunctionComponent<{ open: boolean; onClose: () => v
                     onChange={(_e, data) => updateField('defaultJxlEffort', data.value)}
                   />
                   <Text size={100}>{local.defaultJxlEffort}</Text>
+                  <Text className={styles.fieldDescription}>JPEG XL encoding effort (higher = better compression, slower)</Text>
                 </div>
               </div>
               <div className={styles.fieldRow}>
-                <Label className={styles.fieldLabel}>Distance</Label>
-                <div className={styles.fieldInput}>
+                <div className={styles.fieldLabelArea}>
+                  <Label className={styles.fieldLabel}>Distance</Label>
+                </div>
+                <div className={styles.fieldControlArea}>
                   <Slider
                     min={0.1}
                     max={5}
@@ -298,31 +391,42 @@ export const SettingsDialog: FunctionComponent<{ open: boolean; onClose: () => v
                     onChange={(_e, data) => updateField('defaultJxlDistance', data.value)}
                   />
                   <Text size={100}>{local.defaultJxlDistance.toFixed(1)}</Text>
+                  <Text className={styles.fieldDescription}>JPEG XL distance (lower = higher quality, larger files)</Text>
                 </div>
               </div>
 
               <Text className={styles.sectionTitle}>AVIF / HEIF Quality</Text>
               <div className={styles.fieldRow}>
-                <Label className={styles.fieldLabel}>AVIF quality</Label>
-                <Slider
-                  className={styles.fieldInput}
-                  min={1}
-                  max={100}
-                  step={1}
-                  value={local.defaultAvifQuality}
-                  onChange={(_e, data) => updateField('defaultAvifQuality', data.value)}
-                />
+                <div className={styles.fieldLabelArea}>
+                  <Label className={styles.fieldLabel}>AVIF quality</Label>
+                </div>
+                <div className={styles.fieldControlArea}>
+                  <Slider
+                    className={styles.fieldInput}
+                    min={1}
+                    max={100}
+                    step={1}
+                    value={local.defaultAvifQuality}
+                    onChange={(_e, data) => updateField('defaultAvifQuality', data.value)}
+                  />
+                  <Text className={styles.fieldDescription}>Default AVIF encode quality</Text>
+                </div>
               </div>
               <div className={styles.fieldRow}>
-                <Label className={styles.fieldLabel}>HEIF quality</Label>
-                <Slider
-                  className={styles.fieldInput}
-                  min={1}
-                  max={100}
-                  step={1}
-                  value={local.defaultHeifQuality}
-                  onChange={(_e, data) => updateField('defaultHeifQuality', data.value)}
-                />
+                <div className={styles.fieldLabelArea}>
+                  <Label className={styles.fieldLabel}>HEIF quality</Label>
+                </div>
+                <div className={styles.fieldControlArea}>
+                  <Slider
+                    className={styles.fieldInput}
+                    min={1}
+                    max={100}
+                    step={1}
+                    value={local.defaultHeifQuality}
+                    onChange={(_e, data) => updateField('defaultHeifQuality', data.value)}
+                  />
+                  <Text className={styles.fieldDescription}>Default HEIF encode quality</Text>
+                </div>
               </div>
             </div>
           )}
@@ -331,44 +435,55 @@ export const SettingsDialog: FunctionComponent<{ open: boolean; onClose: () => v
           {tab === 'advanced' && (
             <div className={styles.tabPanel}>
               <Text className={styles.sectionTitle}>GPS API Keys</Text>
-              <Text className={styles.description}>API keys for GPS reverse-geocoding providers</Text>
+              <Text className={styles.fieldDescription}>API keys for GPS reverse-geocoding providers</Text>
               {(['gaode', 'baidu', 'google'] as GpsProvider[]).map((provider) => (
                 <div className={styles.fieldRow} key={provider}>
-                  <Label className={styles.fieldLabel}>{provider.charAt(0).toUpperCase() + provider.slice(1)}</Label>
-                  <Input
-                    className={styles.fieldInput}
-                    type="password"
-                    value={local.gpsApiKeys[provider] ?? ''}
-                    onChange={(_e) => {
-                      const val = (_e.target as HTMLInputElement).value;
-                      updateField('gpsApiKeys', { ...local.gpsApiKeys, [provider]: val });
-                    }}
-                    placeholder="API key"
-                    size="small"
-                  />
+                  <div className={styles.fieldLabelArea}>
+                    <Label className={styles.fieldLabel}>{provider.charAt(0).toUpperCase() + provider.slice(1)}</Label>
+                  </div>
+                  <div className={styles.fieldControlArea}>
+                    <Input
+                      className={styles.fieldInput}
+                      type="password"
+                      value={local.gpsApiKeys[provider] ?? ''}
+                      onChange={(_e) => {
+                        const val = (_e.target as HTMLInputElement).value;
+                        updateField('gpsApiKeys', { ...local.gpsApiKeys, [provider]: val });
+                      }}
+                      placeholder="API key"
+                      size="small"
+                    />
+                    <Text className={styles.fieldDescription}>API key for {provider} reverse-geocoding service</Text>
+                  </div>
                 </div>
               ))}
 
               <Text className={styles.sectionTitle}>Raw Engine Settings</Text>
-              <Text className={styles.description}>Configure raw decoding engine parameters</Text>
+              <Text className={styles.fieldDescription}>Configure raw decoding engine parameters</Text>
               <div className={styles.fieldRow}>
-                <Label className={styles.fieldLabel}>Reset all settings</Label>
-                <Button
-                  appearance="secondary"
-                  size="small"
-                  onClick={() => {
-                    setLocal({ ...DefaultSettings });
-                  }}
-                >
-                  Reset to Defaults
-                </Button>
+                <div className={styles.fieldLabelArea}>
+                  <Label className={styles.fieldLabel}>Reset all settings</Label>
+                </div>
+                <div className={styles.fieldControlArea}>
+                  <Button
+                    appearance="secondary"
+                    size="small"
+                    onClick={handleReset}
+                  >
+                    Reset to Defaults
+                  </Button>
+                  <Text className={styles.fieldDescription}>Restore all settings to their default values</Text>
+                </div>
               </div>
             </div>
           )}
         </DialogBody>
-        <DialogActions>
-          <Button appearance="secondary" onClick={handleCancel}>Cancel</Button>
-          <Button appearance="primary" onClick={handleSave}>Save</Button>
+        <DialogActions className={styles.footer}>
+          <Button appearance="secondary" onClick={handleReset}>Reset</Button>
+          <div className={styles.footerRight}>
+            <Button appearance="secondary" onClick={handleCancel}>Cancel</Button>
+            <Button appearance="primary" onClick={handleSave}>Save</Button>
+          </div>
         </DialogActions>
       </DialogSurface>
     </Dialog>

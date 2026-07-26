@@ -135,7 +135,7 @@ export function ImageList() {
 
   if (sortedFiles.length === 0) {
     return (
-      <div className={styles.container}>
+      <div className={styles.container} data-testid="filmstrip-empty">
         <div className={styles.empty}>
           <div className={styles.emptyIcon}>&#128194;</div>
           <div>Import images to get started</div>
