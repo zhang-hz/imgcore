@@ -28,7 +28,7 @@ export const useSettingsStore = create<SettingsState>()((set, get) => ({
   setSettings: (partial) =>
     set((s) => ({ settings: { ...s.settings, ...partial } })),
   resetSettings: () => {
-    set({ settings: { ...DefaultSettings } });
+    get().loadSettings();
   },
   isLoading: false,
   setIsLoading: (loading) => set({ isLoading: loading }),
