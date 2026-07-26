@@ -125,6 +125,22 @@ export function PipelineEditor() {
     );
   }, [storeNodes, storeEdges, setNodes, setEdges]);
 
+  // Listen for zoom events from PipelineToolbar
+  useEffect(() => {
+    if (!reactFlowInstance) return;
+    const onZoomIn = () => reactFlowInstance.zoomIn();
+    const onZoomOut = () => reactFlowInstance.zoomOut();
+    const onFit = () => reactFlowInstance.fitView();
+    window.addEventListener('imgcore:zoom-in', onZoomIn);
+    window.addEventListener('imgcore:zoom-out', onZoomOut);
+    window.addEventListener('imgcore:fit-to-window', onFit);
+    return () => {
+      window.removeEventListener('imgcore:zoom-in', onZoomIn);
+      window.removeEventListener('imgcore:zoom-out', onZoomOut);
+      window.removeEventListener('imgcore:fit-to-window', onFit);
+    };
+  }, [reactFlowInstance]);
+
   // Wrap onNodesChange to sync structural changes (remove) back to store
   const handleNodesChange: typeof onNodesChange = useCallback(
     (changes) => {
