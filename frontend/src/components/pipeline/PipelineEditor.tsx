@@ -1,131 +1,133 @@
-import { makeStyles } from '@fluentui/react-components';
-import type { FunctionComponent } from 'react';
-import { useCallback, useRef, useEffect } from 'react';
+import { useCallback, useRef, useState, useEffect } from 'react';
 import {
   ReactFlow,
-  ReactFlowProvider,
   Background,
   Controls,
   MiniMap,
-  BackgroundVariant,
   useNodesState,
   useEdgesState,
-  addEdge,
-  SelectionMode,
   type Connection,
   type Node,
   type Edge,
-  type NodeChange,
-  type EdgeChange,
+  type ReactFlowInstance,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
+import { makeStyles, mergeClasses, shorthands } from '@fluentui/react-components';
+import { usePipelineStore } from '../../stores/usePipelineStore';
 import { DagNode, type DagNodeData } from './DagNode';
 import { DagEdge } from './DagEdge';
 import { PipelineToolbar } from './PipelineToolbar';
-import { usePipelineStore } from '../../stores/usePipelineStore';
+import type { PluginDragData } from '../plugin-browser/PluginCard';
+
+const nodeTypes = { dagNode: DagNode };
+const edgeTypes = { dagEdge: DagEdge };
 
 const useStyles = makeStyles({
-  root: {
-    width: '100%',
-    height: '100%',
-    minHeight: 0,
+  container: {
+    flex: 1,
     display: 'flex',
     flexDirection: 'column',
+    minHeight: 0,
+    background: '#141414',
   },
   canvas: {
     flex: 1,
-    minHeight: 0,
+    position: 'relative',
+  },
+  dropHint: {
+    position: 'absolute',
+    inset: '8px',
+    border: '2px dashed transparent',
+    borderRadius: '8px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    color: '#505050',
+    fontSize: '12px',
+    pointerEvents: 'none',
+    transition: 'border-color 200ms, background 200ms',
+    zIndex: 5,
+  },
+  dragOver: {
+    ...shorthands.borderColor('#479ef5'),
+    background: 'rgba(71,158,245,0.03)',
   },
 });
 
-const nodeTypes = {
-  operator: DagNode,
-};
-
-const edgeTypes = {
-  default: DagEdge,
-};
-
-const defaultEdgeOptions = {
-  type: 'default' as const,
-  animated: false,
-  style: { stroke: 'var(--color-border-hover)', strokeWidth: 2 },
-};
-
-/** Convert a store PipelineNode into a React Flow Node. */
-function toRfNode(n: {
-  id: string;
-  type: string;
-  position: { x: number; y: number };
-  data: DagNodeData;
-}): Node<DagNodeData> {
-  return {
-    id: n.id,
-    type: n.type as 'operator',
-    position: n.position,
-    data: n.data,
-  };
-}
-
-/** Convert a store PipelineEdge into a React Flow Edge. */
-function toRfEdge(e: {
-  id: string;
-  source: string;
-  target: string;
-  sourceHandle?: string;
-  targetHandle?: string;
-  type?: string;
-  animated?: boolean;
-}): Edge {
-  return {
-    id: e.id,
-    source: e.source,
-    target: e.target,
-    sourceHandle: e.sourceHandle ?? undefined,
-    targetHandle: e.targetHandle ?? undefined,
-    type: (e.type ?? 'default') as 'default',
-    animated: e.animated,
-  };
-}
-
-export const PipelineEditor: FunctionComponent = () => {
+export function PipelineEditor() {
   const styles = useStyles();
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
+  const [reactFlowInstance, setReactFlowInstance] = useState<ReactFlowInstance | null>(null);
+  const [isDragOver, setIsDragOver] = useState(false);
 
   const storeNodes = usePipelineStore((s) => s.nodes);
   const storeEdges = usePipelineStore((s) => s.edges);
-  const setEdges = usePipelineStore((s) => s.setEdges);
-  const setSelectedNode = usePipelineStore((s) => s.setSelectedNode);
+  const addNode = usePipelineStore((s) => s.addNode);
+  const connectNodes = usePipelineStore((s) => s.connectNodes);
+  const selectNode = usePipelineStore((s) => s.selectNode);
+  const moveNode = usePipelineStore((s) => s.moveNode);
 
-  // Initialize React Flow state from store
-  const [nodes, setNodesState, onNodesChange] = useNodesState<Node<DagNodeData>>(
-    storeNodes.map((n) =>
-      toRfNode(n as unknown as { id: string; type: string; position: { x: number; y: number }; data: DagNodeData }),
-    ),
+  // Convert store nodes to ReactFlow format
+  const [nodes, setNodes, onNodesChange] = useNodesState(
+    storeNodes.map((n) => ({
+      id: n.id,
+      type: 'dagNode',
+      position: n.position,
+      data: {
+        ...n.data,
+        op_id: n.op_id ?? n.data.opId,
+        label: n.label ?? n.data.label,
+        enabled: n.enabled ?? n.data.enabled,
+        params: n.params ?? n.data.params,
+        state: n.state,
+      } as unknown as DagNodeData,
+    })) as Node[],
   );
-  const [edges, setEdgesState, onEdgesChange] = useEdgesState<Edge>(
-    storeEdges.map((e) => toRfEdge(e)),
+  const [edges, setEdges, onEdgesChange] = useEdgesState(
+    storeEdges.map((e) => ({
+      id: e.id,
+      source: e.source,
+      target: e.target,
+      sourceHandle: e.sourceHandle ?? null,
+      targetHandle: e.targetHandle ?? null,
+      type: 'dagEdge',
+      data: e as unknown as Record<string, unknown>,
+    })) as Edge[],
   );
 
   // Sync store -> ReactFlow when store changes externally
-  const prevStoreVersion = useRef('');
-
   useEffect(() => {
-    const storeVersion = JSON.stringify(storeNodes) + JSON.stringify(storeEdges);
-    if (storeVersion !== prevStoreVersion.current) {
-      prevStoreVersion.current = storeVersion;
-      setNodesState(
-        storeNodes.map((n) =>
-          toRfNode(n as unknown as { id: string; type: string; position: { x: number; y: number }; data: DagNodeData }),
-        ),
-      );
-      setEdgesState(storeEdges.map((e) => toRfEdge(e)));
-    }
-  }, [storeNodes, storeEdges, setNodesState, setEdgesState]);
+    setNodes(
+      storeNodes.map((n) => ({
+        id: n.id,
+        type: 'dagNode',
+        position: n.position,
+        data: {
+          ...n.data,
+          op_id: n.op_id ?? n.data.opId,
+          label: n.label ?? n.data.label,
+          enabled: n.enabled ?? n.data.enabled,
+          params: n.params ?? n.data.params,
+          state: n.state,
+        } as unknown as DagNodeData,
+      })) as Node[],
+    );
+    setEdges(
+      storeEdges.map((e) => ({
+        id: e.id,
+        source: e.source,
+        target: e.target,
+        sourceHandle: e.sourceHandle ?? null,
+        targetHandle: e.targetHandle ?? null,
+        type: 'dagEdge',
+        data: e as unknown as Record<string, unknown>,
+      })) as Edge[],
+    );
+  }, [storeNodes, storeEdges, setNodes, setEdges]);
 
   // Wrap onNodesChange to sync structural changes (remove) back to store
-  const handleNodesChange = useCallback(
-    (changes: NodeChange<Node<DagNodeData>>[]) => {
+  const handleNodesChange: typeof onNodesChange = useCallback(
+    (changes) => {
       onNodesChange(changes);
       for (const change of changes) {
         if (change.type === 'remove') {
@@ -137,18 +139,14 @@ export const PipelineEditor: FunctionComponent = () => {
   );
 
   // Wrap onEdgesChange to sync edge removals back to store
-  const handleEdgesChange = useCallback(
-    (changes: EdgeChange<Edge>[]) => {
+  const handleEdgesChange: typeof onEdgesChange = useCallback(
+    (changes) => {
       onEdgesChange(changes);
-      const removed: string[] = [];
       for (const change of changes) {
         if (change.type === 'remove') {
-          removed.push(change.id);
+          const state = usePipelineStore.getState();
+          state.setEdges(state.edges.filter((e) => e.id !== change.id));
         }
-      }
-      if (removed.length > 0) {
-        const currentEdges = usePipelineStore.getState().edges;
-        usePipelineStore.getState().setEdges(currentEdges.filter((e) => !removed.includes(e.id)));
       }
     },
     [onEdgesChange],
@@ -156,118 +154,110 @@ export const PipelineEditor: FunctionComponent = () => {
 
   const onConnect = useCallback(
     (connection: Connection) => {
-      const edgeId = `edge_${Date.now()}`;
-      const rfEdge: Edge = {
-        id: edgeId,
-        source: connection.source,
-        target: connection.target,
-        sourceHandle: connection.sourceHandle ?? undefined,
-        targetHandle: connection.targetHandle ?? undefined,
-        type: 'default',
-      };
-      setEdgesState((eds) => addEdge(rfEdge, eds));
-      setEdges([...storeEdges, { id: edgeId, source: connection.source, target: connection.target }]);
+      if (!connection.source || !connection.target) return;
+      connectNodes(
+        connection.source,
+        connection.sourceHandle ?? 'output',
+        connection.target,
+        connection.targetHandle ?? 'input',
+      );
     },
-    [setEdges, setEdgesState, storeEdges],
+    [connectNodes],
   );
 
   const onNodeClick = useCallback(
-    (_event: React.MouseEvent, node: Node) => {
-      setSelectedNode(node.id);
+    (_: React.MouseEvent, node: Node) => {
+      selectNode(node.id);
     },
-    [setSelectedNode],
+    [selectNode],
   );
 
-  const onPaneClick = useCallback(() => {
-    setSelectedNode(null);
-  }, [setSelectedNode]);
+  const onNodeDragStop = useCallback(
+    (_: MouseEvent | TouchEvent, node: Node) => {
+      moveNode(node.id, { x: node.position.x, y: node.position.y });
+    },
+    [moveNode],
+  );
 
-  const onDragOver = useCallback((event: React.DragEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'copy';
-  }, []);
+  const onDrop = useCallback(
+    (event: React.DragEvent<HTMLDivElement>) => {
+      event.preventDefault();
+      setIsDragOver(false);
+      const raw = event.dataTransfer.getData('application/plugin');
+      if (!raw || !reactFlowInstance) return;
 
-  const onDrop = useCallback((event: React.DragEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    const dataStr = event.dataTransfer.getData('application/json');
-    if (!dataStr) return;
+      try {
+        const pluginData: PluginDragData = JSON.parse(raw);
+        const position = reactFlowInstance.screenToFlowPosition({
+          x: event.clientX,
+          y: event.clientY,
+        });
+        addNode({
+          id: '',
+          opId: pluginData.opId,
+          x: position.x,
+          y: position.y,
+          params: {},
+          enabled: true,
+        });
+      } catch {
+        /* invalid drag data */
+      }
+    },
+    [reactFlowInstance, addNode],
+  );
 
-    const reactFlowBounds = reactFlowWrapper.current?.getBoundingClientRect();
-    if (!reactFlowBounds) return;
+  const onDragOver = useCallback(
+    (event: React.DragEvent<HTMLDivElement>) => {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+      setIsDragOver(true);
+    },
+    [],
+  );
 
-    try {
-      const operator = JSON.parse(dataStr) as { op_id: string; name: string };
-      const position = {
-        x: event.clientX - reactFlowBounds.left - 75,
-        y: event.clientY - reactFlowBounds.top - 20,
-      };
-
-      usePipelineStore.getState().addNode({
-        id: '',
-        opId: operator.op_id,
-        x: position.x,
-        y: position.y,
-        params: {},
-        enabled: true,
-        label: operator.name,
-      });
-    } catch (e) {
-      console.error('Failed to parse dropped plugin data', e);
-    }
+  const onDragLeave = useCallback(() => {
+    setIsDragOver(false);
   }, []);
 
   return (
-    <ReactFlowProvider>
-      <div className={styles.root}>
-        <PipelineToolbar />
-        <div ref={reactFlowWrapper} className={styles.canvas}>
-          <ReactFlow
-            nodes={nodes}
-            edges={edges}
-            onNodesChange={handleNodesChange}
-            onEdgesChange={handleEdgesChange}
-            onConnect={onConnect}
-            onNodeClick={onNodeClick}
-            onPaneClick={onPaneClick}
-            onDragOver={onDragOver}
-            onDrop={onDrop}
-            nodeTypes={nodeTypes}
-            edgeTypes={edgeTypes}
-            defaultEdgeOptions={defaultEdgeOptions}
-            selectionMode={SelectionMode.Partial}
-            fitView
-            minZoom={0.1}
-            maxZoom={4}
-            deleteKeyCode="Delete"
-            multiSelectionKeyCode="Shift"
-            snapToGrid
-            snapGrid={[20, 20]}
-          >
-            <Background
-              variant={BackgroundVariant.Dots}
-              gap={20}
-              size={1}
-              color="var(--color-canvas-dot)"
-            />
-            <Controls
-              showInteractive={false}
-              className="react-flow__controls"
-            />
-            <MiniMap
-              nodeStrokeWidth={3}
-              pannable
-              zoomable
-              style={{
-                width: 150,
-                height: 80,
-                backgroundColor: 'var(--color-bg-primary)',
-              }}
-              nodeColor="var(--color-bg-tertiary)"
-              maskColor="rgba(0,0,0,0.3)"
-            />
-          </ReactFlow>
+    <div className={styles.container}>
+      <PipelineToolbar />
+      <div ref={reactFlowWrapper} className={styles.canvas} onDragLeave={onDragLeave}>
+        <div className={mergeClasses(styles.dropHint, isDragOver && styles.dragOver)}>
+          {isDragOver ? 'Drop a plugin here' : ''}
         </div>
+        <ReactFlow
+          nodes={nodes}
+          edges={edges}
+          onNodesChange={handleNodesChange}
+          onEdgesChange={handleEdgesChange}
+          onConnect={onConnect}
+          onInit={(instance) => setReactFlowInstance(instance)}
+          onDrop={onDrop}
+          onDragOver={onDragOver}
+          onNodeClick={onNodeClick}
+          onNodeDragStop={onNodeDragStop}
+          nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
+          fitView
+          minZoom={0.1}
+          maxZoom={4}
+          defaultEdgeOptions={{ type: 'dagEdge' }}
+          deleteKeyCode="Delete"
+          multiSelectionKeyCode="Control"
+        >
+          <Background color="rgba(255,255,255,0.015)" gap={32} />
+          <Controls showInteractive={false} />
+          <MiniMap
+            style={{ width: 130, height: 80, bottom: 12, right: 12 }}
+            nodeColor="#333"
+            maskColor="rgba(0,0,0,0.5)"
+            pannable
+            zoomable
+          />
+        </ReactFlow>
       </div>
-    </ReactFlowProvider>
+    </div>
   );
-};
+}

@@ -1,99 +1,155 @@
-import { makeStyles, mergeClasses, tokens, Text, shorthands } from '@fluentui/react-components';
+import { memo } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
-import type { FunctionComponent } from 'react';
+import { makeStyles, shorthands } from '@fluentui/react-components';
 
 /**
  * Data shape expected inside each node rendered by DagNode.
- * Must extend Record<string, unknown> to satisfy React Flow v12's Node constraint.
+ * Compatible with both PipelineNode and OperatorInstance shapes.
  */
 export interface DagNodeData extends Record<string, unknown> {
-  opId: string;
   label?: string;
-  enabled: boolean;
+  op_id?: string;
+  opId?: string;
+  enabled?: boolean;
   params?: Record<string, unknown>;
+  state?: { status?: string; progress?: number; message?: string };
 }
 
-export type DagNodeType = Node<DagNodeData, 'operator'>;
+export type DagNodeType = Node<DagNodeData, 'dagNode'>;
 
 const useStyles = makeStyles({
-  root: {
-    background: tokens.colorNeutralBackground1,
-    border: `1px solid ${tokens.colorNeutralStroke1}`,
-    borderRadius: tokens.borderRadiusMedium,
-    padding: `${tokens.spacingVerticalXS} ${tokens.spacingHorizontalS}`,
-    minWidth: '140px',
-    fontSize: tokens.fontSizeBase200,
-    cursor: 'pointer',
-    boxShadow: tokens.shadow4,
-    '&:hover': {
-      ...shorthands.borderColor(tokens.colorNeutralStroke1Hover),
-      boxShadow: tokens.shadow8,
+  node: {
+    minWidth: '136px',
+    padding: '8px 14px 8px 18px',
+    borderRadius: '8px',
+    background: '#1f1f1f',
+    ...shorthands.border('1.5px', 'solid', '#4a4a4a'),
+    boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
+    position: 'relative',
+    '&.selected': {
+      ...shorthands.borderColor('#479ef5'),
+      boxShadow: '0 0 0 3px rgba(71,158,245,0.12), 0 4px 16px rgba(0,0,0,0.4)',
     },
+    '&.disabled': { opacity: 0.4 },
   },
-  selected: {
-    ...shorthands.borderColor(tokens.colorBrandStroke1),
-    boxShadow: `0 0 0 1px ${tokens.colorBrandStroke1}, ${tokens.shadow8}`,
-  },
-  header: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: tokens.spacingHorizontalXS,
-    paddingBottom: tokens.spacingVerticalXXS,
-    borderBottom: `1px solid ${tokens.colorNeutralStroke2}`,
-    marginBottom: tokens.spacingVerticalXXS,
+  header: { display: 'flex', alignItems: 'center', gap: '6px' },
+  iconDot: {
+    width: '10px',
+    height: '10px',
+    borderRadius: '3px',
+    flexShrink: 0,
   },
   name: {
-    fontWeight: tokens.fontWeightSemibold,
-    fontSize: tokens.fontSizeBase200,
-    flex: 1,
+    fontSize: '12px',
+    fontWeight: 600,
+    color: '#f5f5f5',
+    whiteSpace: 'nowrap',
   },
-  params: {
-    fontSize: tokens.fontSizeBase100,
-    color: tokens.colorNeutralForeground2,
+  type: {
+    fontSize: '9px',
+    color: '#505050',
+    paddingLeft: '16px',
+    marginTop: '1px',
   },
-  paramRow: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    gap: tokens.spacingHorizontalXS,
+  statusDot: {
+    position: 'absolute',
+    bottom: '6px',
+    right: '6px',
+    width: '7px',
+    height: '7px',
+    borderRadius: '50%',
   },
-  paramLabel: {
-    color: tokens.colorNeutralForeground3,
+  statusDotPulse: {
+    animationName: {
+      '0%': { opacity: 0.5 },
+      '50%': { opacity: 1 },
+      '100%': { opacity: 0.5 },
+    },
+    animationDuration: '1s',
+    animationIterationCount: 'infinite',
   },
-  paramValue: {
-    color: tokens.colorNeutralForeground1,
-    textAlign: 'right',
-  },
-  handle: {
-    width: '8px',
-    height: '8px',
-    border: `2px solid ${tokens.colorBrandStroke1}`,
-    background: tokens.colorNeutralBackground1,
+  badge: {
+    position: 'absolute',
+    top: '-4px',
+    right: '-4px',
+    fontSize: '7px',
+    padding: '1px 4px',
+    borderRadius: '3px',
+    background: 'rgba(71,158,245,0.12)',
+    color: '#479ef5',
   },
 });
 
-export const DagNode: FunctionComponent<NodeProps<DagNodeType>> = ({ data, selected }) => {
+const STATUS_COLORS: Record<string, string> = {
+  idle: '#4a4a4a',
+  computing: '#479ef5',
+  done: '#54b054',
+  error: '#d13447',
+};
+
+function DagNodeInner({ data, selected }: NodeProps<DagNodeType>) {
   const styles = useStyles();
-  const label = data.label ?? data.opId;
-  const params = data.params ?? {};
+  const node = data;
+  const nodeState: string =
+    typeof node.state === 'object' && node.state !== null
+      ? node.state.status ?? 'idle'
+      : 'idle';
+  const displayId = node.op_id ?? node.opId ?? '';
 
   return (
-    <div className={mergeClasses(styles.root, selected && styles.selected)}>
-      <Handle type="target" position={Position.Left} className={styles.handle} />
+    <div
+      className={`${styles.node} ${selected ? 'selected' : ''} ${node.enabled === false ? 'disabled' : ''}`}
+    >
+      {/* Input handle */}
+      <Handle
+        type="target"
+        position={Position.Left}
+        style={{
+          width: 12,
+          height: 12,
+          background: '#1f1f1f',
+          border: '2px solid #54b054',
+          borderRadius: '50%',
+        }}
+      />
+
       <div className={styles.header}>
-        <Text className={styles.name}>{label}</Text>
+        <div className={styles.iconDot} style={{ background: '#479ef5' }} />
+        <span className={styles.name}>{node.label ?? displayId}</span>
       </div>
-      {Object.entries(params).slice(0, 3).map(([key, value]) => (
-        <div key={key} className={styles.paramRow}>
-          <span className={styles.paramLabel}>{key}:</span>
-          <span className={styles.paramValue}>
-            {typeof value === 'number' ? value.toFixed(2) : String(value).slice(0, 10)}
-          </span>
-        </div>
-      ))}
-      {Object.keys(params).length > 3 && (
-        <div className={styles.params}>+{Object.keys(params).length - 3} more</div>
-      )}
-      <Handle type="source" position={Position.Right} className={styles.handle} />
+      <div className={styles.type}>{displayId}</div>
+
+      {/* Status dot */}
+      <div
+        className={`${styles.statusDot} ${nodeState === 'computing' ? styles.statusDotPulse : ''}`}
+        style={{
+          background: STATUS_COLORS[nodeState] ?? '#4a4a4a',
+        }}
+      />
+
+      {/* Badge */}
+      <div className={styles.badge}>
+        {displayId ? displayId.split(':').pop() : ''}
+      </div>
+
+      {/* Output handle */}
+      <Handle
+        type="source"
+        position={Position.Right}
+        style={{
+          width: 12,
+          height: 12,
+          background: '#1f1f1f',
+          border: '2px solid #479ef5',
+          borderRadius: '50%',
+        }}
+      />
     </div>
   );
-};
+}
+
+export const DagNodeComponent = memo(DagNodeInner);
+
+// Backward-compatible re-export for existing consumers
+// eslint-disable-next-line react-refresh/only-export-components
+export { DagNodeComponent as DagNode };
