@@ -1,71 +1,177 @@
-import { makeStyles, tokens, Toolbar, ToolbarButton } from '@fluentui/react-components';
-import {
-  Settings24Regular,
-  ImageMultiple24Regular,
-  Edit24Regular,
-} from '@fluentui/react-icons';
-import type { FunctionComponent } from 'react';
+import { useState } from 'react';
+import { makeStyles } from '@fluentui/react-components';
 import { useAppStore } from '../../stores/useAppStore';
+import { SettingsDialog } from '../settings/SettingsDialog';
+import type { AppMode } from '../../types/image';
 
 const useStyles = makeStyles({
-  root: {
+  titleBar: {
+    height: '44px',
     display: 'flex',
     alignItems: 'center',
-    height: 'var(--titlebar-height)',
-    backgroundColor: tokens.colorNeutralBackground2,
-    borderBottom: `1px solid ${tokens.colorNeutralStroke1}`,
-    padding: `0 ${tokens.spacingHorizontalM}`,
-    userSelect: 'none',
-    WebkitAppRegion: 'drag',
+    padding: '0 16px',
+    background: '#141414',
+    borderBottom: '1px solid #383838',
     flexShrink: 0,
+    userSelect: 'none',
   },
-  title: {
-    fontSize: tokens.fontSizeBase200,
-    fontWeight: tokens.fontWeightSemibold,
-    color: tokens.colorNeutralForeground1,
-    marginRight: tokens.spacingHorizontalL,
+  appIcon: {
+    width: '24px',
+    height: '24px',
+    borderRadius: '4px',
+    background: '#479ef5',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    color: '#141414',
+    fontSize: '14px',
+    fontWeight: 700,
+    marginRight: '8px',
+  },
+  appName: {
+    fontSize: '13px',
+    fontWeight: 600,
+    color: '#f5f5f5',
+    marginRight: '16px',
+  },
+  modeSwitch: {
+    display: 'flex',
+    background: '#141414',
+    padding: '2px',
+    borderRadius: '4px',
+    gap: '2px',
+  },
+  modeTab: {
+    padding: '4px 14px',
+    minWidth: '72px',
+    textAlign: 'center' as const,
+    borderRadius: '2px',
+    fontSize: '12px',
+    cursor: 'pointer',
+    border: 'none',
+    background: 'transparent',
+    color: '#6e6e6e',
+    transition: 'background 120ms, color 120ms',
+    ':hover': {
+      background: '#292929',
+      color: '#adadad',
+    },
+  },
+  modeTabActive: {
+    background: '#479ef5',
+    color: '#ffffff',
+    fontWeight: 500,
+    ':hover': {
+      background: '#479ef5',
+      color: '#ffffff',
+    },
   },
   spacer: {
     flex: 1,
   },
-  modeButton: {
-    WebkitAppRegion: 'no-drag',
+  backendIndicator: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '5px',
+    padding: '4px 8px',
+    borderRadius: '2px',
+    fontSize: '10px',
+    cursor: 'default',
+    ':hover': {
+      background: '#292929',
+    },
   },
-  modeLabel: {
-    fontSize: tokens.fontSizeBase200,
-    color: tokens.colorNeutralForeground2,
-    margin: `0 ${tokens.spacingHorizontalS}`,
+  backendDot: {
+    width: '7px',
+    height: '7px',
+    borderRadius: '50%',
+  },
+  settingsBtn: {
+    width: '32px',
+    height: '32px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: '4px',
+    cursor: 'pointer',
+    border: 'none',
+    background: 'transparent',
+    color: '#505050',
+    fontSize: '16px',
+    marginLeft: '4px',
+    ':hover': {
+      background: '#333333',
+      color: '#f5f5f5',
+    },
   },
 });
 
-export const TitleBar: FunctionComponent = () => {
+const MODE_LABELS: Record<AppMode, string> = {
+  library: 'Library',
+  develop: 'Develop',
+  batch: 'Batch',
+  edit: 'Edit',
+};
+
+const MODES: AppMode[] = ['library', 'develop', 'batch'];
+
+const BACKEND_COLORS: Record<string, string> = {
+  connected: '#54b054',
+  connecting: '#d59900',
+  disconnected: '#d13447',
+};
+
+const BACKEND_LABELS: Record<string, string> = {
+  connected: 'Connected',
+  connecting: 'Connecting…',
+  disconnected: 'Disconnected',
+};
+
+export function TitleBar() {
   const styles = useStyles();
   const mode = useAppStore((s) => s.mode);
   const setMode = useAppStore((s) => s.setMode);
+  const backendStatus = useAppStore((s) => s.backendStatus);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   return (
-    <div className={styles.root}>
-      <span className={styles.title}>imgcore</span>
-      <span className={styles.modeLabel}>{mode === 'edit' ? 'Edit' : 'Batch'}</span>
-      <div className={styles.spacer} />
-      <Toolbar>
-        <ToolbarButton
-          className={styles.modeButton}
-          icon={mode === 'edit' ? <ImageMultiple24Regular /> : <Edit24Regular />}
-          onClick={() => setMode(mode === 'edit' ? 'batch' : 'edit')}
-          title={`Switch to ${mode === 'edit' ? 'Batch' : 'Edit'} mode`}
-        />
-        <ToolbarButton
-          className={styles.modeButton}
-          icon={<Settings24Regular />}
-          onClick={() => {
-            // Will be wired to SettingsDialog in T26
-            const event = new CustomEvent('imgcore:open-settings');
-            window.dispatchEvent(event);
-          }}
-          title="Settings"
-        />
-      </Toolbar>
-    </div>
+    <>
+      <div className={styles.titleBar} data-tauri-drag-region>
+        <div className={styles.appIcon}>◆</div>
+        <div className={styles.appName}>PhotoPipeline</div>
+
+        <div className={styles.modeSwitch}>
+          {MODES.map((m) => (
+            <button
+              key={m}
+              className={`${styles.modeTab} ${mode === m ? styles.modeTabActive : ''}`}
+              onClick={() => setMode(m)}
+            >
+              {MODE_LABELS[m]}
+            </button>
+          ))}
+        </div>
+
+        <div className={styles.spacer} />
+
+        <div className={styles.backendIndicator}>
+          <div
+            className={styles.backendDot}
+            style={{ background: BACKEND_COLORS[backendStatus] ?? '#d13447' }}
+          />
+          <span style={{ color: '#6e6e6e' }}>
+            {BACKEND_LABELS[backendStatus] ?? 'Disconnected'}
+          </span>
+        </div>
+
+        <button className={styles.settingsBtn} onClick={() => setSettingsOpen(true)} title="Settings">
+          ⚙
+        </button>
+      </div>
+
+      {settingsOpen && (
+        <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      )}
+    </>
   );
-};
+}
