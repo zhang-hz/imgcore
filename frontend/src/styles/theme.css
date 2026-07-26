@@ -1,5 +1,9 @@
-/* ===== imgcore Design Tokens ===== */
-/* Spec §3 — all color/border/text tokens */
+@import './tokens.css';
+
+/* ===== Legacy imgcore Design Tokens ===== */
+/* Preserved for backward compatibility. New components should use the Fluent 2
+   tokens from tokens.css instead. These will be removed after all components
+   have been migrated. */
 
 :root {
   /* --- Colors --- */
@@ -37,7 +41,6 @@
   --color-canvas-grid: #252529;
 
   /* --- Spacing --- */
-  /* --spacing-* aliases provided for readability; --sp-* is the canonical form */
   --sp-xxs: 2px;
   --sp-xs: 4px;
   --sp-s: 8px;
@@ -97,27 +100,46 @@
   --sidebar-collapsed-width: 0px;
 }
 
-/* --- Scrollbar --- */
+/* ===== Global Styles ===== */
+
+* {
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+  font-family: var(--fontFamilyBase);
+  font-size: var(--fontSizeBody1);
+  color: var(--neutralFg1);
+  background-color: var(--neutralBg1);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Scrollbar styling */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 4px;
+  height: 4px;
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--color-bg-primary);
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--color-bg-surface);
-  border-radius: var(--border-radius-m);
+  background: var(--neutralStroke2);
+  border-radius: var(--radiusSmall);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--color-bg-hover);
+  background: var(--neutralFg4);
 }
 
-/* --- Selection --- */
+/* Selection */
 ::selection {
-  background: var(--color-accent-subtle);
-  color: var(--color-text-primary);
+  background: var(--brandFg1);
+  color: var(--neutralFg1);
 }

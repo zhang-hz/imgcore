@@ -1,0 +1,64 @@
+/* ===== PhotoPipeline Design Tokens ===== */
+/* Fluent 2 Dark Theme — matches design doc §2 */
+
+:root {
+  /* Background hierarchy (bottom to top) */
+  --neutralBg1: #141414;
+  --neutralBg2: #1f1f1f;
+  --neutralBg3: #292929;
+  --neutralBg4: #333333;
+
+  /* Border */
+  --neutralStroke1: #383838;
+  --neutralStroke2: #4a4a4a;
+
+  /* Foreground */
+  --neutralFg1: #f5f5f5;
+  --neutralFg2: #adadad;
+  --neutralFg3: #6e6e6e;
+  --neutralFg4: #505050;
+
+  /* Semantic */
+  --brandFg1:  #479ef5;
+  --successFg: #54b054;
+  --dangerFg:  #d13447;
+  --warningFg: #d59900;
+  --expressionFg: #b084f4;
+
+  /* Border radius */
+  --radiusSmall: 2px;
+  --radiusMedium: 4px;
+  --radiusLarge: 8px;
+  --radiusXLarge: 12px;
+
+  /* Spacing */
+  --spacingXS: 4px;
+  --spacingS: 8px;
+  --spacingM: 12px;
+  --spacingL: 16px;
+  --spacingXL: 20px;
+  --spacingXXL: 24px;
+
+  /* Stroke */
+  --strokeThin: 1px;
+  --strokeThick: 2px;
+
+  /* Shadows */
+  --shadow2:  0 1px 4px rgba(0,0,0,0.2);
+  --shadow4:  0 2px 8px rgba(0,0,0,0.3);
+  --shadow8:  0 4px 16px rgba(0,0,0,0.4);
+  --shadow16: 0 8px 32px rgba(0,0,0,0.5);
+
+  /* Font */
+  --fontFamilyBase: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  --fontFamilyMono: 'Cascadia Code', 'Consolas', monospace;
+  --fontSizeBody1: 12px;
+  --fontSizeBody2: 13px;
+  --fontSizeCaption1: 10px;
+
+  /* Layout */
+  --titleBarHeight: 44px;
+  --statusBarHeight: 36px;
+  --splitterWidth: 4px;
+  --panelCollapsedWidth: 12px;
+}
