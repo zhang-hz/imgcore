@@ -1,126 +1,65 @@
-import { makeStyles, tokens, Text, Card } from '@fluentui/react-components';
-import type { FunctionComponent } from 'react';
-import type { OpSchema, OpCategoryKind } from '../../types/schema';
+import { useDraggable } from '@dnd-kit/core';
+import { makeStyles } from '@fluentui/react-components';
+import { usePluginStore } from '../../stores/usePluginStore';
+import type { OperatorDescriptor } from '../../types/operator';
 
-const CATEGORY_COLORS: Record<OpCategoryKind, string> = {
-  Input: '#0078d4',
-  Filter: '#4caf50',
-  Color: '#5c5fc7',
-  Geometry: '#d4a017',
-  Metadata: '#9e9e9e',
-  Output: '#009688',
-  Transform: '#ed6b2c',
-};
+interface PluginCardProps {
+  plugin: OperatorDescriptor;
+}
 
 const useStyles = makeStyles({
-  root: {
-    cursor: 'grab',
-    margin: `0 ${tokens.spacingHorizontalS} ${tokens.spacingVerticalXS}`,
-    '&:hover': {
-      backgroundColor: tokens.colorNeutralBackground1Hover,
-    },
-  },
-  inner: {
+  card: {
     display: 'flex',
-    gap: tokens.spacingHorizontalS,
-    alignItems: 'flex-start',
+    alignItems: 'center',
+    gap: '8px',
+    padding: '5px 8px',
+    borderRadius: '4px',
+    cursor: 'grab',
+    marginBottom: '1px',
+    ':hover': { background: '#292929' },
+    '&.dragging': { opacity: 0.5 },
   },
   icon: {
-    width: '26px',
-    height: '26px',
-    borderRadius: tokens.borderRadiusSmall,
+    width: '20px',
+    height: '20px',
+    borderRadius: '2px',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
+    fontSize: '12px',
     flexShrink: 0,
-    fontSize: tokens.fontSizeBase200,
-    fontWeight: tokens.fontWeightSemibold,
-    color: '#fff',
-    lineHeight: 1,
   },
-  body: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '2px',
-    flex: 1,
-    minWidth: 0,
-  },
-  headerRow: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: tokens.spacingHorizontalXS,
-  },
-  name: {
-    fontSize: tokens.fontSizeBase200,
-    fontWeight: tokens.fontWeightMedium,
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-  },
-  version: {
-    fontSize: tokens.fontSizeBase100,
-    color: tokens.colorNeutralForeground3,
-    flexShrink: 0,
-    lineHeight: 1,
-  },
-  description: {
-    fontSize: tokens.fontSizeBase100,
-    color: tokens.colorNeutralForeground2,
-    display: '-webkit-box',
-    WebkitLineClamp: 2,
-    WebkitBoxOrient: 'vertical',
-    overflow: 'hidden',
-    lineHeight: '1.3',
-  },
-  badge: {
-    fontSize: tokens.fontSizeBase100,
-    fontWeight: tokens.fontWeightMedium,
-    lineHeight: '18px',
-    padding: `0 ${tokens.spacingHorizontalXS}`,
-    borderRadius: tokens.borderRadiusSmall,
-    alignSelf: 'flex-start',
-  },
+  name: { fontSize: '12px', fontWeight: 500, flex: 1, color: '#f5f5f5', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+  category: { fontSize: '7px', color: '#6e6e6e', padding: '1px 4px', background: '#292929', borderRadius: '2px' },
+  handle: { fontSize: '10px', color: '#505050', cursor: 'grab', opacity: 0, '.card:hover &': { opacity: 1 } },
 });
 
-export interface PluginCardProps {
-  operator: OpSchema;
-  onDragStart?: (e: React.DragEvent, op: OpSchema) => void;
-}
-
-export const PluginCard: FunctionComponent<PluginCardProps> = ({ operator, onDragStart }) => {
+export function PluginCard({ plugin }: PluginCardProps) {
   const styles = useStyles();
+  const selectedPluginId = usePluginStore((s) => s.selectedPluginId);
+  const selectPlugin = usePluginStore((s) => s.selectPlugin);
+  const selected = selectedPluginId === plugin.id;
 
-  const handleDragStart = (e: React.DragEvent) => {
-    e.dataTransfer.setData('application/json', JSON.stringify(operator));
-    e.dataTransfer.effectAllowed = 'copy';
-    onDragStart?.(e, operator);
-  };
-
-  const categoryColor = CATEGORY_COLORS[operator.category];
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+    id: `plugin-${plugin.id}`,
+    data: { type: 'plugin', opId: plugin.id, displayName: plugin.display_name, category: plugin.category, icon: plugin.icon },
+  });
 
   return (
-    <Card
-      className={styles.root}
-      size="small"
-      appearance="outline"
-      draggable
-      onDragStart={handleDragStart}
+    <div
+      ref={setNodeRef}
+      className={`${styles.card} ${isDragging ? 'dragging' : ''} ${selected ? 'selected' : ''}`}
+      style={selected ? { border: '1px solid #479ef5', background: 'rgba(71,158,245,0.06)' } : undefined}
+      onClick={() => selectPlugin(selected ? null : plugin.id)}
+      {...attributes}
+      {...listeners}
     >
-      <div className={styles.inner}>
-        <div className={styles.icon} style={{ backgroundColor: categoryColor }}>
-          {operator.name.charAt(0).toUpperCase()}
-        </div>
-        <div className={styles.body}>
-          <div className={styles.headerRow}>
-            <Text className={styles.name}>{operator.name}</Text>
-            <Text className={styles.version}>v{operator.version}</Text>
-          </div>
-          <Text className={styles.description}>{operator.description}</Text>
-          <span className={styles.badge} style={{ backgroundColor: `${categoryColor}22`, color: categoryColor }}>
-            {operator.category}
-          </span>
-        </div>
+      <div className={styles.icon} style={{ background: `${plugin.color}22`, color: plugin.color }}>
+        {plugin.icon}
       </div>
-    </Card>
+      <span className={styles.name}>{plugin.display_name}</span>
+      <span className={styles.category}>{plugin.category}</span>
+      <span className={styles.handle}>⠿</span>
+    </div>
   );
-};
+}

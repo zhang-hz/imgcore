@@ -36,7 +36,7 @@ export function DevelopView() {
       <ResizablePanel side="left" defaultSize={272} minSize={180} maxSize={400} storageKey="filmstrip-width">
         <div className={styles.leftSidebar}>
           <FilmstripPanel />
-          <PluginBrowser onClose={() => {}} />
+          <PluginBrowser />
         </div>
       </ResizablePanel>
 

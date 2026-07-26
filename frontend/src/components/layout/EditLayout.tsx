@@ -118,7 +118,7 @@ export const EditLayout: FunctionComponent = () => {
         <PreviewView />
         {showPluginBrowser && (
           <div style={{ position: 'absolute', inset: 0, zIndex: 5 }}>
-            <PluginBrowser onClose={() => setShowPluginBrowser(false)} />
+            <PluginBrowser />
           </div>
         )}
       </div>

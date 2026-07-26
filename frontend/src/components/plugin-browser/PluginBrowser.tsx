@@ -1,99 +1,65 @@
-import { makeStyles, tokens, Button } from '@fluentui/react-components';
-import { Dismiss24Regular } from '@fluentui/react-icons';
-import type { FunctionComponent } from 'react';
-import { usePluginStore } from '../../stores/usePluginStore';
+import { makeStyles } from '@fluentui/react-components';
 import { PluginSearch } from './PluginSearch';
 import { PluginCard } from './PluginCard';
+import { usePluginStore } from '../../stores/usePluginStore';
+import { useAppStore } from '../../stores/useAppStore';
 
 const useStyles = makeStyles({
-  root: {
+  container: {
     display: 'flex',
     flexDirection: 'column',
-    height: '100%',
-    backgroundColor: tokens.colorNeutralBackground1,
-    borderLeft: `1px solid ${tokens.colorNeutralStroke1}`,
+    flex: 1,
+    minHeight: 0,
+    borderTop: '1px solid #383838',
   },
   header: {
+    height: '32px',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: tokens.spacingHorizontalM,
-    borderBottom: `1px solid ${tokens.colorNeutralStroke1}`,
+    padding: '0 16px',
+    borderBottom: '1px solid #383838',
+    background: '#1f1f1f',
   },
-  title: {
-    fontSize: tokens.fontSizeBase300,
-    fontWeight: tokens.fontWeightSemibold,
-  },
-  content: {
+  title: { fontSize: '10px', fontWeight: 600, textTransform: 'uppercase', color: '#6e6e6e', letterSpacing: '0.5px' },
+  count: { fontSize: '9px', color: '#505050' },
+  list: {
     flex: 1,
     overflow: 'auto',
-    paddingTop: tokens.spacingVerticalS,
+    padding: '4px 8px',
   },
-  categoryGroup: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: tokens.spacingVerticalXS,
-    padding: `0 ${tokens.spacingHorizontalS}`,
-  },
-  categoryTitle: {
-    fontSize: tokens.fontSizeBase100,
-    fontWeight: tokens.fontWeightSemibold,
-    color: tokens.colorNeutralForeground2,
-    padding: `${tokens.spacingVerticalXS} ${tokens.spacingHorizontalS}`,
-    textTransform: 'uppercase',
-    letterSpacing: '0.5px',
-  },
-  emptyText: {
-    padding: tokens.spacingVerticalXXL,
+  empty: {
+    padding: '20px',
     textAlign: 'center',
-    color: tokens.colorNeutralForeground2,
-    fontSize: tokens.fontSizeBase200,
+    color: '#505050',
+    fontSize: '10px',
   },
 });
 
-export interface PluginBrowserProps {
-  onClose: () => void;
-}
-
-export const PluginBrowser: FunctionComponent<PluginBrowserProps> = ({ onClose }) => {
+export function PluginBrowser() {
   const styles = useStyles();
-  const categories = usePluginStore((s) => s.categories);
-  const searchQuery = usePluginStore((s) => s.searchQuery);
-  const filteredOperators = usePluginStore((s) => s.filteredOperators);
+  const plugins = usePluginStore((s) => s.filteredPlugins);
+  const mode = useAppStore((s) => s.mode);
 
-  const operators = searchQuery || categories.length === 0
-    ? filteredOperators()
-    : [];
+  // Only show in develop mode
+  if (mode !== 'develop') return null;
 
   return (
-    <div className={styles.root}>
+    <div className={styles.container}>
       <div className={styles.header}>
-        <span className={styles.title}>Plugin Browser</span>
-        <Button appearance="subtle" icon={<Dismiss24Regular />} onClick={onClose} size="small" />
+        <span className={styles.title}>PLUGINS</span>
+        <span className={styles.count}>{plugins.length}</span>
       </div>
       <PluginSearch />
-      <div className={styles.content}>
-        {searchQuery ? (
-          operators.length > 0 ? (
-            <div className={styles.categoryGroup}>
-              {operators.map((op) => (
-                <PluginCard key={op.op_id} operator={op} />
-              ))}
-            </div>
-          ) : (
-            <div className={styles.emptyText}>No plugins match your search</div>
-          )
+      <div className={styles.list}>
+        {plugins.length === 0 ? (
+          <div className={styles.empty}>No plugins found</div>
         ) : (
-          categories.map((cat) => (
-            <div key={cat.id} className={styles.categoryGroup}>
-              <div className={styles.categoryTitle}>{cat.name}</div>
-              {cat.operators.map((op) => (
-                <PluginCard key={op.op_id} operator={op} />
-              ))}
-            </div>
+          plugins.map((plugin) => (
+            <PluginCard key={plugin.id} plugin={plugin} />
           ))
         )}
       </div>
     </div>
   );
-};
+}
