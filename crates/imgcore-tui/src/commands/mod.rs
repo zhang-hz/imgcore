@@ -42,6 +42,8 @@ pub async fn add_files(
             path: PathBuf::from(&path),
             size: 0,
             mtime: chrono::Utc::now().timestamp(),
+            rating: None,
+            tags: Vec::new(),
         };
         state.library.add_file(entry.clone());
         entries.push(entry);

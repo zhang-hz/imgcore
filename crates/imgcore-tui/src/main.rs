@@ -50,6 +50,11 @@ fn main() {
                     imgcore_tui::commands::files::files_remove,
                     imgcore_tui::commands::files::files_read,
                     imgcore_tui::commands::files::files_thumbnails,
+                    imgcore_tui::commands::files::files_metadata,
+                    imgcore_tui::commands::files::files_histogram,
+                    imgcore_tui::commands::files::files_set_rating,
+                    imgcore_tui::commands::files::files_set_tags,
+                    imgcore_tui::commands::files::files_open_dialog,
                 ])
                 .run(tauri::generate_context!())
                 .expect("error while running imgcore");

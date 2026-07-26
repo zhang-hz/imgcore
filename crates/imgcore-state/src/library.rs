@@ -11,6 +11,10 @@ pub struct FileEntry {
     pub path: PathBuf,
     pub size: u64,
     pub mtime: i64,
+    #[serde(default)]
+    pub rating: Option<i8>,
+    #[serde(default)]
+    pub tags: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -49,6 +53,8 @@ impl FileLibrary {
             path: PathBuf::from(path),
             size: 0,
             mtime: Utc::now().timestamp(),
+            rating: None,
+            tags: Vec::new(),
         };
         self.add_file(entry)
     }
@@ -65,6 +71,10 @@ impl FileLibrary {
     }
     pub fn file(&self, id: Uuid) -> Option<&FileEntry> {
         self.entries.get(&id)
+    }
+
+    pub fn file_mut(&mut self, id: Uuid) -> Option<&mut FileEntry> {
+        self.entries.get_mut(&id)
     }
 
     pub fn create_group(&mut self, name: &str, file_ids: &[Uuid]) -> StateResult<Uuid> {

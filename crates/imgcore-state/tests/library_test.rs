@@ -9,6 +9,8 @@ fn test_add_remove_file() {
         path: PathBuf::from("/tmp/test.jpg"),
         size: 1024,
         mtime: 0,
+        rating: None,
+        tags: Vec::new(),
     };
     let id = entry.id;
     lib.add_file(entry);
