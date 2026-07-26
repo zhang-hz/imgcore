@@ -1,7 +1,6 @@
 import { makeStyles, tokens } from '@fluentui/react-components';
 import type { FunctionComponent } from 'react';
 import { useAppStore } from '../../stores/useAppStore';
-import { useFilmstripStore } from '../../stores/useFilmstripStore';
 import { FilmstripToolbar } from './FilmstripToolbar';
 import { SortBar } from './SortBar';
 import { FilterBar } from './FilterBar';
@@ -28,12 +27,11 @@ const useStyles = makeStyles({
 
 export const FilmstripPanel: FunctionComponent = () => {
   const styles = useStyles();
-  const library = useAppStore((s) => s.library);
-  const activeFileId = useAppStore((s) => s.activeFileId);
-  const setActiveFileId = useAppStore((s) => s.setActiveFileId);
-  const thumbnails = useFilmstripStore((s) => s.thumbnails);
+  const files = useAppStore((s) => s.files);
+  const selectedFileId = useAppStore((s) => s.selectedFileId);
+  const selectedFileIds = useAppStore((s) => s.selectedFileIds);
 
-  if (library.length === 0) {
+  if (files.length === 0) {
     return (
       <div className={styles.root}>
         <FilmstripToolbar />
@@ -48,13 +46,12 @@ export const FilmstripPanel: FunctionComponent = () => {
       <SortBar />
       <FilterBar />
       <div className={styles.grid}>
-        {library.map((file) => (
+        {files.map((file) => (
           <ImageCard
             key={file.id}
             file={file}
-            isSelected={file.id === activeFileId}
-            thumbnailUrl={thumbnails[file.id]}
-            onClick={() => setActiveFileId(file.id)}
+            selected={file.id === selectedFileId}
+            multiSelected={selectedFileIds.has(file.id) && file.id !== selectedFileId}
           />
         ))}
       </div>

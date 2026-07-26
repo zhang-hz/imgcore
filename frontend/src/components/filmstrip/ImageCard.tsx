@@ -1,89 +1,239 @@
-import { makeStyles, mergeClasses, tokens } from '@fluentui/react-components';
-import type { FunctionComponent } from 'react';
+import { useState, useCallback } from 'react';
+import { makeStyles } from '@fluentui/react-components';
+import { useAppStore } from '../../stores/useAppStore';
+import { useFilmstripStore } from '../../stores/useFilmstripStore';
+import { filesApi } from '../../api/files';
+import { Skeleton } from '../shared/Skeleton';
+import { ContextMenu, type ContextMenuItem } from '../shared/ContextMenu';
 import type { FileEntry } from '../../types/image';
 
+interface ImageCardProps {
+  file: FileEntry;
+  selected: boolean;
+  multiSelected: boolean;
+  selectIndex?: number;
+}
+
 const useStyles = makeStyles({
-  root: {
-    position: 'relative',
+  card: {
+    display: 'flex',
+    gap: '8px',
+    padding: '6px 8px',
+    borderRadius: '8px',
     cursor: 'pointer',
-    borderRadius: tokens.borderRadiusMedium,
-    overflow: 'hidden',
-    border: `1px solid ${tokens.colorNeutralStroke1}`,
-    transition: 'border-color 100ms ease',
-    '&:hover': {
-      border: `1px solid ${tokens.colorNeutralStroke1Hover}`,
+    position: 'relative',
+    ':hover': {
+      background: 'var(--neutralBg3)',
     },
   },
-  selected: {
-    border: `1px solid ${tokens.colorBrandStroke1}`,
-    boxShadow: `0 0 0 1px ${tokens.colorBrandStroke1}`,
+  cardSelected: {
+    background: 'color-mix(in srgb, var(--brandFg1) 6%, transparent)',
+    border: '1px solid var(--brandFg1)',
+  },
+  cardMulti: {
+    border: '1px dashed var(--brandFg1)',
   },
   thumbnail: {
-    width: '100%',
-    aspectRatio: '1',
-    objectFit: 'cover',
-    display: 'block',
-    backgroundColor: tokens.colorNeutralBackground3,
+    width: '52px',
+    height: '36px',
+    borderRadius: '4px',
+    background: 'var(--neutralBg3)',
+    flexShrink: 0,
+    overflow: 'hidden',
+    img: {
+      width: '100%',
+      height: '100%',
+      objectFit: 'cover',
+    },
   },
   info: {
-    padding: `${tokens.spacingVerticalXXS} ${tokens.spacingHorizontalXS}`,
-    fontSize: tokens.fontSizeBase100,
-    color: tokens.colorNeutralForeground2,
+    flex: 1,
+    minWidth: 0,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '1px',
+  },
+  fileName: {
+    fontSize: '11px',
+    fontWeight: 500,
+    color: 'var(--neutralFg1)',
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+  },
+  meta: {
+    fontSize: '9px',
+    color: 'var(--neutralFg4)',
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+  },
+  fileSize: {
+    fontSize: '9px',
+    color: 'var(--neutralFg4)',
+    flexShrink: 0,
+    marginLeft: 'auto',
+  },
+  stars: {
+    position: 'absolute',
+    top: '2px',
+    right: '4px',
+    display: 'flex',
+    gap: '1px',
+  },
+  star: {
+    fontSize: '7px',
+    cursor: 'pointer',
+    color: 'var(--neutralFg4)',
+    padding: '0',
+    border: 'none',
+    background: 'transparent',
+    lineHeight: 1,
+  },
+  starActive: {
+    color: 'var(--warningFg)',
+  },
+  tag: {
+    display: 'inline-block',
+    padding: '1px 4px',
+    fontSize: '8px',
+    color: 'var(--warningFg)',
+    background: 'color-mix(in srgb, var(--warningFg) 8%, transparent)',
+    borderRadius: '2px',
+    marginTop: '1px',
+    maxWidth: '80px',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
-    backgroundColor: tokens.colorNeutralBackground1,
   },
-  name: {
-    fontWeight: tokens.fontWeightMedium,
+  overrideDot: {
+    position: 'absolute',
+    bottom: '6px',
+    right: '8px',
+    width: '8px',
+    height: '8px',
+    borderRadius: '50%',
+    border: '1.5px solid var(--neutralStroke2)',
+    background: 'transparent',
   },
-  dims: {
-    fontSize: tokens.fontSizeBase100,
-    color: tokens.colorNeutralForeground3,
+  overrideActive: {
+    background: 'var(--warningFg)',
+    border: '1.5px solid var(--warningFg)',
+  },
+  overrideExpression: {
+    background: 'var(--expressionFg)',
+    border: '1.5px solid var(--expressionFg)',
   },
 });
 
-export interface ImageCardProps {
-  file: FileEntry;
-  isSelected: boolean;
-  thumbnailUrl?: string;
-  onClick: () => void;
-  onContextMenu?: (e: React.MouseEvent) => void;
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(0)} MB`;
 }
 
-export const ImageCard: FunctionComponent<ImageCardProps> = ({
-  file,
-  isSelected,
-  thumbnailUrl,
-  onClick,
-  onContextMenu,
-}) => {
+export function ImageCard({ file, selected, multiSelected }: ImageCardProps) {
   const styles = useStyles();
+  const thumbnail = useFilmstripStore((s) => s.thumbnailEntries.get(file.id));
+  const selectFile = useAppStore((s) => s.selectFile);
+  const selectRange = useAppStore((s) => s.selectRange);
+  const [showStars, setShowStars] = useState(false);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+
+  const handleClick = useCallback((e: React.MouseEvent) => {
+    if (e.ctrlKey || e.metaKey) {
+      selectFile(file.id, true);
+    } else if (e.shiftKey) {
+      const current = useAppStore.getState().selectedFileId;
+      if (current) selectRange(current, file.id);
+    } else {
+      selectFile(file.id);
+    }
+  }, [file.id, selectFile, selectRange]);
+
+  const handleContextMenu = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    setContextMenu({ x: e.clientX, y: e.clientY });
+  }, []);
+
+  const handleRating = useCallback(async (rating: number) => {
+    try {
+      await filesApi.setRating(file.id, rating);
+    } catch { /* handled by Toast */ }
+  }, [file.id]);
+
+  const contextItems: ContextMenuItem[] = [
+    { label: 'Remove from Library', icon: '🗑', action: () => useAppStore.getState().removeFiles([file.id]) },
+    { type: 'separator' as const },
+    { label: 'Add to Group', icon: '📁', disabled: true },
+    { type: 'separator' as const },
+    { label: 'Set Rating ▸', icon: '⭐', disabled: true },
+    { label: 'Set Tags', icon: '🏷', disabled: true },
+  ];
+
+  let cardClass = styles.card;
+  if (selected) cardClass += ` ${styles.cardSelected}`;
+  if (multiSelected) cardClass += ` ${styles.cardMulti}`;
 
   return (
-    <div
-      className={mergeClasses(styles.root, isSelected && styles.selected)}
-      onClick={onClick}
-      onContextMenu={onContextMenu}
-      title={file.path}
-    >
-      {thumbnailUrl ? (
-        <img className={styles.thumbnail} src={thumbnailUrl} alt={file.name} />
-      ) : (
-        <div className={styles.thumbnail} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <span style={{ fontSize: '24px', opacity: 0.3 }}>
-            {file.format?.toUpperCase() ?? '?'}
-          </span>
+    <>
+      <div
+        className={cardClass}
+        onClick={handleClick}
+        onContextMenu={handleContextMenu}
+        onMouseEnter={() => setShowStars(true)}
+        onMouseLeave={() => setShowStars(false)}
+      >
+        <div className={styles.thumbnail}>
+          {thumbnail
+            ? <img src={thumbnail.image_url} alt={file.path.split('/').pop() ?? ''} />
+            : <Skeleton width={52} height={36} />
+          }
         </div>
-      )}
-      <div className={styles.info}>
-        <div className={styles.name}>{file.name}</div>
-        {file.width && file.height && (
-          <div className={styles.dims}>
-            {file.width} x {file.height}
+
+        <div className={styles.info}>
+          <div className={styles.fileName}>{file.path.split('/').pop()}</div>
+          <div className={styles.meta}>
+            {file.image_info
+              ? `${file.image_info.width}×${file.image_info.height}  ${file.image_info.format}`
+              : 'Loading...'
+            }
+          </div>
+          {file.tags && file.tags.length > 0 && (
+            <span className={styles.tag}>{file.tags[0]}</span>
+          )}
+        </div>
+
+        <div className={styles.fileSize}>{formatFileSize(file.size)}</div>
+
+        {/* Stars — visible on hover */}
+        {showStars && (
+          <div className={styles.stars}>
+            {[1, 2, 3, 4, 5].map((n) => (
+              <button
+                key={n}
+                className={`${styles.star} ${(file.rating ?? 0) >= n ? styles.starActive : ''}`}
+                onClick={(e) => { e.stopPropagation(); handleRating(n); }}
+              >
+                {'★'}
+              </button>
+            ))}
           </div>
         )}
+
+        {/* OverrideDot */}
+        {file.has_override && (
+          <div className={`${styles.overrideDot} ${styles.overrideActive}`} />
+        )}
       </div>
-    </div>
+
+      {contextMenu && (
+        <ContextMenu
+          items={contextItems}
+          position={contextMenu}
+          onClose={() => setContextMenu(null)}
+        />
+      )}
+    </>
   );
-};
+}
