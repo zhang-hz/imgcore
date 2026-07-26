@@ -85,7 +85,7 @@ export interface ThumbnailEntry {
   image_url: string;
 }
 
-export type AppMode = 'library' | 'develop' | 'batch';
+export type AppMode = 'library' | 'develop' | 'batch' | 'edit';
 
 export interface ImageMeta {
   width: number;

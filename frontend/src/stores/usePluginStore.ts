@@ -1,8 +1,11 @@
 import { create } from 'zustand';
 import { subscribeWithSelector } from 'zustand/middleware';
 import type { OpSchema, OpCategory } from '../types/schema';
+import type { OperatorDescriptor, OpCategoryDef, OperatorSchema } from '../types/operator';
+import { operatorsApi } from '../api/operators';
 
 export interface PluginState {
+  // --- V1 properties (kept for backward compatibility) ---
   categories: OpCategory[];
   setCategories: (categories: OpCategory[]) => void;
 
@@ -18,18 +21,35 @@ export interface PluginState {
 
   isLoading: boolean;
   setIsLoading: (loading: boolean) => void;
+
+  // --- V2 properties (API-backed) ---
+  plugins: OperatorDescriptor[];
+  categoryDefs: OpCategoryDef[];
+  schemas: Map<string, OperatorSchema>;
+  selectedPluginId: string | null;
+
+  // V2 computed
+  filteredPlugins: OperatorDescriptor[];
+
+  // V2 actions
+  loadPlugins: () => Promise<void>;
+  loadCategories: () => Promise<void>;
+  loadSchema: (opId: string) => Promise<OperatorSchema>;
+  selectPlugin: (id: string | null) => void;
+  setSearch: (query: string) => void;
 }
 
 export const usePluginStore = create<PluginState>()(
   subscribeWithSelector((set, get) => ({
+    // --- V1 state & methods ---
     categories: [],
-    setCategories: (categories) => set({ categories }),
+    setCategories: (cats) => set({ categories: cats }),
 
     allOperators: [],
     setAllOperators: (ops) => set({ allOperators: ops }),
 
     searchQuery: '',
-    setSearchQuery: (query) => set({ searchQuery: query }),
+    setSearchQuery: (query) => set({ searchQuery: query, filteredPlugins: applyFilter(get().plugins, query) }),
 
     filteredOperators: () => {
       const { allOperators, searchQuery, selectedCategory } = get();
@@ -54,5 +74,64 @@ export const usePluginStore = create<PluginState>()(
 
     isLoading: false,
     setIsLoading: (loading) => set({ isLoading: loading }),
+
+    // --- V2 state ---
+    plugins: [],
+    categoryDefs: [],
+    schemas: new Map(),
+    selectedPluginId: null,
+
+    filteredPlugins: [],
+
+    // --- V2 actions ---
+    loadPlugins: async () => {
+      try {
+        const plugins = await operatorsApi.list();
+        set({ plugins, filteredPlugins: applyFilter(plugins, get().searchQuery) });
+      } catch (e) {
+        console.warn('Failed to load plugins:', e);
+      }
+    },
+
+    loadCategories: async () => {
+      try {
+        const defs = await operatorsApi.categories();
+        set({ categoryDefs: defs });
+      } catch (e) {
+        console.warn('Failed to load categories:', e);
+      }
+    },
+
+    loadSchema: async (opId) => {
+      const cached = get().schemas.get(opId);
+      if (cached) return cached;
+      const schema = await operatorsApi.schema(opId);
+      set((s) => {
+        const schemas = new Map(s.schemas);
+        schemas.set(opId, schema);
+        return { schemas };
+      });
+      return schema;
+    },
+
+    selectPlugin: (id) => set({ selectedPluginId: id }),
+
+    setSearch: (query) => {
+      set((s) => ({
+        searchQuery: query,
+        filteredPlugins: applyFilter(s.plugins, query),
+      }));
+    },
   })),
 );
+
+function applyFilter(plugins: OperatorDescriptor[], query: string): OperatorDescriptor[] {
+  if (!query) return plugins;
+  const q = query.toLowerCase();
+  return plugins.filter(
+    (p) =>
+      (p.display_name ?? p.name).toLowerCase().includes(q) ||
+      p.id.toLowerCase().includes(q) ||
+      p.category.toLowerCase().includes(q),
+  );
+}

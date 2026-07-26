@@ -1,10 +1,11 @@
 import { create } from 'zustand';
 import { subscribeWithSelector } from 'zustand/middleware';
-import type { FileEntry, FileGroup } from '../types/image';
-
-export type AppMode = 'edit' | 'batch';
+import type { FileEntry, FileGroup, AppMode } from '../types/image';
+import { filesApi } from '../api/files';
+import { systemApi } from '../api/system';
 
 export interface AppState {
+  // --- V1 properties (kept for backward compatibility) ---
   mode: AppMode;
   setMode: (mode: AppMode) => void;
   toggleMode: () => void;
@@ -24,10 +25,33 @@ export interface AppState {
 
   lastSaveTimestamp: number;
   setLastSaveTimestamp: (ts: number) => void;
+
+  // --- V2 properties (API-backed) ---
+  files: FileEntry[];
+  selectedFileIds: Set<string>;
+  selectedFileId: string | null;
+
+  backendStatus: 'connected' | 'connecting' | 'disconnected';
+  systemInfo: {
+    memory: { total_mb: number; used_mb: number; process_mb: number };
+    cache: { thumbnail_cache_mb: number; thumbnail_cache_count: number; preview_cache_mb: number };
+  } | null;
+
+  loadFiles: () => Promise<void>;
+  addFilePaths: (paths: string[]) => Promise<void>;
+  removeFilesById: (ids: string[]) => Promise<void>;
+  selectFile: (id: string, multi?: boolean) => void;
+  selectRange: (fromId: string, toId: string) => void;
+  clearSelection: () => void;
+  sendToBatch: () => void;
+  pingBackend: () => Promise<void>;
+  loadSystemInfo: () => Promise<void>;
+  onStateChanged: () => void;
 }
 
 export const useAppStore = create<AppState>()(
-  subscribeWithSelector((set) => ({
+  subscribeWithSelector((set, get) => ({
+    // --- V1 state & methods ---
     mode: 'edit',
     setMode: (mode) => set({ mode }),
     toggleMode: () => set((s) => ({ mode: s.mode === 'edit' ? 'batch' : 'edit' })),
@@ -37,12 +61,15 @@ export const useAppStore = create<AppState>()(
 
     library: [],
     groups: [],
-    setLibrary: (files) => set({ library: files }),
-    addFiles: (files) => set((s) => ({ library: [...s.library, ...files] })),
+    setLibrary: (files) => set({ library: files, files }),
+    addFiles: (files) =>
+      set((s) => ({ library: [...s.library, ...files], files: [...s.files, ...files] })),
     removeFiles: (ids) =>
       set((s) => ({
         library: s.library.filter((f) => !ids.includes(f.id)),
+        files: s.files.filter((f) => !ids.includes(f.id)),
         activeFileId: s.activeFileId && ids.includes(s.activeFileId) ? null : s.activeFileId,
+        selectedFileId: s.selectedFileId && ids.includes(s.selectedFileId) ? null : s.selectedFileId,
       })),
     setGroups: (groups) => set({ groups }),
 
@@ -51,5 +78,122 @@ export const useAppStore = create<AppState>()(
 
     lastSaveTimestamp: Date.now(),
     setLastSaveTimestamp: (ts) => set({ lastSaveTimestamp: ts }),
+
+    // --- V2 state & methods ---
+    files: [],
+    selectedFileIds: new Set(),
+    selectedFileId: null,
+
+    backendStatus: 'disconnected',
+    systemInfo: null,
+
+    loadFiles: async () => {
+      try {
+        const files = await filesApi.list();
+        set({ files, library: files });
+      } catch (e) {
+        console.warn('Failed to load files:', e);
+      }
+    },
+
+    addFilePaths: async (paths) => {
+      try {
+        const newFiles = await filesApi.add(paths);
+        if (newFiles.length > 0) {
+          set((s) => ({ files: [...s.files, ...newFiles], library: [...s.library, ...newFiles] }));
+        }
+      } catch (e) {
+        console.warn('Failed to add files:', e);
+        throw e;
+      }
+    },
+
+    removeFilesById: async (ids) => {
+      try {
+        await filesApi.remove(ids);
+        set((s) => {
+          const remaining = s.files.filter((f) => !ids.includes(f.id));
+          const fileId = s.selectedFileId && ids.includes(s.selectedFileId) ? null : s.selectedFileId;
+          const fileIds = new Set(s.selectedFileIds);
+          ids.forEach((id) => fileIds.delete(id));
+          return {
+            files: remaining,
+            library: remaining,
+            selectedFileId: fileId,
+            selectedFileIds: fileIds,
+            activeFileId: s.activeFileId && ids.includes(s.activeFileId) ? null : s.activeFileId,
+          };
+        });
+      } catch (e) {
+        console.warn('Failed to remove files:', e);
+      }
+    },
+
+    selectFile: (id, multi = false) => {
+      set((s) => {
+        if (multi) {
+          const next = new Set(s.selectedFileIds);
+          if (next.has(id)) {
+            next.delete(id);
+          } else {
+            next.add(id);
+          }
+          return {
+            selectedFileIds: next,
+            selectedFileId: id,
+          };
+        }
+        return {
+          selectedFileId: id,
+          selectedFileIds: new Set([id]),
+        };
+      });
+    },
+
+    selectRange: (fromId, toId) => {
+      set((s) => {
+        const ids = s.files.map((f) => f.id);
+        const fromIdx = ids.indexOf(fromId);
+        const toIdx = ids.indexOf(toId);
+        if (fromIdx === -1 || toIdx === -1) return s;
+        const start = Math.min(fromIdx, toIdx);
+        const end = Math.max(fromIdx, toIdx);
+        const range = new Set(ids.slice(start, end + 1));
+        return { selectedFileIds: range, selectedFileId: toId };
+      });
+    },
+
+    clearSelection: () => set({ selectedFileIds: new Set(), selectedFileId: null }),
+
+    sendToBatch: () => {
+      const { selectedFileIds } = get();
+      if (selectedFileIds.size > 0) {
+        window.dispatchEvent(new CustomEvent('imgcore:send-to-batch', {
+          detail: { fileIds: Array.from(selectedFileIds) },
+        }));
+      }
+    },
+
+    pingBackend: async () => {
+      try {
+        await systemApi.ping();
+        set({ backendStatus: 'connected' });
+      } catch {
+        set({ backendStatus: 'disconnected' });
+      }
+    },
+
+    loadSystemInfo: async () => {
+      try {
+        const info = await systemApi.info();
+        set({ systemInfo: info });
+      } catch {
+        // Silently fail — info is non-critical
+      }
+    },
+
+    onStateChanged: () => {
+      get().loadFiles();
+    },
   })),
 );

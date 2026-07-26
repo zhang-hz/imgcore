@@ -1,10 +1,13 @@
 import { create } from 'zustand';
 import { subscribeWithSelector } from 'zustand/middleware';
-import type { ImageId, SortMode, SortDirection, ThumbnailSize } from '../types/image';
+import type { ImageId, SortMode, SortDirection, ThumbnailSize, FileGroup, ThumbnailEntry } from '../types/image';
+import { filesApi } from '../api/files';
+import { groupsApi } from '../api/groups';
 
 export type FilterMode = 'all' | 'starred' | 'group' | 'recent' | 'format';
 
 export interface FilmstripState {
+  // --- V1 properties (kept for backward compatibility) ---
   thumbnails: Record<ImageId, string>;
   setThumbnail: (id: ImageId, dataUrl: string) => void;
   setThumbnails: (map: Record<ImageId, string>) => void;
@@ -34,10 +37,34 @@ export interface FilmstripState {
 
   scrollTop: number;
   setScrollTop: (top: number) => void;
+
+  // --- V2 properties (filmstrip state + groups API) ---
+  thumbnailEntries: Map<string, ThumbnailEntry>;
+  sortBy: 'name' | 'date' | 'rating' | 'size';
+  sortOrder: 'asc' | 'desc';
+  filterText: string;
+  filterType: 'all' | 'image' | 'raw';
+  groups: FileGroup[];
+  activeGroupId: string | null;
+
+  loadThumbnails: (ids: string[], size: ThumbnailSize) => Promise<void>;
+  setSort: (by: string, order: string) => void;
+  setFilter: (text: string) => void;
+
+  loadGroups: () => Promise<void>;
+  createGroup: (name: string) => Promise<void>;
+  renameGroup: (id: string, name: string) => Promise<void>;
+  removeGroup: (id: string) => Promise<void>;
+  addFilesToGroup: (groupId: string, fileIds: string[]) => Promise<void>;
+  removeFilesFromGroup: (groupId: string, fileIds: string[]) => Promise<void>;
+  setGroupColor: (groupId: string, color: string) => Promise<void>;
+
+  onThumbnailReady: (payload: { file_id: string; size: string; image_url: string }) => void;
 }
 
 export const useFilmstripStore = create<FilmstripState>()(
-  subscribeWithSelector((set) => ({
+  subscribeWithSelector((set, get) => ({
+    // --- V1 state & methods ---
     thumbnails: {},
     setThumbnail: (id, dataUrl) =>
       set((s) => ({ thumbnails: { ...s.thumbnails, [id]: dataUrl } })),
@@ -81,5 +108,110 @@ export const useFilmstripStore = create<FilmstripState>()(
 
     scrollTop: 0,
     setScrollTop: (top) => set({ scrollTop: top }),
+
+    // --- V2 state ---
+    thumbnailEntries: new Map(),
+    sortBy: 'name',
+    sortOrder: 'asc',
+    filterText: '',
+    filterType: 'all',
+    groups: [],
+    activeGroupId: null,
+
+    // --- V2 methods ---
+    loadThumbnails: async (ids, size) => {
+      try {
+        const images = await filesApi.thumbnails(ids, size);
+        const entries = new Map(get().thumbnailEntries);
+        ids.forEach((id, i) => {
+          entries.set(id, { file_id: id, size, image_url: URL.createObjectURL(new Blob([images[i]])) });
+        });
+        set({ thumbnailEntries: entries });
+      } catch (e) {
+        console.warn('Failed to load thumbnails:', e);
+      }
+    },
+
+    setSort: (by, order) => set({
+      sortBy: by as FilmstripState['sortBy'],
+      sortOrder: order as FilmstripState['sortOrder'],
+    }),
+
+    setFilter: (text) => set({ filterText: text }),
+
+    loadGroups: async () => {
+      try {
+        const groups = await groupsApi.list();
+        set({ groups });
+      } catch (e) {
+        console.warn('Failed to load groups:', e);
+      }
+    },
+
+    createGroup: async (name) => {
+      const id = await groupsApi.create(name, []);
+      set((s) => ({
+        groups: [...s.groups, { id, name, fileIds: [], file_ids: [], createdAt: Date.now(), created_at: Date.now() }],
+      }));
+    },
+
+    renameGroup: async (id, name) => {
+      await groupsApi.rename(id, name);
+      set((s) => ({
+        groups: s.groups.map((g) => g.id === id ? { ...g, name } : g),
+      }));
+    },
+
+    removeGroup: async (id) => {
+      await groupsApi.remove(id);
+      set((s) => ({
+        groups: s.groups.filter((g) => g.id !== id),
+      }));
+    },
+
+    addFilesToGroup: async (groupId, fileIds) => {
+      await groupsApi.addFiles(groupId, fileIds);
+      set((s) => ({
+        groups: s.groups.map((g) =>
+          g.id === groupId
+            ? { ...g, fileIds: [...g.fileIds, ...fileIds], file_ids: [...g.file_ids, ...fileIds] }
+            : g
+        ),
+      }));
+    },
+
+    removeFilesFromGroup: async (groupId, fileIds) => {
+      await groupsApi.removeFiles(groupId, fileIds);
+      set((s) => ({
+        groups: s.groups.map((g) =>
+          g.id === groupId
+            ? {
+                ...g,
+                fileIds: g.fileIds.filter((fid) => !fileIds.includes(fid)),
+                file_ids: g.file_ids.filter((fid) => !fileIds.includes(fid)),
+              }
+            : g
+        ),
+      }));
+    },
+
+    setGroupColor: async (groupId, color) => {
+      await groupsApi.setColor(groupId, color);
+      set((s) => ({
+        groups: s.groups.map((g) => g.id === groupId ? { ...g, color } : g),
+      }));
+    },
+
+    onThumbnailReady: (payload) => {
+      set((s) => {
+        const entries = new Map(s.thumbnailEntries);
+        entries.set(payload.file_id, {
+          file_id: payload.file_id,
+          size: payload.size as ThumbnailSize,
+          image_url: payload.image_url,
+        });
+        return { thumbnailEntries: entries };
+      });
+    },
   })),
 );

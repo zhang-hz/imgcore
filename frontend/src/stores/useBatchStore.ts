@@ -2,8 +2,17 @@ import { create } from 'zustand';
 import { subscribeWithSelector } from 'zustand/middleware';
 import { immer } from 'zustand/middleware/immer';
 import type { BatchJob, BatchItem, BatchItemState, BatchLogEntry, BatchId } from '../types/batch';
+import type { BatchParams, BatchFullStatus, BatchItemStatus } from '../types/api';
+import { batchApi } from '../api/batch';
+
+export interface TimelineEntry {
+  timestamp: number;
+  level: 'info' | 'success' | 'error';
+  message: string;
+}
 
 export interface BatchState {
+  // --- V1 properties (kept for backward compatibility) ---
   jobs: Record<BatchId, BatchJob>;
   activeJobId: BatchId | null;
   logEntries: BatchLogEntry[];
@@ -31,6 +40,29 @@ export interface BatchState {
   setIsRunning: (running: boolean) => void;
   getActiveJob: () => BatchJob | null;
   getJobProgress: (jobId: BatchId) => { done: number; total: number; success: number; failed: number };
+
+  // --- V2 properties (batch API + timeline log) ---
+  queue: BatchItemStatus[];
+  status: BatchFullStatus | null;
+  params: BatchParams;
+  isPaused: boolean;
+  logs: TimelineEntry[];
+
+  loadStatus: () => Promise<void>;
+  startBatchV2: (presetId: string, fileIds: string[]) => Promise<void>;
+  pauseBatchV2: () => Promise<void>;
+  resumeBatch: () => Promise<void>;
+  cancelBatchV2: () => Promise<void>;
+  retryItems: (fileIds: string[]) => Promise<void>;
+  updateParams: (params: Partial<BatchParams>) => void;
+  clearQueue: () => void;
+  onBatchProgress: (payload: {
+    state: string; done: number; total: number;
+    success: number; failed: number; current_file: string | null;
+    elapsed_sec: number; eta_sec: number | null;
+    stages: { name: string; state: string; progress: number }[];
+  }) => void;
+  addLog: (entry: TimelineEntry) => void;
 }
 
 const emptyPreset = {
@@ -39,14 +71,23 @@ const emptyPreset = {
   pipeline: { id: '', name: '', nodes: [], edges: [], createdAt: '', updatedAt: '' },
 };
 
+const DEFAULT_PARAMS: BatchParams = {
+  concurrency: 4,
+  retry_count: 3,
+  retry_delay_sec: 5,
+  on_error: 'pause',
+};
+
 export const useBatchStore = create<BatchState>()(
   subscribeWithSelector(
     immer((set, get) => ({
+      // --- V1 state ---
       jobs: {} as Record<BatchId, BatchJob>,
       activeJobId: null as BatchId | null,
       logEntries: [] as BatchLogEntry[],
       isRunning: false,
 
+      // --- V1 methods ---
       createJob: (name) => {
         const id = `batch_${Date.now()}`;
         set((s) => {
@@ -216,6 +257,100 @@ export const useBatchStore = create<BatchState>()(
           failed: job.failedItems,
         };
       },
+
+      // --- V2 state ---
+      queue: [],
+      status: null,
+      params: { ...DEFAULT_PARAMS },
+      isPaused: false,
+      logs: [],
+
+      // --- V2 methods ---
+      loadStatus: async () => {
+        try {
+          const status = await batchApi.status();
+          set((s) => {
+            s.status = status;
+            s.queue = status.items;
+            s.isRunning = status.state === 'running';
+            s.isPaused = status.state === 'paused';
+          });
+        } catch {
+          // No active batch
+        }
+      },
+
+      startBatchV2: async (presetId, fileIds) => {
+        set((s) => {
+          s.isRunning = true;
+          s.isPaused = false;
+        });
+        try {
+          await batchApi.start(presetId, fileIds, get().params);
+          const entry: TimelineEntry = { timestamp: Date.now(), level: 'info', message: `Batch started (${fileIds.length} files)` };
+          set((s) => { s.logs = [...s.logs.slice(-999), entry]; });
+        } catch (e) {
+          set((s) => { s.isRunning = false; });
+          throw e;
+        }
+      },
+
+      pauseBatchV2: async () => {
+        await batchApi.pause();
+        set((s) => { s.isPaused = true; });
+        const entry: TimelineEntry = { timestamp: Date.now(), level: 'info', message: 'Batch paused' };
+        set((s) => { s.logs = [...s.logs.slice(-999), entry]; });
+      },
+
+      resumeBatch: async () => {
+        await batchApi.resume();
+        set((s) => { s.isPaused = false; });
+        const entry: TimelineEntry = { timestamp: Date.now(), level: 'info', message: 'Batch resumed' };
+        set((s) => { s.logs = [...s.logs.slice(-999), entry]; });
+      },
+
+      cancelBatchV2: async () => {
+        await batchApi.cancel();
+        set((s) => {
+          s.isRunning = false;
+          s.isPaused = false;
+          s.queue = [];
+          s.status = null;
+        });
+        const entry: TimelineEntry = { timestamp: Date.now(), level: 'info', message: 'Batch cancelled' };
+        set((s) => { s.logs = [...s.logs.slice(-999), entry]; });
+      },
+
+      retryItems: async (fileIds) => {
+        const st = get().status;
+        if (!st) return;
+        await batchApi.retry(st.batch_id, fileIds);
+        const entry: TimelineEntry = { timestamp: Date.now(), level: 'info', message: `Retrying ${fileIds.length} file(s)` };
+        set((s) => { s.logs = [...s.logs.slice(-999), entry]; });
+      },
+
+      updateParams: (params) => set((s) => {
+        s.params = { ...s.params, ...params };
+      }),
+
+      clearQueue: () => set((s) => {
+        s.queue = [];
+        s.status = null;
+        s.logs = [];
+        s.isRunning = false;
+        s.isPaused = false;
+      }),
+
+      onBatchProgress: (payload) => {
+        set((s) => {
+          s.isRunning = payload.state === 'running' || payload.state === 'paused';
+          s.isPaused = payload.state === 'paused';
+        });
+      },
+
+      addLog: (entry) => set((s) => {
+        s.logs = [...s.logs.slice(-999), entry];
+      }),
     })),
   ),
 );
