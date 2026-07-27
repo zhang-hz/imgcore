@@ -19,14 +19,8 @@ pub async fn groups_create(
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<Uuid> {
     let mut state = wrapper.0.state.write();
-    let group_id = state.library.create_group(&name, &file_ids)
-        .map_err(|e| api_err!("create_failed", e.to_string()))?;
-    if let Some(c) = color {
-        state.library.groups_mut().iter_mut()
-            .find(|g| g.id == group_id)
-            .map(|g| g.color = Some(c));
-    }
-    Ok(group_id)
+    state.library.create_group(&name, &file_ids, color)
+        .map_err(|e| api_err!("create_failed", e.to_string()))
 }
 
 #[tauri::command]

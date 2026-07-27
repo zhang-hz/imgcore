@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use uuid::Uuid;
 
 // Graph, NodeId, and Edge are referenced in docs/type signatures via the PersistedGraph struct.
 
@@ -31,6 +32,9 @@ pub struct PersistedNode {
 /// A serializable representation of a single directed edge.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PersistedEdge {
+    /// Stable edge identifier.
+    #[serde(default = "uuid_new")]
+    pub id: Uuid,
     /// Source node ID.
     pub src: u64,
     /// Output port index on the source node.
@@ -39,6 +43,22 @@ pub struct PersistedEdge {
     pub dst: u64,
     /// Input port index on the destination node.
     pub dst_port: u8,
+}
+
+fn uuid_new() -> Uuid {
+    Uuid::new_v4()
+}
+
+impl Default for PersistedEdge {
+    fn default() -> Self {
+        Self {
+            id: Uuid::new_v4(),
+            src: 0,
+            src_port: 0,
+            dst: 0,
+            dst_port: 0,
+        }
+    }
 }
 
 impl Default for PersistedGraph {

@@ -65,6 +65,7 @@ pub async fn preview_request(
                 status.progress = Some(1.0);
                 status.image_id = Some(fid);
             }
+            states.remove(&rid);  // Clean up after reading
         }
         let _ = app_clone.emit("app_event", serde_json::json!({
             "kind": "preview_updated",
@@ -93,8 +94,8 @@ pub async fn preview_cancel(
     render_id: Uuid,
 ) -> ApiResult<()> {
     let mut states = render_states().lock().unwrap();
-    if let Some(status) = states.get_mut(&render_id) {
-        status.state = "idle".into();
+    if let Some(_status) = states.get_mut(&render_id) {
+        states.remove(&render_id);
         Ok(())
     } else {
         Err(api_err!("render_not_found", format!("render {} not found", render_id)))

@@ -137,28 +137,34 @@ pub async fn batch_status(
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<BatchFullStatus> {
     let _ = batch_id;
-    let mut rx = wrapper.0.progress.subscribe();
-    let progress = rx.try_recv().unwrap_or(imgcore_tasks::BatchProgress {
-        batch_id: Uuid::nil(),
-        done: 0,
-        total: 0,
-        current_file: None,
-        success: 0,
-        failed: 0,
-    });
-
-    Ok(BatchFullStatus {
-        batch_id: progress.batch_id,
-        state: "idle".into(),
-        items: vec![],
-        total: progress.total as u32,
-        done: progress.done as u32,
-        success: progress.success as u32,
-        failed: progress.failed as u32,
-        started_at: None,
-        elapsed_sec: None,
-        eta_sec: None,
-    })
+    let state = wrapper.0.state.read();
+    let snapshot = state.last_batch.clone();
+    match snapshot {
+        Some(batch) => Ok(BatchFullStatus {
+            batch_id: batch.batch_id,
+            state: "idle".into(),
+            items: vec![],
+            total: batch.total as u32,
+            done: batch.done as u32,
+            success: (batch.done - batch.failed) as u32,
+            failed: batch.failed as u32,
+            started_at: None,
+            elapsed_sec: None,
+            eta_sec: None,
+        }),
+        None => Ok(BatchFullStatus {
+            batch_id: Uuid::nil(),
+            state: "idle".into(),
+            items: vec![],
+            total: 0,
+            done: 0,
+            success: 0,
+            failed: 0,
+            started_at: None,
+            elapsed_sec: None,
+            eta_sec: None,
+        }),
+    }
 }
 
 #[tauri::command]

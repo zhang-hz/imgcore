@@ -25,7 +25,7 @@ fn test_create_group_with_files() {
     let mut lib = FileLibrary::new();
     let id1 = lib.add_path("/tmp/a.jpg");
     let id2 = lib.add_path("/tmp/b.jpg");
-    let gid = lib.create_group("Vacation", &[id1, id2]).unwrap();
+    let gid = lib.create_group("Vacation", &[id1, id2], None).unwrap();
     assert_eq!(lib.group(gid).unwrap().file_ids().len(), 2);
 }
 
@@ -33,7 +33,7 @@ fn test_create_group_with_files() {
 fn test_group_contains_file() {
     let mut lib = FileLibrary::new();
     let id = lib.add_path("/tmp/c.jpg");
-    let gid = lib.create_group("Test", &[id]).unwrap();
+    let gid = lib.create_group("Test", &[id], None).unwrap();
     assert!(lib.group(gid).unwrap().file_ids().contains(&id));
 }
 

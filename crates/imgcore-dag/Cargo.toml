@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 imgcore-buffer = { path = "../imgcore-buffer" }
 imgcore-ops-sdk = { path = "../imgcore-ops-sdk" }
+uuid = { version = "1", features = ["serde"] }
 petgraph = "0.6"
 rayon = "1"
 serde = { version = "1", features = ["derive"] }

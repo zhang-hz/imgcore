@@ -1,5 +1,6 @@
 use crate::api_err;
 use crate::error::ApiResult;
+use crate::events::AppEvent;
 use crate::AppStateWrapper;
 use imgcore_dag::PersistedGraph;
 use serde::{Deserialize, Serialize};
@@ -209,7 +210,7 @@ pub async fn pipeline_connect_nodes(
     target_node: u64,
     target_port: String,
     wrapper: State<'_, AppStateWrapper>,
-) -> ApiResult<EdgeResponse> {
+) -> ApiResult<String> {
     let source_port_u8: u8 = source_port.parse().map_err(|_| api_err!("invalid_port", "source_port must be a number"))?;
     let target_port_u8: u8 = target_port.parse().map_err(|_| api_err!("invalid_port", "target_port must be a number"))?;
 
@@ -229,25 +230,21 @@ pub async fn pipeline_connect_nodes(
         return Err(api_err!("duplicate_edge", "edge already exists"));
     }
 
+    let edge_id = Uuid::new_v4();
     pipeline.edges.push(imgcore_dag::persistence::PersistedEdge {
+        id: edge_id,
         src: source_node,
         src_port: source_port_u8,
         dst: target_node,
         dst_port: target_port_u8,
     });
 
-    Ok(EdgeResponse { source_node, source_port: source_port_u8, target_node, target_port: target_port_u8 })
+    Ok(edge_id.to_string())
 }
 
-/// Disconnects an edge by its Vec index in the `pipeline.edges` list.
-///
-/// **Limitation:** `edge_id` is used as a `Vec` index, so removing edges
-/// earlier in the list shifts later indices. React Flow's edge IDs happen to
-/// map to Vec positions in the current model, but this is fragile — if edges
-/// are ever added/removed out of order, the index will be wrong.
 #[tauri::command]
 pub async fn pipeline_disconnect_nodes(
-    edge_id: u64,
+    edge_id: Uuid,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<()> {
     let mut state = wrapper.0.state.write();
@@ -256,10 +253,9 @@ pub async fn pipeline_disconnect_nodes(
         .as_mut()
         .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
 
-    if edge_id as usize >= pipeline.edges.len() {
-        return Err(api_err!("edge_not_found", "edge not found"));
-    }
-    pipeline.edges.remove(edge_id as usize);
+    let pos = pipeline.edges.iter().position(|e| e.id == edge_id)
+        .ok_or_else(|| api_err!("edge_not_found", "edge not found"))?;
+    pipeline.edges.remove(pos);
     Ok(())
 }
 
@@ -393,24 +389,22 @@ pub async fn pipeline_execute(
 
     let _graph = graph_snapshot.ok_or_else(|| api_err!("graph_empty", "no active pipeline to execute"))?;
 
-    let _ = app.emit("app_event", serde_json::json!({
-        "kind": "preview_updated",
-        "node_id": Uuid::nil(),
-        "image_id": Uuid::nil(),
-        "status": "recomputing",
-        "image_url": null,
-    }));
+    let _ = app.emit("app_event", AppEvent::PreviewUpdated {
+        node_id: Uuid::nil(),
+        image_id: Uuid::nil(),
+        status: "recomputing".into(),
+        image_url: None,
+    });
 
     let app_clone = app.clone();
     tokio::spawn(async move {
         tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
-        let _ = app_clone.emit("app_event", serde_json::json!({
-            "kind": "preview_updated",
-            "node_id": Uuid::nil(),
-            "image_id": Uuid::nil(),
-            "status": "ok",
-            "image_url": null,
-        }));
+        let _ = app_clone.emit("app_event", AppEvent::PreviewUpdated {
+            node_id: Uuid::nil(),
+            image_id: Uuid::nil(),
+            status: "ok".into(),
+            image_url: None,
+        });
     });
 
     Ok(serde_json::json!({"execution_id": exec_id}))

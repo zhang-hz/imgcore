@@ -84,13 +84,13 @@ impl FileLibrary {
         self.entries.get_mut(&id)
     }
 
-    pub fn create_group(&mut self, name: &str, file_ids: &[Uuid]) -> StateResult<Uuid> {
+    pub fn create_group(&mut self, name: &str, file_ids: &[Uuid], color: Option<String>) -> StateResult<Uuid> {
         let id = Uuid::new_v4();
         let group = FileGroup {
             id,
             name: name.to_string(),
             file_ids: file_ids.iter().cloned().collect(),
-            color: None,
+            color,
             created_at: Utc::now().timestamp(),
         };
         self.groups.push(group);
