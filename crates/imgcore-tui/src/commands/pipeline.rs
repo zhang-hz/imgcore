@@ -19,7 +19,7 @@ pub struct PipelineGraphResponse {
 
 #[tauri::command]
 pub async fn pipeline_get_graph(
-    pipeline_id: Option<Uuid>,
+    _pipeline_id: Option<Uuid>,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<serde_json::Value> {
     let state = wrapper.0.state.read();
