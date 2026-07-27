@@ -44,7 +44,7 @@ export function RatingEditor({ fileId, currentRating, colorLabel }: RatingEditor
 
   const handleRating = async (r: number) => {
     setRating(r);
-    try { await filesApi.setRating(fileId, r); } catch {}
+    try { await filesApi.setRating(fileId, r); } catch { /* ignore */ }
   };
 
   return (

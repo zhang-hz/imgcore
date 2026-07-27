@@ -40,7 +40,7 @@ export function FilmstripEmptyState() {
     try {
       const paths = await filesApi.openDialog(true);
       if (paths.length > 0) await addFilePaths(paths);
-    } catch {}
+    } catch { /* dialog cancelled */ }
   }, [addFilePaths]);
 
   return (

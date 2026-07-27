@@ -66,21 +66,16 @@ export const ControlPanel: FunctionComponent<ControlPanelProps> = ({
   const setOverride = useOverrideStore((s) => s.setOverride);
   const hasOverride = useOverrideStore((s) => s.hasOverride);
 
-  const schemas = MOCK_SCHEMAS[opId] ?? [];
-  if (schemas.length === 0) {
-    return <div className={styles.noParams}>No parameters available</div>;
-  }
-
-  // Group by schema.group
   const groups = useMemo(() => {
     const map = new Map<string, ParamSchema[]>();
+    const schemas = MOCK_SCHEMAS[opId] ?? [];
     for (const s of schemas) {
       const g = s.group ?? 'General';
       if (!map.has(g)) map.set(g, []);
       map.get(g)!.push(s);
     }
     return map;
-  }, [schemas]);
+  }, [opId]);
 
   const getParamValue = (key: string, defaultValue: unknown): unknown => {
     if (overrideEnabled && activeImageId && hasOverride(activeImageId, key)) {

@@ -170,7 +170,7 @@ export const usePipelineStore = create<PipelineState>()(
             s.edges = graph.edges;
             if (graph.metadata?.name) s.pipelineName = graph.metadata.name;
           });
-        } catch (e) {
+        } catch {
           console.warn('No saved pipeline found, starting fresh');
         }
       },

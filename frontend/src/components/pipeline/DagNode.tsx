@@ -152,5 +152,4 @@ function DagNodeInner({ data, selected }: NodeProps<DagNodeType>) {
 export const DagNodeComponent = memo(DagNodeInner);
 
 // Backward-compatible re-export for existing consumers
-// eslint-disable-next-line react-refresh/only-export-components
 export { DagNodeComponent as DagNode };

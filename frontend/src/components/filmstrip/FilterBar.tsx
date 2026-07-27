@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import { makeStyles } from '@fluentui/react-components';
 import { useFilmstripStore } from '../../stores/useFilmstripStore';
 
@@ -41,13 +41,12 @@ export function FilterBar() {
   const setFilterType = useFilmstripStore((s) => s.setFilterType);
 
   // Debounced search
-  const handleSearch = useCallback((() => {
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    return (e: React.ChangeEvent<HTMLInputElement>) => {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => setFilter(e.target.value), 300);
-    };
-  })(), [setFilter]);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const handleSearch = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value;
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => setFilter(value), 300);
+  }, [setFilter]);
 
   return (
     <div className={styles.filterBar}>

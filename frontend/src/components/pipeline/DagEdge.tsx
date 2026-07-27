@@ -41,5 +41,4 @@ function DagEdgeInner(props: EdgeProps) {
 export const DagEdgeComponent = memo(DagEdgeInner);
 
 // Backward-compatible re-export for existing consumers
-// eslint-disable-next-line react-refresh/only-export-components
 export { DagEdgeComponent as DagEdge };
