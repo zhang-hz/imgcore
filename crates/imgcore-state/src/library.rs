@@ -11,6 +11,10 @@ pub struct FileEntry {
     pub path: PathBuf,
     pub size: u64,
     pub mtime: i64,
+    #[serde(default)]
+    pub rating: Option<i8>,
+    #[serde(default)]
+    pub tags: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -18,6 +22,8 @@ pub struct FileGroup {
     pub id: Uuid,
     pub name: String,
     pub file_ids: HashSet<Uuid>,
+    pub color: Option<String>,
+    pub created_at: i64,
 }
 
 impl FileGroup {
@@ -29,7 +35,7 @@ impl FileGroup {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FileLibrary {
     entries: HashMap<Uuid, FileEntry>,
-    groups: HashMap<Uuid, FileGroup>,
+    groups: Vec<FileGroup>,
 }
 
 impl FileLibrary {
@@ -49,13 +55,15 @@ impl FileLibrary {
             path: PathBuf::from(path),
             size: 0,
             mtime: Utc::now().timestamp(),
+            rating: None,
+            tags: Vec::new(),
         };
         self.add_file(entry)
     }
 
     pub fn remove_file(&mut self, id: Uuid) {
         self.entries.remove(&id);
-        for group in self.groups.values_mut() {
+        for group in self.groups.iter_mut() {
             group.file_ids.remove(&id);
         }
     }
@@ -67,25 +75,35 @@ impl FileLibrary {
         self.entries.get(&id)
     }
 
+    pub fn file_mut(&mut self, id: Uuid) -> Option<&mut FileEntry> {
+        self.entries.get_mut(&id)
+    }
+
     pub fn create_group(&mut self, name: &str, file_ids: &[Uuid]) -> StateResult<Uuid> {
         let id = Uuid::new_v4();
         let group = FileGroup {
             id,
             name: name.to_string(),
             file_ids: file_ids.iter().cloned().collect(),
+            color: None,
+            created_at: Utc::now().timestamp(),
         };
-        self.groups.insert(id, group);
+        self.groups.push(group);
         Ok(id)
     }
 
     pub fn delete_group(&mut self, id: Uuid) {
-        self.groups.remove(&id);
+        self.groups.retain(|g| g.id != id);
     }
     pub fn group(&self, id: Uuid) -> Option<&FileGroup> {
-        self.groups.get(&id)
+        self.groups.iter().find(|g| g.id == id)
     }
     pub fn groups(&self) -> Vec<&FileGroup> {
-        self.groups.values().collect()
+        self.groups.iter().collect()
+    }
+
+    pub fn groups_mut(&mut self) -> &mut Vec<FileGroup> {
+        &mut self.groups
     }
 }
 
@@ -94,7 +112,7 @@ impl Default for FileLibrary {
     fn default() -> Self {
         Self {
             entries: HashMap::new(),
-            groups: HashMap::new(),
+            groups: Vec::new(),
         }
     }
 }

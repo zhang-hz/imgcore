@@ -33,6 +33,17 @@ pub struct Settings {
     pub default_jxl_distance: f64,
     pub default_avif_quality: i64,
     pub default_heif_quality: i64,
+    // === New fields (v2 API) — Option<T> for backward compatibility
+    pub theme: Option<String>,
+    pub language: Option<String>,
+    pub preview_cache_mb: Option<u64>,
+    pub auto_clear_cache: Option<bool>,
+    pub worker_threads: Option<u32>,
+    pub gpu_acceleration: Option<bool>,
+    pub default_jpeg_quality: Option<i64>,
+    pub plugin_directory: Option<String>,
+    pub log_level: Option<String>,
+    pub max_log_size_mb: Option<u64>,
 }
 
 impl Default for Settings {
@@ -49,6 +60,16 @@ impl Default for Settings {
             default_jxl_distance: 1.0,
             default_avif_quality: 90,
             default_heif_quality: 90,
+            theme: None,
+            language: None,
+            preview_cache_mb: None,
+            auto_clear_cache: None,
+            worker_threads: None,
+            gpu_acceleration: None,
+            default_jpeg_quality: None,
+            plugin_directory: None,
+            log_level: None,
+            max_log_size_mb: None,
         }
     }
 }

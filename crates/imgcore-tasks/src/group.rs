@@ -18,6 +18,8 @@ impl GroupManager {
             id,
             name: name.to_string(),
             file_ids: file_ids.into_iter().collect(),
+            color: None,
+            created_at: chrono::Utc::now().timestamp(),
         };
         self.groups.insert(id, group);
         id

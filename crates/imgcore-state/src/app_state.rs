@@ -1,4 +1,5 @@
 use crate::{FileLibrary, Preset, Settings};
+use imgcore_dag::PersistedGraph;
 use serde::{Deserialize, Serialize};
 
 pub const STATE_VERSION: u32 = 1;
@@ -6,6 +7,8 @@ pub const STATE_VERSION: u32 = 1;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppState {
     pub version: u32,
+    /// Active DAG pipeline being edited (saved on save, loaded on load)
+    pub active_pipeline: Option<PersistedGraph>,
     pub presets: Vec<Preset>,
     pub library: FileLibrary,
     pub settings: Settings,
@@ -29,6 +32,7 @@ impl AppState {
             library: FileLibrary::new(),
             settings: Settings::default(),
             last_batch: None,
+            active_pipeline: None,
         }
     }
 
