@@ -1,4 +1,4 @@
-use imgcore_state::{FileEntry, FileLibrary};
+use imgcore_state::{FileEntry, FileGroup, FileLibrary};
 use std::path::PathBuf;
 
 #[test]
@@ -34,4 +34,22 @@ fn test_group_contains_file() {
     let id = lib.add_path("/tmp/c.jpg");
     let gid = lib.create_group("Test", &[id]).unwrap();
     assert!(lib.group(gid).unwrap().file_ids().contains(&id));
+}
+
+#[test]
+fn test_backward_compat_file_entry() {
+    // Old format JSON without rating/tags
+    let json = r#"{"id":"00000000-0000-0000-0000-000000000001","path":"/tmp/test.jpg","size":1024,"mtime":0}"#;
+    let entry: FileEntry = serde_json::from_str(json).expect("old FileEntry should deserialize");
+    assert!(entry.rating.is_none());
+    assert!(entry.tags.is_empty());
+}
+
+#[test]
+fn test_backward_compat_file_group() {
+    // Old format JSON without color/created_at
+    let json = r#"{"id":"00000000-0000-0000-0000-000000000002","name":"Vacation","file_ids":[]}"#;
+    let group: FileGroup = serde_json::from_str(json).expect("old FileGroup should deserialize");
+    assert!(group.color.is_none());
+    assert_eq!(group.created_at, 0);
 }

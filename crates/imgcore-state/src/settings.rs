@@ -34,15 +34,25 @@ pub struct Settings {
     pub default_avif_quality: i64,
     pub default_heif_quality: i64,
     // === New fields (v2 API) — Option<T> for backward compatibility
+    #[serde(default)]
     pub theme: Option<String>,
+    #[serde(default)]
     pub language: Option<String>,
+    #[serde(default)]
     pub preview_cache_mb: Option<u64>,
+    #[serde(default)]
     pub auto_clear_cache: Option<bool>,
+    #[serde(default)]
     pub worker_threads: Option<u32>,
+    #[serde(default)]
     pub gpu_acceleration: Option<bool>,
+    #[serde(default)]
     pub default_jpeg_quality: Option<i64>,
+    #[serde(default)]
     pub plugin_directory: Option<String>,
+    #[serde(default)]
     pub log_level: Option<String>,
+    #[serde(default)]
     pub max_log_size_mb: Option<u64>,
 }
 

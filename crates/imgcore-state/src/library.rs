@@ -22,7 +22,9 @@ pub struct FileGroup {
     pub id: Uuid,
     pub name: String,
     pub file_ids: HashSet<Uuid>,
+    #[serde(default)]
     pub color: Option<String>,
+    #[serde(default)]
     pub created_at: i64,
 }
 
