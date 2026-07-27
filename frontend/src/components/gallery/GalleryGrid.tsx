@@ -63,7 +63,7 @@ export function GalleryGrid() {
   }
 
   return (
-    <div className={styles.container} ref={containerRef}>
+    <div className={styles.container} ref={containerRef} data-testid="gallery-grid">
       <div className={styles.grid} style={gridStyle}>
         {files.map((file) => (
           <GalleryCard

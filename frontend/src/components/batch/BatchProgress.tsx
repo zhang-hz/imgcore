@@ -168,7 +168,7 @@ export const BatchProgress: FunctionComponent = () => {
   };
 
   return (
-    <div className={styles.root}>
+    <div className={styles.root} data-testid="batch-progress">
       <div className={styles.header}>
         <span>PROGRESS</span>
         <div className={styles.controls}>

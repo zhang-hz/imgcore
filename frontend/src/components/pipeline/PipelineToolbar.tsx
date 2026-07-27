@@ -58,7 +58,7 @@ export function PipelineToolbar() {
   const handleFit = () => window.dispatchEvent(new CustomEvent('imgcore:fit-to-window'));
 
   return (
-    <div className={styles.toolbar}>
+    <div className={styles.toolbar} data-testid="pipeline-toolbar">
       <span className={styles.title}>PIPELINE</span>
       <span className={styles.separator} />
       <button className={styles.btn} onClick={undo} title="Undo (Ctrl+Z)">

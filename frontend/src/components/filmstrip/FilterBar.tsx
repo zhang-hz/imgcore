@@ -57,6 +57,7 @@ export function FilterBar() {
         placeholder="Search..."
         defaultValue={filterText}
         onChange={handleSearch}
+        data-testid="filter-search"
       />
       <select
         className={styles.typeSelect}

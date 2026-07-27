@@ -71,7 +71,7 @@ export function GroupChips() {
   };
 
   return (
-    <div className={styles.container}>
+    <div className={styles.container} data-testid="group-chips">
       {groups.map((group) => (
         <div
           key={group.id}

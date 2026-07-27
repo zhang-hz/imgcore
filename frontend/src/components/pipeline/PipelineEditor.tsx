@@ -237,7 +237,7 @@ export function PipelineEditor() {
   }, []);
 
   return (
-    <div className={styles.container}>
+    <div className={styles.container} data-testid="dag-editor">
       <PipelineToolbar />
       <div ref={reactFlowWrapper} className={styles.canvas} onDragLeave={onDragLeave}>
         <div className={mergeClasses(styles.dropHint, isDragOver && styles.dragOver)}>

@@ -125,7 +125,7 @@ export const PreviewView: FunctionComponent = () => {
           </Toolbar>
           <div className={styles.spacer} />
         </div>
-        <div className={styles.canvas}>
+        <div className={styles.canvas} data-testid="preview-empty">
           <span className={styles.placeholder}>Select an image to preview</span>
         </div>
       </div>
@@ -158,7 +158,7 @@ export const PreviewView: FunctionComponent = () => {
         />
         <Text className={styles.zoomLabel}>{Math.round(zoom * 100)}%</Text>
       </div>
-      <div ref={containerRef} className={styles.canvas}>
+      <div ref={containerRef} className={styles.canvas} data-testid="preview-canvas">
         {/* Image rendered via Tauri invoke / image loading pipeline (T30) */}
         <div
           className={styles.image}

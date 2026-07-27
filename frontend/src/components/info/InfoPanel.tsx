@@ -72,7 +72,7 @@ export function InfoPanel() {
   }, [selectedFileId]);
 
   return (
-    <div className={styles.panel}>
+    <div className={styles.panel} data-testid="info-panel">
       <div className={styles.header}>INFO</div>
       <div className={styles.body}>
         {!selectedFileId ? (

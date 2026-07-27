@@ -182,6 +182,7 @@ export function ImageCard({ file, selected, multiSelected }: ImageCardProps) {
         onContextMenu={handleContextMenu}
         onMouseEnter={() => setShowStars(true)}
         onMouseLeave={() => setShowStars(false)}
+        data-testid="image-card"
       >
         <div className={styles.thumbnail}>
           {thumbnail

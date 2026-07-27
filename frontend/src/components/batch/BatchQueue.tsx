@@ -33,7 +33,7 @@ export const BatchQueue: FunctionComponent = () => {
   const queue = useBatchStore((s) => s.queue);
 
   return (
-    <div className={styles.root}>
+    <div className={styles.root} data-testid="batch-queue">
       <div className={styles.header}>
         <span>QUEUE &middot; {queue.length} files</span>
       </div>

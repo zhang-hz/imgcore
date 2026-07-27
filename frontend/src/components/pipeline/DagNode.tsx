@@ -99,6 +99,7 @@ function DagNodeInner({ data, selected }: NodeProps<DagNodeType>) {
   return (
     <div
       className={`${styles.node} ${selected ? 'selected' : ''} ${node.enabled === false ? 'disabled' : ''}`}
+      data-testid="dag-node"
     >
       {/* Input handle */}
       <Handle

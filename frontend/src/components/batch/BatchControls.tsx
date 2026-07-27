@@ -73,7 +73,7 @@ export const BatchControls: FunctionComponent = () => {
   const locked = isRunning || isPaused;
 
   return (
-    <div className={styles.root}>
+    <div className={styles.root} data-testid="batch-params">
       <div className={styles.header}>
         <span>BATCH SETTINGS</span>
       </div>

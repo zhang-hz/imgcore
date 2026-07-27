@@ -92,13 +92,13 @@ export const ParameterPanel: FunctionComponent<ParameterPanelProps> = ({ onToggl
 
   if (!selectedNode) {
     return (
-      <div className={styles.root}>
+      <div className={styles.root} data-testid="parameter-panel">
         <ContextBar
           onTogglePluginBrowser={onTogglePluginBrowser}
           overrideEnabled={overrideEnabled}
           onToggleOverride={() => setOverrideEnabled(!overrideEnabled)}
         />
-        <div className={styles.emptyState}>
+        <div className={styles.emptyState} data-testid="params-empty">
           <Text>Select a node in the pipeline to edit its parameters</Text>
         </div>
       </div>
@@ -106,7 +106,7 @@ export const ParameterPanel: FunctionComponent<ParameterPanelProps> = ({ onToggl
   }
 
   return (
-    <div className={styles.root}>
+    <div className={styles.root} data-testid="parameter-panel">
       <ContextBar
         onTogglePluginBrowser={onTogglePluginBrowser}
         overrideEnabled={overrideEnabled}

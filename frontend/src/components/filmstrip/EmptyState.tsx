@@ -44,7 +44,7 @@ export function FilmstripEmptyState() {
   }, [addFilePaths]);
 
   return (
-    <div className={styles.container}>
+    <div className={styles.container} data-testid="filmstrip-empty">
       <div className={styles.icon}>📂</div>
       <div className={styles.text}>
         Import images to get started
