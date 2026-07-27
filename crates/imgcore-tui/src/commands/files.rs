@@ -218,7 +218,7 @@ pub async fn files_histogram(
 pub async fn files_set_rating(
     file_id: Uuid,
     rating: Option<i8>,
-    color_label: Option<String>,
+    _color_label: Option<String>,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<()> {
     if let Some(r) = rating {
