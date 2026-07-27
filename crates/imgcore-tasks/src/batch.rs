@@ -34,6 +34,16 @@ impl BatchScheduler {
         self.cancel.cancel();
     }
 
+    /// Pause batch processing (stub).
+    pub fn pause(&self) {
+        // placeholder: pause not yet implemented
+    }
+
+    /// Resume batch processing (stub).
+    pub fn resume(&self) {
+        // placeholder: resume not yet implemented
+    }
+
     /// Run batch: per-file parallel via rayon, per-layer parallel inside DAG.
     /// Each file's failure is isolated.
     pub async fn run(
