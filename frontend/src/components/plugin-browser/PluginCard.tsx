@@ -3,6 +3,14 @@ import { makeStyles } from '@fluentui/react-components';
 import { usePluginStore } from '../../stores/usePluginStore';
 import type { OperatorDescriptor } from '../../types/operator';
 
+export interface PluginDragData {
+  type: 'plugin'
+  opId: string
+  category: string
+  icon: string
+  displayName: string
+}
+
 interface PluginCardProps {
   plugin: OperatorDescriptor;
 }
