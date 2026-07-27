@@ -14,6 +14,8 @@ pub struct FileEntry {
     #[serde(default)]
     pub rating: Option<i8>,
     #[serde(default)]
+    pub color_label: Option<String>,
+    #[serde(default)]
     pub tags: Vec<String>,
 }
 
@@ -58,6 +60,7 @@ impl FileLibrary {
             size: 0,
             mtime: Utc::now().timestamp(),
             rating: None,
+            color_label: None,
             tags: Vec::new(),
         };
         self.add_file(entry)

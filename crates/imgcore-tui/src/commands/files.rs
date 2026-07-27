@@ -31,6 +31,7 @@ pub async fn files_add(
             size: 0,
             mtime: chrono::Utc::now().timestamp(),
             rating: None,
+            color_label: None,
             tags: Vec::new(),
         };
         state.library.add_file(entry.clone());
@@ -122,6 +123,7 @@ pub struct FileMetadataResponse {
     pub image_info: Option<ImageInfoResponse>,
     pub exif: ExifSummary,
     pub rating: Option<i8>,
+    pub color_label: Option<String>,
     pub tags: Vec<String>,
     pub gps: Option<GpsCoordResponse>,
 }
@@ -180,6 +182,7 @@ pub async fn files_metadata(
             date_taken: None,
         },
         rating: file.rating,
+        color_label: file.color_label.clone(),
         tags: file.tags.clone(),
         gps: None,
     })
@@ -218,7 +221,7 @@ pub async fn files_histogram(
 pub async fn files_set_rating(
     file_id: Uuid,
     rating: Option<i8>,
-    _color_label: Option<String>,
+    color_label: Option<String>,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<()> {
     if let Some(r) = rating {
@@ -229,6 +232,7 @@ pub async fn files_set_rating(
     let mut state = wrapper.0.state.write();
     if let Some(file) = state.library.file_mut(file_id) {
         file.rating = rating;
+        file.color_label = color_label;
         Ok(())
     } else {
         Err(api_err!("file_not_found", format!("file {} not found", file_id)))

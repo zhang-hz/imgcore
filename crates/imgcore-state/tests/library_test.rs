@@ -10,6 +10,7 @@ fn test_add_remove_file() {
         size: 1024,
         mtime: 0,
         rating: None,
+        color_label: None,
         tags: Vec::new(),
     };
     let id = entry.id;
@@ -42,6 +43,7 @@ fn test_backward_compat_file_entry() {
     let json = r#"{"id":"00000000-0000-0000-0000-000000000001","path":"/tmp/test.jpg","size":1024,"mtime":0}"#;
     let entry: FileEntry = serde_json::from_str(json).expect("old FileEntry should deserialize");
     assert!(entry.rating.is_none());
+    assert!(entry.color_label.is_none());
     assert!(entry.tags.is_empty());
 }
 

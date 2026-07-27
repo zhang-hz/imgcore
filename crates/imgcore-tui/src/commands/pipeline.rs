@@ -2,7 +2,7 @@ use crate::api_err;
 use crate::error::ApiResult;
 use crate::AppStateWrapper;
 use imgcore_dag::PersistedGraph;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use tauri::{Emitter, State};
 use uuid::Uuid;
@@ -93,10 +93,17 @@ pub struct NodeResponse {
     pub op_id: String,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Position {
+    pub x: f64,
+    pub y: f64,
+}
+
 #[tauri::command]
 pub async fn pipeline_add_node(
     op_id: String,
-    position: Option<serde_json::Value>,
+    position: Option<Position>,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<NodeResponse> {
     let mut state = wrapper.0.state.write();
@@ -107,7 +114,7 @@ pub async fn pipeline_add_node(
     let mut params = serde_json::json!({});
     if let Some(pos) = position {
         if let Some(map) = params.as_object_mut() {
-            map.insert("_position".to_string(), pos);
+            map.insert("_position".to_string(), serde_json::json!({"x": pos.x, "y": pos.y}));
         }
     }
     pipeline.nodes.push(imgcore_dag::persistence::PersistedNode {
@@ -232,6 +239,12 @@ pub async fn pipeline_connect_nodes(
     Ok(EdgeResponse { source_node, source_port: source_port_u8, target_node, target_port: target_port_u8 })
 }
 
+/// Disconnects an edge by its Vec index in the `pipeline.edges` list.
+///
+/// **Limitation:** `edge_id` is used as a `Vec` index, so removing edges
+/// earlier in the list shifts later indices. React Flow's edge IDs happen to
+/// map to Vec positions in the current model, but this is fragile — if edges
+/// are ever added/removed out of order, the index will be wrong.
 #[tauri::command]
 pub async fn pipeline_disconnect_nodes(
     edge_id: u64,

@@ -53,6 +53,7 @@ pub async fn system_diagnostics(wrapper: State<'_, AppStateWrapper>) -> ApiResul
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct GeocodeRequest {
     pub mode: String,
     pub lat: Option<f64>,
