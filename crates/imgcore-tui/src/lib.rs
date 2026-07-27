@@ -2,6 +2,7 @@
 #![allow(missing_docs)]
 
 pub mod logging;
+pub mod error;
 
 #[cfg(feature = "tauri-backend")]
 pub mod commands;

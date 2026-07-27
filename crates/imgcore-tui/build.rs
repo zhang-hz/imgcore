@@ -1,4 +1,4 @@
 fn main() {
-    println!("cargo:rerun-if-env-changed=TAURI_CONFIG");
-    tauri_build::build()
+    #[cfg(feature = "tauri-backend")]
+    tauri_build::build();
 }
