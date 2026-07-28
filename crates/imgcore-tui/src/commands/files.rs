@@ -22,21 +22,25 @@ pub async fn files_add(
     paths: Vec<String>,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<Vec<FileEntry>> {
-    let mut state = wrapper.0.state.write();
-    let mut entries = Vec::new();
-    for path in paths {
-        let entry = FileEntry {
-            id: Uuid::new_v4(),
-            path: PathBuf::from(&path),
-            size: 0,
-            mtime: chrono::Utc::now().timestamp(),
-            rating: None,
-            color_label: None,
-            tags: Vec::new(),
-        };
-        state.library.add_file(entry.clone());
-        entries.push(entry);
-    }
+    let entries = {
+        let mut state = wrapper.0.state.write();
+        let mut entries = Vec::new();
+        for path in paths {
+            let entry = FileEntry {
+                id: Uuid::new_v4(),
+                path: PathBuf::from(&path),
+                size: 0,
+                mtime: chrono::Utc::now().timestamp(),
+                rating: None,
+                color_label: None,
+                tags: Vec::new(),
+            };
+            state.library.add_file(entry.clone());
+            entries.push(entry);
+        }
+        entries
+    };
+    wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
     Ok(entries)
 }
 
@@ -45,10 +49,13 @@ pub async fn files_remove(
     file_ids: Vec<Uuid>,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<()> {
-    let mut state = wrapper.0.state.write();
-    for id in file_ids {
-        state.library.remove_file(id);
+    {
+        let mut state = wrapper.0.state.write();
+        for id in file_ids {
+            state.library.remove_file(id);
+        }
     }
+    wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
     Ok(())
 }
 
@@ -229,10 +236,18 @@ pub async fn files_set_rating(
             return Err(api_err!("invalid_rating", "rating must be 1-5"));
         }
     }
-    let mut state = wrapper.0.state.write();
-    if let Some(file) = state.library.file_mut(file_id) {
-        file.rating = rating;
-        file.color_label = color_label;
+    let found = {
+        let mut state = wrapper.0.state.write();
+        if let Some(file) = state.library.file_mut(file_id) {
+            file.rating = rating;
+            file.color_label = color_label;
+            true
+        } else {
+            false
+        }
+    };
+    if found {
+        wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
         Ok(())
     } else {
         Err(api_err!("file_not_found", format!("file {} not found", file_id)))
@@ -245,9 +260,17 @@ pub async fn files_set_tags(
     tags: Vec<String>,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<()> {
-    let mut state = wrapper.0.state.write();
-    if let Some(file) = state.library.file_mut(file_id) {
-        file.tags = tags;
+    let found = {
+        let mut state = wrapper.0.state.write();
+        if let Some(file) = state.library.file_mut(file_id) {
+            file.tags = tags;
+            true
+        } else {
+            false
+        }
+    };
+    if found {
+        wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
         Ok(())
     } else {
         Err(api_err!("file_not_found", format!("file {} not found", file_id)))

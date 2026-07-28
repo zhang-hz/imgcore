@@ -15,7 +15,8 @@ fn main() {
         rt.block_on(async {
             let state_path = PathBuf::from("imgcore-state.json");
             let handle = Arc::new(imgcore_tui::AppStateHandle::new(state_path));
-            let wrapper = imgcore_tui::AppStateWrapper(handle);
+            let wrapper = imgcore_tui::AppStateWrapper(handle.clone());
+            handle.start_auto_save();
 
             tauri::Builder::default()
                 .manage(wrapper)

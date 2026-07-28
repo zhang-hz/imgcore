@@ -4,7 +4,9 @@ use imgcore_tasks::{BatchScheduler, CancelToken, ProgressChannel};
 use imgcore_thumb::{ThumbnailCache, ThumbnailGenerator};
 use parking_lot::RwLock;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use tokio::time::{interval, Duration};
 
 /// Newtype wrapper so Tauri can manage the shared app handle.
 pub struct AppStateWrapper(pub Arc<AppStateHandle>);
@@ -20,6 +22,7 @@ pub struct AppStateHandle {
     pub progress: ProgressChannel,
     pub cancel: CancelToken,
     pub state_path: PathBuf,
+    pub dirty: AtomicBool,
 }
 
 impl AppStateHandle {
@@ -40,6 +43,7 @@ impl AppStateHandle {
             progress: ProgressChannel::new(256),
             cancel: CancelToken::new(),
             state_path,
+            dirty: AtomicBool::new(false),
         }
     }
 
@@ -52,6 +56,20 @@ impl AppStateHandle {
         let loaded = self.persister.load().await?;
         *self.state.write() = loaded;
         Ok(())
+    }
+
+    pub fn start_auto_save(&self) {
+        let this = self.clone();
+        tokio::spawn(async move {
+            let mut ticker = interval(Duration::from_secs(30));
+            loop {
+                ticker.tick().await;
+                if this.dirty.load(Ordering::Acquire) {
+                    let _ = this.save().await;
+                    this.dirty.store(false, Ordering::Release);
+                }
+            }
+        });
     }
 }
 
@@ -67,6 +85,7 @@ impl Clone for AppStateHandle {
             progress: ProgressChannel::new(256),
             cancel: self.cancel.clone(),
             state_path: self.state_path.clone(),
+            dirty: AtomicBool::new(self.dirty.load(Ordering::Relaxed)),
         }
     }
 }

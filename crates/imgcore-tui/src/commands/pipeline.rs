@@ -57,8 +57,11 @@ pub async fn pipeline_save(
         },
     };
     let id = preset.id;
-    let mut state = wrapper.0.state.write();
-    state.presets.push(preset);
+    {
+        let mut state = wrapper.0.state.write();
+        state.presets.push(preset);
+    }
+    wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
     Ok(id)
 }
 
