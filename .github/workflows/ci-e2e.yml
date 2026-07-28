@@ -34,10 +34,19 @@ jobs:
       - name: Start tauri-driver
         run: |
           tauri-driver --port 4444 &
-          sleep 3
+          for i in $(seq 1 30); do
+            if nc -z localhost 4444 2>/dev/null; then
+              echo "tauri-driver ready on port 4444"
+              break
+            fi
+            echo "Waiting for tauri-driver... ($i)"
+            sleep 0.5
+          done
       - name: Run E2E tests
         id: e2e
         working-directory: ./frontend
+        env:
+          TAURI_BINARY_PATH: ./target/release/imgcore-tui
         run: npm run test:e2e:ci
         continue-on-error: true
       - name: Upload E2E artifacts

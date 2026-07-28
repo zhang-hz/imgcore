@@ -13,7 +13,7 @@ jobs:
       - name: Install cargo-llvm-cov
         run: cargo install cargo-llvm-cov
       - name: Install deps
-        run: sudo apt-get update && sudo apt-get install -y lcms2-dev libraw-dev libjxl-dev libheif-dev libdav1d-dev
+        run: sudo apt-get update && sudo apt-get install -y lcms2-dev libraw-dev libjxl-dev libheif-dev libdav1d-dev libwebkit2gtk-4.1-dev
       - name: Generate coverage
         run: cargo llvm-cov --workspace --lcov --output-path lcov.info
       - name: Upload coverage artifact

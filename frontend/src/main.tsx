@@ -15,3 +15,10 @@ ReactDOM.createRoot(rootElement).render(
     </FluentProvider>
   </React.StrictMode>,
 );
+
+if (import.meta.env.DEV) {
+  (window as any).__TEST_ADD_FILES = async (paths: string[]) => {
+    const { useAppStore } = await import('./stores/useAppStore');
+    await useAppStore.getState().addFilePaths?.(paths);
+  };
+}
