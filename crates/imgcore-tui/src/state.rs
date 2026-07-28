@@ -22,7 +22,7 @@ pub struct AppStateHandle {
     pub progress: ProgressChannel,
     pub cancel: CancelToken,
     pub state_path: PathBuf,
-    pub dirty: AtomicBool,
+    pub dirty: Arc<AtomicBool>,
 }
 
 impl AppStateHandle {
@@ -43,7 +43,7 @@ impl AppStateHandle {
             progress: ProgressChannel::new(256),
             cancel: CancelToken::new(),
             state_path,
-            dirty: AtomicBool::new(false),
+            dirty: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -85,7 +85,7 @@ impl Clone for AppStateHandle {
             progress: ProgressChannel::new(256),
             cancel: self.cancel.clone(),
             state_path: self.state_path.clone(),
-            dirty: AtomicBool::new(self.dirty.load(Ordering::Relaxed)),
+            dirty: self.dirty.clone(),
         }
     }
 }

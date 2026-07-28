@@ -5,6 +5,7 @@ use crate::AppStateWrapper;
 use imgcore_dag::persistence::{PersistedGraph, PersistedNode, Position};
 use serde::Serialize;
 use tauri::{Emitter, State};
+use std::sync::atomic::Ordering;
 use uuid::Uuid;
 
 // ===== get_graph / set_graph =====
@@ -26,8 +27,12 @@ pub async fn pipeline_set_graph(
     graph: PersistedGraph,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<Uuid> {
-    let mut state = wrapper.0.state.write();
-    state.active_pipeline = Some(graph);
+    {
+        let mut state = wrapper.0.state.write();
+        state.active_pipeline = Some(graph);
+    }
+    wrapper.0.dirty.store(true, Ordering::Release);
+    wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
     Ok(Uuid::new_v4())
 }
 
@@ -87,20 +92,25 @@ pub async fn pipeline_add_node(
     position: Option<Position>,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<PersistedNode> {
-    let mut state = wrapper.0.state.write();
-    let pipeline = state
-        .active_pipeline
-        .get_or_insert_with(PersistedGraph::default);
+    let node = {
+        let mut state = wrapper.0.state.write();
+        let pipeline = state
+            .active_pipeline
+            .get_or_insert_with(PersistedGraph::default);
 
-    let node = PersistedNode {
-        id: Uuid::new_v4(),
-        op_id,
-        params: serde_json::json!({}),
-        label: None,
-        enabled: true,
-        position,
+        let node = PersistedNode {
+            id: Uuid::new_v4(),
+            op_id,
+            params: serde_json::json!({}),
+            label: None,
+            enabled: true,
+            position,
+        };
+        pipeline.nodes.push(node.clone());
+        node
     };
-    pipeline.nodes.push(node.clone());
+    wrapper.0.dirty.store(true, Ordering::Release);
+    wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
     Ok(node)
 }
 
@@ -109,16 +119,20 @@ pub async fn pipeline_remove_node(
     node_id: Uuid,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<()> {
-    let mut state = wrapper.0.state.write();
-    let pipeline = state.active_pipeline.as_mut()
-        .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
+    {
+        let mut state = wrapper.0.state.write();
+        let pipeline = state.active_pipeline.as_mut()
+            .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
 
-    let before = pipeline.nodes.len();
-    pipeline.nodes.retain(|n| n.id != node_id);
-    if pipeline.nodes.len() == before {
-        return Err(api_err!("node_not_found", format!("node {} not found", node_id)));
+        let before = pipeline.nodes.len();
+        pipeline.nodes.retain(|n| n.id != node_id);
+        if pipeline.nodes.len() == before {
+            return Err(api_err!("node_not_found", format!("node {} not found", node_id)));
+        }
+        pipeline.edges.retain(|e| e.src != node_id && e.dst != node_id);
     }
-    pipeline.edges.retain(|e| e.src != node_id && e.dst != node_id);
+    wrapper.0.dirty.store(true, Ordering::Release);
+    wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
     Ok(())
 }
 
@@ -128,13 +142,17 @@ pub async fn pipeline_rename_node(
     label: String,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<()> {
-    let mut state = wrapper.0.state.write();
-    let pipeline = state.active_pipeline.as_mut()
-        .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
-    let node = pipeline.nodes.iter_mut()
-        .find(|n| n.id == node_id)
-        .ok_or_else(|| api_err!("node_not_found", format!("node {} not found", node_id)))?;
-    node.label = Some(label);
+    {
+        let mut state = wrapper.0.state.write();
+        let pipeline = state.active_pipeline.as_mut()
+            .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
+        let node = pipeline.nodes.iter_mut()
+            .find(|n| n.id == node_id)
+            .ok_or_else(|| api_err!("node_not_found", format!("node {} not found", node_id)))?;
+        node.label = Some(label);
+    }
+    wrapper.0.dirty.store(true, Ordering::Release);
+    wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
     Ok(())
 }
 
@@ -144,13 +162,17 @@ pub async fn pipeline_toggle_node(
     enabled: bool,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<()> {
-    let mut state = wrapper.0.state.write();
-    let pipeline = state.active_pipeline.as_mut()
-        .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
-    let node = pipeline.nodes.iter_mut()
-        .find(|n| n.id == node_id)
-        .ok_or_else(|| api_err!("node_not_found", format!("node {} not found", node_id)))?;
-    node.enabled = enabled;
+    {
+        let mut state = wrapper.0.state.write();
+        let pipeline = state.active_pipeline.as_mut()
+            .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
+        let node = pipeline.nodes.iter_mut()
+            .find(|n| n.id == node_id)
+            .ok_or_else(|| api_err!("node_not_found", format!("node {} not found", node_id)))?;
+        node.enabled = enabled;
+    }
+    wrapper.0.dirty.store(true, Ordering::Release);
+    wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
     Ok(())
 }
 
@@ -164,29 +186,34 @@ pub async fn pipeline_connect_nodes(
     target_port: String,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<String> {
-    let mut state = wrapper.0.state.write();
-    let pipeline = state.active_pipeline.as_mut()
-        .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
+    let edge_id = {
+        let mut state = wrapper.0.state.write();
+        let pipeline = state.active_pipeline.as_mut()
+            .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
 
-    if !pipeline.nodes.iter().any(|n| n.id == source_node) {
-        return Err(api_err!("not_found", format!("source node {} not found", source_node)));
-    }
-    if !pipeline.nodes.iter().any(|n| n.id == target_node) {
-        return Err(api_err!("not_found", format!("target node {} not found", target_node)));
-    }
-    if pipeline.edges.iter().any(|e| e.src == source_node && e.dst == target_node && e.src_port == source_port && e.dst_port == target_port) {
-        return Err(api_err!("duplicate_edge", "edge already exists"));
-    }
+        if !pipeline.nodes.iter().any(|n| n.id == source_node) {
+            return Err(api_err!("not_found", format!("source node {} not found", source_node)));
+        }
+        if !pipeline.nodes.iter().any(|n| n.id == target_node) {
+            return Err(api_err!("not_found", format!("target node {} not found", target_node)));
+        }
+        if pipeline.edges.iter().any(|e| e.src == source_node && e.dst == target_node && e.src_port == source_port && e.dst_port == target_port) {
+            return Err(api_err!("duplicate_edge", "edge already exists"));
+        }
 
-    let edge_id = Uuid::new_v4();
-    pipeline.edges.push(imgcore_dag::persistence::PersistedEdge {
-        id: edge_id,
-        src: source_node,
-        src_port: source_port,
-        dst: target_node,
-        dst_port: target_port,
-    });
+        let edge_id = Uuid::new_v4();
+        pipeline.edges.push(imgcore_dag::persistence::PersistedEdge {
+            id: edge_id,
+            src: source_node,
+            src_port: source_port,
+            dst: target_node,
+            dst_port: target_port,
+        });
 
+        edge_id
+    };
+    wrapper.0.dirty.store(true, Ordering::Release);
+    wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
     Ok(edge_id.to_string())
 }
 
@@ -195,12 +222,16 @@ pub async fn pipeline_disconnect_nodes(
     edge_id: Uuid,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<()> {
-    let mut state = wrapper.0.state.write();
-    let pipeline = state.active_pipeline.as_mut()
-        .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
-    let pos = pipeline.edges.iter().position(|e| e.id == edge_id)
-        .ok_or_else(|| api_err!("edge_not_found", format!("edge {} not found", edge_id)))?;
-    pipeline.edges.remove(pos);
+    {
+        let mut state = wrapper.0.state.write();
+        let pipeline = state.active_pipeline.as_mut()
+            .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
+        let pos = pipeline.edges.iter().position(|e| e.id == edge_id)
+            .ok_or_else(|| api_err!("edge_not_found", format!("edge {} not found", edge_id)))?;
+        pipeline.edges.remove(pos);
+    }
+    wrapper.0.dirty.store(true, Ordering::Release);
+    wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
     Ok(())
 }
 
@@ -212,17 +243,21 @@ pub async fn pipeline_set_params(
     params: std::collections::HashMap<String, serde_json::Value>,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<()> {
-    let mut state = wrapper.0.state.write();
-    let pipeline = state.active_pipeline.as_mut()
-        .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
-    let node = pipeline.nodes.iter_mut()
-        .find(|n| n.id == node_id)
-        .ok_or_else(|| api_err!("node_not_found", format!("node {} not found", node_id)))?;
-    if let Some(obj) = node.params.as_object_mut() {
-        for (k, v) in params {
-            obj.insert(k, v);
+    {
+        let mut state = wrapper.0.state.write();
+        let pipeline = state.active_pipeline.as_mut()
+            .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
+        let node = pipeline.nodes.iter_mut()
+            .find(|n| n.id == node_id)
+            .ok_or_else(|| api_err!("node_not_found", format!("node {} not found", node_id)))?;
+        if let Some(obj) = node.params.as_object_mut() {
+            for (k, v) in params {
+                obj.insert(k, v);
+            }
         }
     }
+    wrapper.0.dirty.store(true, Ordering::Release);
+    wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
     Ok(())
 }
 
@@ -283,22 +318,27 @@ pub async fn pipeline_duplicate_node(
     position: Option<Position>,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<PersistedNode> {
-    let mut state = wrapper.0.state.write();
-    let pipeline = state.active_pipeline.as_mut()
-        .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
-    let source = pipeline.nodes.iter()
-        .find(|n| n.id == node_id)
-        .ok_or_else(|| api_err!("node_not_found", format!("node {} not found", node_id)))?;
+    let new_node = {
+        let mut state = wrapper.0.state.write();
+        let pipeline = state.active_pipeline.as_mut()
+            .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
+        let source = pipeline.nodes.iter()
+            .find(|n| n.id == node_id)
+            .ok_or_else(|| api_err!("node_not_found", format!("node {} not found", node_id)))?;
 
-    let new_node = PersistedNode {
-        id: Uuid::new_v4(),
-        op_id: source.op_id.clone(),
-        params: source.params.clone(),
-        label: source.label.clone(),
-        enabled: source.enabled,
-        position,
+        let new_node = PersistedNode {
+            id: Uuid::new_v4(),
+            op_id: source.op_id.clone(),
+            params: source.params.clone(),
+            label: source.label.clone(),
+            enabled: source.enabled,
+            position,
+        };
+        pipeline.nodes.push(new_node.clone());
+        new_node
     };
-    pipeline.nodes.push(new_node.clone());
+    wrapper.0.dirty.store(true, Ordering::Release);
+    wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
     Ok(new_node)
 }
 
