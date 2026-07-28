@@ -1,14 +1,12 @@
 import { api } from './client';
-import type {
-  AppEvent,
-} from '../types/events';
+import type { AppEventPayload } from '../types/events';
 
 // Store references — set during setupEventListeners
 interface StoreActions {
-  onBatchProgress: (p: AppEvent & { kind: 'batch_progress' }) => void;
-  onPreviewUpdated: (p: AppEvent & { kind: 'preview_updated' }) => void;
-  onThumbnailReady: (p: AppEvent & { kind: 'thumbnail_ready' }) => void;
-  onStateChanged: (p: AppEvent & { kind: 'state_changed' }) => void;
+  onBatchProgress: (p: AppEventPayload & { kind: 'batch_progress' }) => void;
+  onPreviewUpdated: (p: AppEventPayload & { kind: 'preview_updated' }) => void;
+  onThumbnailReady: (p: AppEventPayload & { kind: 'thumbnail_ready' }) => void;
+  onStateChanged: (p: AppEventPayload & { kind: 'state_changed' }) => void;
   onSettingsChanged: () => void;
 }
 
@@ -24,7 +22,7 @@ export function registerEventStores(refs: StoreRefs) {
 export async function setupEventListeners() {
   if (unlisten) return;
 
-  unlisten = await api.listen<AppEvent>('app_event', (payload) => {
+  unlisten = await api.listen<AppEventPayload>('app_event', (payload) => {
     switch (payload.kind) {
       case 'batch_progress':
         stores.onBatchProgress?.(payload);

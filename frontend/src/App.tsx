@@ -14,7 +14,6 @@ import { useBatchStore } from './stores/useBatchStore';
 import { useSettingsStore } from './stores/useSettingsStore';
 import { usePluginStore } from './stores/usePluginStore';
 import { setupEventListeners, registerEventStores, teardownEventListeners } from './api/events';
-import type { BatchProgressPayload, PreviewUpdatedPayload, ThumbnailReadyPayload } from './types/events';
 import { useKeyboard } from './hooks/useKeyboard';
 
 const useStyles = makeStyles({
@@ -53,13 +52,13 @@ export function App() {
   useEffect(() => {
     registerEventStores({
       onBatchProgress: (p) => {
-        useBatchStore.getState().onBatchProgress(p as unknown as BatchProgressPayload);
+        useBatchStore.getState().onBatchProgress(p);
       },
       onPreviewUpdated: (p) => {
-        usePipelineStore.getState().onPreviewUpdated(p as unknown as PreviewUpdatedPayload);
+        usePipelineStore.getState().onPreviewUpdated(p);
       },
       onThumbnailReady: (p) => {
-        useFilmstripStore.getState().onThumbnailReady(p as unknown as ThumbnailReadyPayload);
+        useFilmstripStore.getState().onThumbnailReady(p);
       },
       onStateChanged: () => useAppStore.getState().onStateChanged(),
       onSettingsChanged: () => useSettingsStore.getState().onSettingsChanged(),
