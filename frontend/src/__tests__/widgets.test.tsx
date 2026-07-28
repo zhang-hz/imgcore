@@ -33,7 +33,7 @@ describe('SliderWidget', () => {
   it('calls onChange when slider value changes', () => {
     const onChange = vi.fn();
     const { container } = withFluent(
-      <SliderWidget onChange={onChange} min={0} max={10} value={5} />,
+      <SliderWidget label="Exposure" onChange={onChange} min={0} max={10} value={5} />,
     );
     const input = container.querySelector('input[type="range"]');
     fireEvent.change(input!, { target: { value: '7' } });
