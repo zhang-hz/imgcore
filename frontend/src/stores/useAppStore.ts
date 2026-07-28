@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { subscribeWithSelector } from 'zustand/middleware';
 import type { FileEntry, FileGroup, AppMode } from '../types/image';
 import { filesApi } from '../api/files';
+import { groupsApi } from '../api/groups';
 import { systemApi } from '../api/system';
 
 export interface AppState {
@@ -63,7 +64,14 @@ export const useAppStore = create<AppState>()(
     groups: [],
     setLibrary: (files) => set({ library: files, files }),
     addFiles: (files) =>
-      set((s) => ({ library: [...s.library, ...files], files: [...s.files, ...files] })),
+      set((s) => {
+        const existing = new Set(s.files.map(f => f.id));
+        const unique = files.filter(f => !existing.has(f.id));
+        return {
+          library: [...s.library, ...unique],
+          files: [...s.files, ...unique],
+        };
+      }),
     removeFiles: (ids) =>
       set((s) => ({
         library: s.library.filter((f) => !ids.includes(f.id)),
@@ -91,6 +99,13 @@ export const useAppStore = create<AppState>()(
       try {
         const files = await filesApi.list();
         set({ files, library: files });
+        // Also refresh groups
+        try {
+          const groups = await groupsApi.list();
+          set({ groups });
+        } catch {
+          // groups non-critical, fail silently
+        }
       } catch (e) {
         console.warn('Failed to load files:', e);
       }
@@ -133,14 +148,15 @@ export const useAppStore = create<AppState>()(
       set((s) => {
         if (multi) {
           const next = new Set(s.selectedFileIds);
-          if (next.has(id)) {
+          const wasPresent = next.has(id);
+          if (wasPresent) {
             next.delete(id);
           } else {
             next.add(id);
           }
           return {
             selectedFileIds: next,
-            selectedFileId: id,
+            selectedFileId: wasPresent ? (next.values().next().value ?? null) : id,
           };
         }
         return {
