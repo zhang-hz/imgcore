@@ -66,15 +66,14 @@ pub async fn pipeline_save(
 pub async fn pipeline_load(
     preset_id: Uuid,
     wrapper: State<'_, AppStateWrapper>,
-) -> ApiResult<serde_json::Value> {
+) -> ApiResult<PersistedGraph> {
     let state = wrapper.0.state.read();
     let preset = state
         .presets
         .iter()
         .find(|p| p.id == preset_id)
-        .ok_or_else(|| api_err!("not_found", format!("preset {} not found", preset_id)))?;
-    serde_json::to_value(&preset.graph)
-        .map_err(|e| api_err!("serialize_error", e.to_string()))
+        .ok_or_else(|| api_err!("preset_not_found", format!("preset {} not found", preset_id)))?;
+    Ok(preset.graph.clone())
 }
 
 // ===== add_node / remove_node / rename_node / toggle_node =====
@@ -131,7 +130,7 @@ pub async fn pipeline_rename_node(
         .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
     let node = pipeline.nodes.iter_mut()
         .find(|n| n.id == node_id)
-        .ok_or_else(|| api_err!("node_not_found", ""))?;
+        .ok_or_else(|| api_err!("node_not_found", format!("node {} not found", node_id)))?;
     node.label = Some(label);
     Ok(())
 }
@@ -147,7 +146,7 @@ pub async fn pipeline_toggle_node(
         .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
     let node = pipeline.nodes.iter_mut()
         .find(|n| n.id == node_id)
-        .ok_or_else(|| api_err!("node_not_found", ""))?;
+        .ok_or_else(|| api_err!("node_not_found", format!("node {} not found", node_id)))?;
     node.enabled = enabled;
     Ok(())
 }
@@ -197,7 +196,7 @@ pub async fn pipeline_disconnect_nodes(
     let pipeline = state.active_pipeline.as_mut()
         .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
     let pos = pipeline.edges.iter().position(|e| e.id == edge_id)
-        .ok_or_else(|| api_err!("edge_not_found", ""))?;
+        .ok_or_else(|| api_err!("edge_not_found", format!("edge {} not found", edge_id)))?;
     pipeline.edges.remove(pos);
     Ok(())
 }
@@ -215,7 +214,7 @@ pub async fn pipeline_set_params(
         .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
     let node = pipeline.nodes.iter_mut()
         .find(|n| n.id == node_id)
-        .ok_or_else(|| api_err!("node_not_found", ""))?;
+        .ok_or_else(|| api_err!("node_not_found", format!("node {} not found", node_id)))?;
     if let Some(obj) = node.params.as_object_mut() {
         for (k, v) in params {
             obj.insert(k, v);
@@ -234,7 +233,7 @@ pub async fn pipeline_get_params(
         .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
     let node = pipeline.nodes.iter()
         .find(|n| n.id == node_id)
-        .ok_or_else(|| api_err!("node_not_found", ""))?;
+        .ok_or_else(|| api_err!("node_not_found", format!("node {} not found", node_id)))?;
     let mut result = std::collections::HashMap::new();
     if let Some(obj) = node.params.as_object() {
         for (k, v) in obj {
@@ -265,7 +264,7 @@ pub async fn pipeline_copy_node(
         .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
     let node = pipeline.nodes.iter()
         .find(|n| n.id == node_id)
-        .ok_or_else(|| api_err!("node_not_found", ""))?;
+        .ok_or_else(|| api_err!("node_not_found", format!("node {} not found", node_id)))?;
     Ok(CopiedNodeData {
         op_id: node.op_id.clone(),
         params: node.params.clone(),
@@ -286,7 +285,7 @@ pub async fn pipeline_duplicate_node(
         .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
     let source = pipeline.nodes.iter()
         .find(|n| n.id == node_id)
-        .ok_or_else(|| api_err!("node_not_found", ""))?;
+        .ok_or_else(|| api_err!("node_not_found", format!("node {} not found", node_id)))?;
 
     let new_node = PersistedNode {
         id: Uuid::new_v4(),
@@ -305,8 +304,13 @@ pub async fn pipeline_duplicate_node(
 #[tauri::command]
 pub async fn pipeline_execute(
     app: tauri::AppHandle,
-    _wrapper: State<'_, AppStateWrapper>,
+    wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<serde_json::Value> {
+    {
+        let state = wrapper.0.state.read();
+        state.active_pipeline.as_ref()
+            .ok_or_else(|| api_err!("graph_empty", "no active pipeline to execute"))?;
+    }
     let _ = app.emit("app_event", AppEvent::PreviewUpdated {
         node_id: Uuid::nil(),
         image_id: Uuid::nil(),
