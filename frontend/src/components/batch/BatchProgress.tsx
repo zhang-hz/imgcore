@@ -62,9 +62,9 @@ const useStyles = makeStyles({
     textTransform: 'uppercase',
     letterSpacing: '0.5px',
   },
-  statCompleted: { color: '#54b054' },
-  statProcessing: { color: '#479ef5' },
-  statFailed: { color: '#ff453a' },
+  statCompleted: { color: 'var(--successFg)' },
+  statProcessing: { color: 'var(--brandFg1)' },
+  statFailed: { color: 'var(--dangerFg)' },
   statPending: { color: tokens.colorNeutralForeground3 },
   progressSection: {
     display: 'flex',
@@ -81,7 +81,7 @@ const useStyles = makeStyles({
   totalProgressFill: {
     height: '100%',
     borderRadius: '3px',
-    background: 'linear-gradient(90deg, #479ef5, #54b054)',
+    background: 'linear-gradient(90deg, var(--brandFg1), var(--successFg))',
     transition: 'width 0.5s ease',
   },
   timerInfo: {

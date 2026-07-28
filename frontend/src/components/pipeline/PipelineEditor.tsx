@@ -28,7 +28,7 @@ const useStyles = makeStyles({
     display: 'flex',
     flexDirection: 'column',
     minHeight: 0,
-    background: '#141414',
+    background: 'var(--neutralBg1)',
   },
   canvas: {
     flex: 1,

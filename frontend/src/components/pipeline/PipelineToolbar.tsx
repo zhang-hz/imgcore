@@ -9,30 +9,30 @@ const useStyles = makeStyles({
     gap: '6px',
     height: '36px',
     padding: '0 12px',
-    background: '#1f1f1f',
-    borderBottom: '1px solid #383838',
+    background: 'var(--neutralBg2)',
+    borderBottom: '1px solid var(--neutralStroke1)',
     fontSize: '10px',
   },
   title: {
-    color: '#6e6e6e',
+    color: 'var(--neutralFg3)',
     fontWeight: 600,
     letterSpacing: '0.5px',
     textTransform: 'uppercase',
   },
-  separator: { width: '1px', height: '20px', background: '#383838' },
+  separator: { width: '1px', height: '20px', background: 'var(--neutralStroke1)' },
   btn: {
     padding: '3px 6px',
     background: 'transparent',
-    color: '#adadad',
+    color: 'var(--neutralFg2)',
     border: 'none',
     borderRadius: '3px',
     cursor: 'pointer',
     fontSize: '10px',
-    ':hover': { background: '#292929' },
-    ':disabled': { color: '#505050', cursor: 'default', ':hover': { background: 'transparent' } },
+    ':hover': { background: 'var(--neutralBg3)' },
+    ':disabled': { color: 'var(--neutralFg4)', cursor: 'default', ':hover': { background: 'transparent' } },
   },
   spacer: { flex: 1 },
-  zoomLabel: { color: '#505050', fontSize: '9px' },
+  zoomLabel: { color: 'var(--neutralFg4)', fontSize: '9px' },
 });
 
 export function PipelineToolbar() {
@@ -90,8 +90,8 @@ export function PipelineToolbar() {
         ⊞ Fit
       </button>
       <div className={styles.spacer} />
-      {pipelineState === 'computing' && <span style={{ color: '#479ef5' }}>Computing…</span>}
-      {pipelineState === 'error' && <span style={{ color: '#d13447' }}>Error</span>}
+      {pipelineState === 'computing' && <span style={{ color: 'var(--brandFg1)' }}>Computing…</span>}
+      {pipelineState === 'error' && <span style={{ color: 'var(--dangerFg)' }}>Error</span>}
     </div>
   );
 }

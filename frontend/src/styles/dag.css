@@ -1,45 +1,45 @@
 /* ===== React Flow DAG Editor Styles ===== */
 
 .react-flow {
-  --xy-node-border-default: var(--color-border-default);
-  --xy-node-background-color-default: var(--color-bg-secondary);
-  --xy-node-color-default: var(--color-text-primary);
-  --xy-handle-background-color-default: var(--color-accent);
-  --xy-handle-border-color-default: var(--color-accent);
-  --xy-selection-background-color-default: var(--color-accent-subtle);
-  --xy-selection-border-color-default: var(--color-accent);
-  --xy-edge-stroke-default: var(--color-border-hover);
-  --xy-edge-stroke-selected-default: var(--color-accent);
+  --xy-node-border-default: var(--neutralStroke1);
+  --xy-node-background-color-default: var(--neutralBg2);
+  --xy-node-color-default: var(--neutralFg1);
+  --xy-handle-background-color-default: var(--brandFg1);
+  --xy-handle-border-color-default: var(--brandFg1);
+  --xy-selection-background-color-default: rgba(71,158,245,0.12);
+  --xy-selection-border-color-default: var(--brandFg1);
+  --xy-edge-stroke-default: var(--neutralStroke1);
+  --xy-edge-stroke-selected-default: var(--brandFg1);
   --xy-attribution-background-color-default: transparent;
-  --xy-minimap-background-color-default: var(--color-bg-primary);
-  --xy-minimap-node-color-default: var(--color-bg-tertiary);
-  --xy-background-color-default: var(--color-bg-primary);
-  --xy-background-pattern-dot-color-default: var(--color-canvas-dot);
+  --xy-minimap-background-color-default: var(--neutralBg1);
+  --xy-minimap-node-color-default: var(--neutralBg3);
+  --xy-background-color-default: var(--neutralBg1);
+  --xy-background-pattern-dot-color-default: var(--neutralBg3);
 }
 
 .react-flow__node {
   cursor: pointer;
   border-radius: var(--border-radius-m);
-  border: var(--border-width-default) solid var(--color-border-default);
+  border: var(--border-width-default) solid var(--neutralStroke1);
   font-family: var(--font-family);
   font-size: var(--font-size-m);
   min-width: 120px;
 }
 
 .react-flow__node.selected {
-  border-color: var(--color-border-focus);
+  border-color: var(--brandFg1);
   box-shadow: var(--shadow-s);
 }
 
 .react-flow__handle {
   width: 8px;
   height: 8px;
-  border: 2px solid var(--color-accent);
-  background: var(--color-bg-primary);
+  border: 2px solid var(--brandFg1);
+  background: var(--neutralBg1);
 }
 
 .react-flow__handle:hover {
-  background: var(--color-accent);
+  background: var(--brandFg1);
 }
 
 .react-flow__edge-path {
@@ -47,7 +47,7 @@
 }
 
 .react-flow__edge.selected .react-flow__edge-path {
-  stroke: var(--color-accent);
+  stroke: var(--brandFg1);
   stroke-width: 3;
 }
 
@@ -58,16 +58,16 @@
 }
 
 .react-flow__controls-button {
-  background: var(--color-bg-secondary);
+  background: var(--neutralBg2);
   border: none;
-  color: var(--color-text-primary);
-  fill: var(--color-text-primary);
+  color: var(--neutralFg1);
+  fill: var(--neutralFg1);
   width: 28px;
   height: 28px;
 }
 
 .react-flow__controls-button:hover {
-  background: var(--color-bg-hover);
+  background: var(--neutralBg3);
 }
 
 .react-flow__minimap {
@@ -77,5 +77,5 @@
 }
 
 .react-flow__background {
-  background-color: var(--color-bg-primary);
+  background-color: var(--neutralBg1);
 }

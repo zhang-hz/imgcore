@@ -14,20 +14,20 @@ const useStyles = makeStyles({
     fontWeight: 600,
   },
   default: {
-    background: '#333333',
-    color: '#6e6e6e',
+    background: 'var(--neutralBg4)',
+    color: 'var(--neutralFg4)',
   },
   warning: {
     background: 'rgba(213,153,0,0.08)',
-    color: '#d59900',
+    color: 'var(--warningFg)',
   },
   success: {
     background: 'rgba(84,176,84,0.08)',
-    color: '#54b054',
+    color: 'var(--successFg)',
   },
   error: {
     background: 'rgba(209,52,71,0.08)',
-    color: '#d13447',
+    color: 'var(--dangerFg)',
   },
 });
 

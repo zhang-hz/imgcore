@@ -11,7 +11,7 @@ const useStyles = makeStyles({
     flexDirection: 'column',
     flex: 1,
     minHeight: 0,
-    borderTop: '1px solid #383838',
+    borderTop: '1px solid var(--neutralStroke1)',
   },
   header: {
     height: '32px',
@@ -19,11 +19,11 @@ const useStyles = makeStyles({
     alignItems: 'center',
     justifyContent: 'space-between',
     padding: '0 16px',
-    borderBottom: '1px solid #383838',
-    background: '#1f1f1f',
+    borderBottom: '1px solid var(--neutralStroke1)',
+    background: 'var(--neutralBg2)',
   },
-  title: { fontSize: '10px', fontWeight: 600, textTransform: 'uppercase', color: '#6e6e6e', letterSpacing: '0.5px' },
-  count: { fontSize: '9px', color: '#505050' },
+  title: { fontSize: '10px', fontWeight: 600, textTransform: 'uppercase', color: 'var(--neutralFg3)', letterSpacing: '0.5px' },
+  count: { fontSize: '9px', color: 'var(--neutralFg4)' },
   list: {
     flex: 1,
     overflow: 'auto',
@@ -32,7 +32,7 @@ const useStyles = makeStyles({
   empty: {
     padding: '20px',
     textAlign: 'center',
-    color: '#505050',
+    color: 'var(--neutralFg4)',
     fontSize: '10px',
   },
 });

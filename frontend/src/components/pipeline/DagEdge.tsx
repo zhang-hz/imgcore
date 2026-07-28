@@ -5,7 +5,7 @@ import { makeStyles } from '@fluentui/react-components';
 const useStyles = makeStyles({
   edgePath: {
     strokeWidth: 2.5,
-    stroke: '#479ef5',
+    stroke: 'var(--brandFg1)',
     opacity: 0.55,
     fill: 'none',
     strokeLinecap: 'round',

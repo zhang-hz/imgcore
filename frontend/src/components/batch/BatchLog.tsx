@@ -50,10 +50,10 @@ const useStyles = makeStyles({
     backgroundColor: tokens.colorNeutralForeground3,
   },
   dotSuccess: {
-    backgroundColor: '#54b054',
+    backgroundColor: 'var(--successFg)',
   },
   dotError: {
-    backgroundColor: '#ff453a',
+    backgroundColor: 'var(--dangerFg)',
   },
   timestamp: {
     fontSize: '8px',
@@ -115,7 +115,7 @@ export const BatchLog: FunctionComponent = () => {
         ) : (
           logs.map((entry, idx) => {
                       const dotVariant = LEVEL_DOT[entry.level] ?? 'dotInfo';
-            const dotColor = dotVariant === 'dotSuccess' ? '#54b054' : dotVariant === 'dotError' ? '#ff453a' : undefined;
+            const dotColor = dotVariant === 'dotSuccess' ? 'var(--successFg)' : dotVariant === 'dotError' ? 'var(--dangerFg)' : undefined;
             return (
               <div key={idx} className={styles.entry}>
                 <span className={styles.dot} style={{ backgroundColor: dotColor }} />

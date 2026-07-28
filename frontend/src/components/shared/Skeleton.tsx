@@ -2,8 +2,8 @@ import { makeStyles } from '@fluentui/react-components';
 
 const useStyles = makeStyles({
   skeleton: {
-    background: '#292929',
-    borderRadius: '4px',
+    background: 'var(--neutralBg3)',
+    borderRadius: 'var(--radiusMedium)',
     animation: 'pulse 1.5s ease-in-out infinite',
   },
 });

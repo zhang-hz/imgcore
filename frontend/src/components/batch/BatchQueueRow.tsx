@@ -16,7 +16,7 @@ const useStyles = makeStyles({
     transition: 'background-color 100ms ease',
   },
   processing: {
-    borderLeft: `3px solid #479ef5`,
+    borderLeft: `3px solid var(--brandFg1)`,
     backgroundColor: 'rgba(71,158,245,0.06)',
   },
   success: {
@@ -35,7 +35,7 @@ const useStyles = makeStyles({
     backgroundColor: tokens.colorNeutralForeground3,
   },
   dotProcessing: {
-    backgroundColor: '#479ef5',
+    backgroundColor: 'var(--brandFg1)',
     animationName: {
       '0%, 100%': { opacity: 1, transform: 'scale(1)' },
       '50%': { opacity: 0.5, transform: 'scale(0.8)' },
@@ -45,10 +45,10 @@ const useStyles = makeStyles({
     animationIterationCount: 'infinite',
   },
   dotSuccess: {
-    backgroundColor: '#54b054',
+    backgroundColor: 'var(--successFg)',
   },
   dotError: {
-    backgroundColor: '#ff453a',
+    backgroundColor: 'var(--dangerFg)',
   },
   info: {
     flex: 1,
@@ -82,10 +82,10 @@ const useStyles = makeStyles({
     height: '100%',
     borderRadius: '2px',
     transition: 'width 0.5s ease',
-    backgroundColor: '#479ef5',
+    backgroundColor: 'var(--brandFg1)',
   },
   progressFillDone: {
-    backgroundColor: '#54b054',
+    backgroundColor: 'var(--successFg)',
   },
   statusSymbol: {
     fontSize: tokens.fontSizeBase100,
@@ -95,17 +95,17 @@ const useStyles = makeStyles({
     flexShrink: 0,
   },
   percentText: {
-    color: '#479ef5',
+    color: 'var(--brandFg1)',
   },
   checkText: {
-    color: '#54b054',
+    color: 'var(--successFg)',
   },
   crossText: {
-    color: '#ff453a',
+    color: 'var(--dangerFg)',
   },
   errorText: {
     fontSize: tokens.fontSizeBase100,
-    color: '#ff453a',
+    color: 'var(--dangerFg)',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',

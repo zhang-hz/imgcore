@@ -22,13 +22,13 @@ const useStyles = makeStyles({
     minWidth: '136px',
     padding: '8px 14px 8px 18px',
     borderRadius: '8px',
-    background: '#1f1f1f',
-    ...shorthands.border('1.5px', 'solid', '#4a4a4a'),
-    boxShadow: '0 2px 8px rgba(0,0,0,0.3)',
+    background: 'var(--neutralBg2)',
+    ...shorthands.border('1.5px', 'solid', 'var(--neutralStroke2)'),
+    boxShadow: 'var(--shadow4)',
     position: 'relative',
     '&.selected': {
-      ...shorthands.borderColor('#479ef5'),
-      boxShadow: '0 0 0 3px rgba(71,158,245,0.12), 0 4px 16px rgba(0,0,0,0.4)',
+      ...shorthands.borderColor('var(--brandFg1)'),
+      boxShadow: '0 0 0 3px rgba(71,158,245,0.12), var(--shadow8)',
     },
     '&.disabled': { opacity: 0.4 },
   },
@@ -42,12 +42,12 @@ const useStyles = makeStyles({
   name: {
     fontSize: '12px',
     fontWeight: 600,
-    color: '#f5f5f5',
+    color: 'var(--neutralFg1)',
     whiteSpace: 'nowrap',
   },
   type: {
     fontSize: '9px',
-    color: '#505050',
+    color: 'var(--neutralFg4)',
     paddingLeft: '16px',
     marginTop: '1px',
   },
@@ -81,10 +81,10 @@ const useStyles = makeStyles({
 });
 
 const STATUS_COLORS: Record<string, string> = {
-  idle: '#4a4a4a',
-  computing: '#479ef5',
-  done: '#54b054',
-  error: '#d13447',
+  idle: 'var(--neutralStroke2)',
+  computing: 'var(--brandFg1)',
+  done: 'var(--successFg)',
+  error: 'var(--dangerFg)',
 };
 
 function DagNodeInner({ data, selected }: NodeProps<DagNodeType>) {
@@ -108,14 +108,14 @@ function DagNodeInner({ data, selected }: NodeProps<DagNodeType>) {
         style={{
           width: 12,
           height: 12,
-          background: '#1f1f1f',
-          border: '2px solid #54b054',
+          background: 'var(--neutralBg2)',
+          border: '2px solid var(--successFg)',
           borderRadius: '50%',
         }}
       />
 
       <div className={styles.header}>
-        <div className={styles.iconDot} style={{ background: '#479ef5' }} />
+        <div className={styles.iconDot} style={{ background: 'var(--brandFg1)' }} />
         <span className={styles.name}>{node.label ?? displayId}</span>
       </div>
       <div className={styles.type}>{displayId}</div>
@@ -140,8 +140,8 @@ function DagNodeInner({ data, selected }: NodeProps<DagNodeType>) {
         style={{
           width: 12,
           height: 12,
-          background: '#1f1f1f',
-          border: '2px solid #479ef5',
+          background: 'var(--neutralBg2)',
+          border: '2px solid var(--brandFg1)',
           borderRadius: '50%',
         }}
       />

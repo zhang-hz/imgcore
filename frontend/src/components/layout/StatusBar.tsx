@@ -9,11 +9,11 @@ const useStyles = makeStyles({
     display: 'flex',
     alignItems: 'center',
     padding: '0 16px',
-    background: '#141414',
-    borderTop: '1px solid #383838',
+    background: 'var(--neutralBg1)',
+    borderTop: '1px solid var(--neutralStroke1)',
     flexShrink: 0,
     fontSize: '10px',
-    color: '#adadad',
+    color: 'var(--neutralFg2)',
     userSelect: 'none',
     gap: '8px',
   },
@@ -39,7 +39,7 @@ const useStyles = makeStyles({
     borderRadius: '50%',
   },
   separator: {
-    color: '#505050',
+    color: 'var(--neutralFg4)',
   },
   modeTag: {
     padding: '1px 6px',
@@ -48,15 +48,15 @@ const useStyles = makeStyles({
     fontWeight: 600,
   },
   ramText: {
-    color: '#adadad',
+    color: 'var(--neutralFg2)',
   },
 });
 
 const MODE_TAGS: Record<AppMode, { label: string; color: string; bg: string }> = {
-  library: { label: 'Library', color: '#54b054', bg: 'rgba(84,176,84,0.12)' },
-  develop: { label: 'Develop', color: '#479ef5', bg: 'rgba(71,158,245,0.12)' },
-  batch:   { label: 'Batch',   color: '#d59900', bg: 'rgba(213,153,0,0.12)' },
-  edit:    { label: 'Edit',    color: '#479ef5', bg: 'rgba(71,158,245,0.12)' },
+  library: { label: 'Library', color: 'var(--successFg)', bg: 'rgba(84,176,84,0.12)' },
+  develop: { label: 'Develop', color: 'var(--brandFg1)', bg: 'rgba(71,158,245,0.12)' },
+  batch:   { label: 'Batch',   color: 'var(--warningFg)', bg: 'rgba(213,153,0,0.12)' },
+  edit:    { label: 'Edit',    color: 'var(--brandFg1)', bg: 'rgba(71,158,245,0.12)' },
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -84,7 +84,7 @@ export function StatusBar() {
     <div className={styles.statusBar} data-testid="status-bar">
       <div className={styles.left} data-testid="status-left">
         <div className={styles.dot} style={{
-          background: backendStatus === 'connected' ? '#54b054' : backendStatus === 'connecting' ? '#d59900' : '#d13447',
+          background: backendStatus === 'connected' ? 'var(--successFg)' : backendStatus === 'connecting' ? 'var(--warningFg)' : 'var(--dangerFg)',
         }} data-testid="backend-dot" />
         <span data-testid="backend-status">
           {backendStatus === 'connected' ? 'Backend Ready' : backendStatus === 'connecting' ? 'Connecting…' : 'Offline'}
@@ -103,7 +103,7 @@ export function StatusBar() {
         <span className={styles.modeTag} style={{ color: tag.color, background: tag.bg }} data-testid="status-mode">
           {tag.label}
         </span>
-        <span style={{ color: pipelineState === 'error' ? '#d13447' : pipelineState === 'computing' ? '#479ef5' : '#505050' }} data-testid="pipeline-status">
+        <span style={{ color: pipelineState === 'error' ? 'var(--dangerFg)' : pipelineState === 'computing' ? 'var(--brandFg1)' : 'var(--neutralFg4)' }} data-testid="pipeline-status">
           {statusLabel}
         </span>
       </div>

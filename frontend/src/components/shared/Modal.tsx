@@ -13,9 +13,9 @@ const useStyles = makeStyles({
     justifyContent: 'center',
   },
   dialog: {
-    background: '#1f1f1f',
-    border: '1px solid #383838',
-    borderRadius: '12px',
+    background: 'var(--neutralBg2)',
+    border: '1px solid var(--neutralStroke1)',
+    borderRadius: 'var(--radiusXLarge)',
     boxShadow: '0 16px 64px rgba(0,0,0,0.6)',
     display: 'flex',
     flexDirection: 'column',

@@ -24,7 +24,7 @@ const useStyles = makeStyles({
     borderRadius: '4px',
     cursor: 'grab',
     marginBottom: '1px',
-    ':hover': { background: '#292929' },
+    ':hover': { background: 'var(--neutralBg3)' },
     '&.dragging': { opacity: 0.5 },
   },
   icon: {
@@ -37,9 +37,9 @@ const useStyles = makeStyles({
     fontSize: '12px',
     flexShrink: 0,
   },
-  name: { fontSize: '12px', fontWeight: 500, flex: 1, color: '#f5f5f5', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
-  category: { fontSize: '7px', color: '#6e6e6e', padding: '1px 4px', background: '#292929', borderRadius: '2px' },
-  handle: { fontSize: '10px', color: '#505050', cursor: 'grab', opacity: 0, '.card:hover &': { opacity: 1 } },
+  name: { fontSize: '12px', fontWeight: 500, flex: 1, color: 'var(--neutralFg1)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
+  category: { fontSize: '7px', color: 'var(--neutralFg3)', padding: '1px 4px', background: 'var(--neutralBg3)', borderRadius: '2px' },
+  handle: { fontSize: '10px', color: 'var(--neutralFg4)', cursor: 'grab', opacity: 0, '.card:hover &': { opacity: 1 } },
 });
 
 export function PluginCard({ plugin }: PluginCardProps) {

@@ -71,11 +71,11 @@ export const CurveWidget: FunctionComponent<CurveWidgetProps> = ({
     ctx.clearRect(0, 0, w, h);
 
     // Background
-    ctx.fillStyle = 'var(--color-bg-tertiary, #2e2e34)';
+    ctx.fillStyle = 'var(--neutralBg3, #292929)';
     ctx.fillRect(0, 0, w, h);
 
     // Grid lines
-    ctx.strokeStyle = 'var(--color-canvas-grid, #252529)';
+    ctx.strokeStyle = 'var(--neutralBg2, #1f1f1f)';
     ctx.lineWidth = 1;
     for (let i = 0; i <= 4; i++) {
       const x = padding + (drawW * i) / 4;
@@ -105,7 +105,7 @@ export const CurveWidget: FunctionComponent<CurveWidgetProps> = ({
 
     // Draw the curve (polyline connecting sorted points)
     if (sorted.length >= 2) {
-      ctx.strokeStyle = 'var(--color-accent, #4a9eff)';
+      ctx.strokeStyle = 'var(--brandFg1, #479ef5)';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(
@@ -129,10 +129,10 @@ export const CurveWidget: FunctionComponent<CurveWidgetProps> = ({
       ctx.arc(cx, cy, dragIndex === i ? 5 : 4, 0, Math.PI * 2);
       ctx.fillStyle =
         dragIndex === i
-          ? 'var(--color-accent-hover, #3a8eef)'
-          : 'var(--color-accent, #4a9eff)';
+          ? 'var(--brandFg1, #479ef5)'
+          : 'var(--brandFg1, #479ef5)';
       ctx.fill();
-      ctx.strokeStyle = 'var(--color-bg-primary, #1a1a1e)';
+      ctx.strokeStyle = 'var(--neutralBg1, #141414)';
       ctx.lineWidth = 2;
       ctx.stroke();
     }

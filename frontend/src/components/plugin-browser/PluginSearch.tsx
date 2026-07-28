@@ -6,10 +6,10 @@ const useStyles = makeStyles({
   searchBar: { padding: '6px 12px' },
   input: {
     width: '100%', height: '26px', padding: '0 8px', fontSize: '10px',
-    background: '#1f1f1f', color: '#f5f5f5', border: '1px solid #383838',
+    background: 'var(--neutralBg2)', color: 'var(--neutralFg1)', border: '1px solid var(--neutralStroke1)',
     borderRadius: '4px', outline: 'none', boxSizing: 'border-box',
-    '::placeholder': { color: '#505050' },
-    ':focus': { border: '1px solid #479ef5' },
+    '::placeholder': { color: 'var(--neutralFg4)' },
+    ':focus': { border: '1px solid var(--brandFg1)' },
   },
 });
 

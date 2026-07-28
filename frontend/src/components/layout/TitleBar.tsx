@@ -10,8 +10,8 @@ const useStyles = makeStyles({
     display: 'flex',
     alignItems: 'center',
     padding: '0 16px',
-    background: '#141414',
-    borderBottom: '1px solid #383838',
+    background: 'var(--neutralBg1)',
+    borderBottom: '1px solid var(--neutralStroke1)',
     flexShrink: 0,
     userSelect: 'none',
   },
@@ -19,11 +19,11 @@ const useStyles = makeStyles({
     width: '24px',
     height: '24px',
     borderRadius: '4px',
-    background: '#479ef5',
+    background: 'var(--brandFg1)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    color: '#141414',
+    color: 'var(--neutralBg1)',
     fontSize: '14px',
     fontWeight: 700,
     marginRight: '8px',
@@ -31,12 +31,12 @@ const useStyles = makeStyles({
   appName: {
     fontSize: '13px',
     fontWeight: 600,
-    color: '#f5f5f5',
+    color: 'var(--neutralFg1)',
     marginRight: '16px',
   },
   modeSwitch: {
     display: 'flex',
-    background: '#141414',
+    background: 'var(--neutralBg1)',
     padding: '2px',
     borderRadius: '4px',
     gap: '2px',
@@ -50,19 +50,19 @@ const useStyles = makeStyles({
     cursor: 'pointer',
     border: 'none',
     background: 'transparent',
-    color: '#6e6e6e',
+    color: 'var(--neutralFg3)',
     transition: 'background 120ms, color 120ms',
     ':hover': {
-      background: '#292929',
-      color: '#adadad',
+      background: 'var(--neutralBg3)',
+      color: 'var(--neutralFg2)',
     },
   },
   modeTabActive: {
-    background: '#479ef5',
+    background: 'var(--brandFg1)',
     color: '#ffffff',
     fontWeight: 500,
     ':hover': {
-      background: '#479ef5',
+      background: 'var(--brandFg1)',
       color: '#ffffff',
     },
   },
@@ -78,7 +78,7 @@ const useStyles = makeStyles({
     fontSize: '10px',
     cursor: 'default',
     ':hover': {
-      background: '#292929',
+      background: 'var(--neutralBg3)',
     },
   },
   backendDot: {
@@ -96,12 +96,12 @@ const useStyles = makeStyles({
     cursor: 'pointer',
     border: 'none',
     background: 'transparent',
-    color: '#505050',
+    color: 'var(--neutralFg4)',
     fontSize: '16px',
     marginLeft: '4px',
     ':hover': {
-      background: '#333333',
-      color: '#f5f5f5',
+      background: 'var(--neutralBg4)',
+      color: 'var(--neutralFg1)',
     },
   },
 });
@@ -116,9 +116,9 @@ const MODE_LABELS: Record<AppMode, string> = {
 const MODES: AppMode[] = ['library', 'develop', 'batch'];
 
 const BACKEND_COLORS: Record<string, string> = {
-  connected: '#54b054',
-  connecting: '#d59900',
-  disconnected: '#d13447',
+  connected: 'var(--successFg)',
+  connecting: 'var(--warningFg)',
+  disconnected: 'var(--dangerFg)',
 };
 
 const BACKEND_LABELS: Record<string, string> = {
@@ -161,7 +161,7 @@ export function TitleBar() {
             style={{ background: BACKEND_COLORS[backendStatus] ?? '#d13447' }}
             data-testid="backend-dot"
           />
-          <span style={{ color: '#6e6e6e' }} data-testid="backend-label">
+          <span style={{ color: 'var(--neutralFg3)' }} data-testid="backend-label">
             {BACKEND_LABELS[backendStatus] ?? 'Disconnected'}
           </span>
         </div>

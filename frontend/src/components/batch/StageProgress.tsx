@@ -25,10 +25,10 @@ const useStyles = makeStyles({
     transition: 'background-color 0.3s ease, width 0.3s ease',
   },
   segmentDone: {
-    backgroundColor: '#54b054',
+    backgroundColor: 'var(--successFg)',
   },
   segmentRunning: {
-    backgroundColor: '#479ef5',
+    backgroundColor: 'var(--brandFg1)',
   },
   segmentPending: {
     backgroundColor: tokens.colorNeutralStroke2,
@@ -77,7 +77,7 @@ export const StageProgress: FunctionComponent<StageProgressProps> = ({ stages })
       </div>
       <div className={styles.labels}>
         {stages.map((stage) => (
-          <span key={stage.name} style={{ color: stage.state === 'running' ? '#479ef5' : undefined }}>
+          <span key={stage.name} style={{ color: stage.state === 'running' ? 'var(--brandFg1)' : undefined }}>
             {stage.name}
           </span>
         ))}
