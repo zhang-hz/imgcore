@@ -2,43 +2,32 @@ use crate::api_err;
 use crate::error::ApiResult;
 use crate::events::AppEvent;
 use crate::AppStateWrapper;
-use imgcore_dag::PersistedGraph;
-use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use imgcore_dag::persistence::{PersistedGraph, PersistedNode, Position};
+use serde::Serialize;
 use tauri::{Emitter, State};
 use uuid::Uuid;
 
-// ===== get_graph / set_graph (新增) =====
-
-#[derive(Serialize)]
-pub struct PipelineGraphResponse {
-    pub nodes: Vec<serde_json::Value>,
-    pub edges: Vec<serde_json::Value>,
-    pub metadata: serde_json::Value,
-}
+// ===== get_graph / set_graph =====
 
 #[tauri::command]
 pub async fn pipeline_get_graph(
     _pipeline_id: Option<Uuid>,
     wrapper: State<'_, AppStateWrapper>,
-) -> ApiResult<serde_json::Value> {
+) -> ApiResult<PersistedGraph> {
     let state = wrapper.0.state.read();
     match &state.active_pipeline {
-        Some(graph) => serde_json::to_value(graph)
-            .map_err(|e| api_err!("serialize_error", e.to_string())),
-        None => Ok(serde_json::json!({"nodes": [], "edges": [], "metadata": {}})),
+        Some(graph) => Ok(graph.clone()),
+        None => Ok(PersistedGraph::default()),
     }
 }
 
 #[tauri::command]
 pub async fn pipeline_set_graph(
-    graph: serde_json::Value,
+    graph: PersistedGraph,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<Uuid> {
-    let persisted: PersistedGraph = serde_json::from_value(graph)
-        .map_err(|e| api_err!("invalid_graph", e.to_string()))?;
     let mut state = wrapper.0.state.write();
-    state.active_pipeline = Some(persisted);
+    state.active_pipeline = Some(graph);
     Ok(Uuid::new_v4())
 }
 
@@ -48,16 +37,18 @@ pub async fn pipeline_set_graph(
 pub async fn pipeline_save(
     name: String,
     description: Option<String>,
-    graph: serde_json::Value,
+    graph: PersistedGraph,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<Uuid> {
-    let persisted: PersistedGraph = serde_json::from_value(graph)
-        .map_err(|e| api_err!("invalid_graph", e.to_string()))?;
     let now = chrono::Utc::now().timestamp();
     let preset = imgcore_state::Preset {
         id: Uuid::new_v4(),
         name,
-        graph: persisted,
+        graph: imgcore_dag::persistence::PersistedGraph {
+            nodes: graph.nodes,
+            edges: graph.edges,
+            format_version: imgcore_dag::persistence::PERSISTENCE_FORMAT_VERSION,
+        },
         metadata: imgcore_state::preset::PresetMetadata {
             created_at: now,
             updated_at: now,
@@ -88,136 +79,91 @@ pub async fn pipeline_load(
 
 // ===== add_node / remove_node / rename_node / toggle_node =====
 
-#[derive(Serialize)]
-pub struct NodeResponse {
-    pub id: u64,
-    pub op_id: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Position {
-    pub x: f64,
-    pub y: f64,
-}
-
 #[tauri::command]
 pub async fn pipeline_add_node(
     op_id: String,
     position: Option<Position>,
     wrapper: State<'_, AppStateWrapper>,
-) -> ApiResult<NodeResponse> {
+) -> ApiResult<PersistedNode> {
     let mut state = wrapper.0.state.write();
     let pipeline = state
         .active_pipeline
         .get_or_insert_with(PersistedGraph::default);
-    let next_id = pipeline.nodes.iter().map(|n| n.id).max().unwrap_or(0) + 1;
-    let mut params = serde_json::json!({});
-    if let Some(pos) = position {
-        if let Some(map) = params.as_object_mut() {
-            map.insert("_position".to_string(), serde_json::json!({"x": pos.x, "y": pos.y}));
-        }
-    }
-    pipeline.nodes.push(imgcore_dag::persistence::PersistedNode {
-        id: next_id,
-        op_id: op_id.clone(),
-        params,
-    });
-    Ok(NodeResponse { id: next_id, op_id })
+
+    let node = PersistedNode {
+        id: Uuid::new_v4(),
+        op_id,
+        params: serde_json::json!({}),
+        label: None,
+        enabled: true,
+        position,
+    };
+    pipeline.nodes.push(node.clone());
+    Ok(node)
 }
 
 #[tauri::command]
 pub async fn pipeline_remove_node(
-    node_id: u64,
+    node_id: Uuid,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<()> {
     let mut state = wrapper.0.state.write();
-    let pipeline = state
-        .active_pipeline
-        .as_mut()
+    let pipeline = state.active_pipeline.as_mut()
         .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
+
+    let before = pipeline.nodes.len();
     pipeline.nodes.retain(|n| n.id != node_id);
+    if pipeline.nodes.len() == before {
+        return Err(api_err!("node_not_found", format!("node {} not found", node_id)));
+    }
     pipeline.edges.retain(|e| e.src != node_id && e.dst != node_id);
     Ok(())
 }
 
 #[tauri::command]
 pub async fn pipeline_rename_node(
-    node_id: u64,
+    node_id: Uuid,
     label: String,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<()> {
     let mut state = wrapper.0.state.write();
-    let pipeline = state
-        .active_pipeline
-        .as_mut()
+    let pipeline = state.active_pipeline.as_mut()
         .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
-    let node = pipeline
-        .nodes
-        .iter_mut()
+    let node = pipeline.nodes.iter_mut()
         .find(|n| n.id == node_id)
-        .ok_or_else(|| api_err!("node_not_found", format!("node {} not found", node_id)))?;
-    if let serde_json::Value::Object(ref mut map) = node.params {
-        map.insert("_label".to_string(), serde_json::Value::String(label));
-    } else {
-        let mut map = serde_json::Map::new();
-        map.insert("_label".to_string(), serde_json::Value::String(label));
-        node.params = serde_json::Value::Object(map);
-    }
+        .ok_or_else(|| api_err!("node_not_found", ""))?;
+    node.label = Some(label);
     Ok(())
 }
 
 #[tauri::command]
 pub async fn pipeline_toggle_node(
-    node_id: u64,
+    node_id: Uuid,
     enabled: bool,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<()> {
     let mut state = wrapper.0.state.write();
-    let pipeline = state
-        .active_pipeline
-        .as_mut()
+    let pipeline = state.active_pipeline.as_mut()
         .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
-    let node = pipeline
-        .nodes
-        .iter_mut()
+    let node = pipeline.nodes.iter_mut()
         .find(|n| n.id == node_id)
-        .ok_or_else(|| api_err!("node_not_found", format!("node {} not found", node_id)))?;
-    if let serde_json::Value::Object(ref mut map) = node.params {
-        map.insert("_enabled".to_string(), serde_json::Value::Bool(enabled));
-    } else {
-        let mut map = serde_json::Map::new();
-        map.insert("_enabled".to_string(), serde_json::Value::Bool(enabled));
-        node.params = serde_json::Value::Object(map);
-    }
+        .ok_or_else(|| api_err!("node_not_found", ""))?;
+    node.enabled = enabled;
     Ok(())
 }
 
 // ===== connect / disconnect =====
 
-#[derive(Serialize)]
-pub struct EdgeResponse {
-    pub source_node: u64,
-    pub source_port: u8,
-    pub target_node: u64,
-    pub target_port: u8,
-}
-
 #[tauri::command]
 pub async fn pipeline_connect_nodes(
-    source_node: u64,
+    source_node: Uuid,
     source_port: String,
-    target_node: u64,
+    target_node: Uuid,
     target_port: String,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<String> {
-    let source_port_u8: u8 = source_port.parse().map_err(|_| api_err!("invalid_port", "source_port must be a number"))?;
-    let target_port_u8: u8 = target_port.parse().map_err(|_| api_err!("invalid_port", "target_port must be a number"))?;
-
     let mut state = wrapper.0.state.write();
-    let pipeline = state
-        .active_pipeline
-        .as_mut()
+    let pipeline = state.active_pipeline.as_mut()
         .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
 
     if !pipeline.nodes.iter().any(|n| n.id == source_node) {
@@ -226,7 +172,7 @@ pub async fn pipeline_connect_nodes(
     if !pipeline.nodes.iter().any(|n| n.id == target_node) {
         return Err(api_err!("not_found", format!("target node {} not found", target_node)));
     }
-    if pipeline.edges.iter().any(|e| e.src == source_node && e.src_port == source_port_u8 && e.dst == target_node && e.dst_port == target_port_u8) {
+    if pipeline.edges.iter().any(|e| e.src == source_node && e.dst == target_node && e.src_port == source_port && e.dst_port == target_port) {
         return Err(api_err!("duplicate_edge", "edge already exists"));
     }
 
@@ -234,9 +180,9 @@ pub async fn pipeline_connect_nodes(
     pipeline.edges.push(imgcore_dag::persistence::PersistedEdge {
         id: edge_id,
         src: source_node,
-        src_port: source_port_u8,
+        src_port: source_port,
         dst: target_node,
-        dst_port: target_port_u8,
+        dst_port: target_port,
     });
 
     Ok(edge_id.to_string())
@@ -248,13 +194,10 @@ pub async fn pipeline_disconnect_nodes(
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<()> {
     let mut state = wrapper.0.state.write();
-    let pipeline = state
-        .active_pipeline
-        .as_mut()
+    let pipeline = state.active_pipeline.as_mut()
         .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
-
     let pos = pipeline.edges.iter().position(|e| e.id == edge_id)
-        .ok_or_else(|| api_err!("edge_not_found", "edge not found"))?;
+        .ok_or_else(|| api_err!("edge_not_found", ""))?;
     pipeline.edges.remove(pos);
     Ok(())
 }
@@ -263,55 +206,42 @@ pub async fn pipeline_disconnect_nodes(
 
 #[tauri::command]
 pub async fn pipeline_set_params(
-    node_id: u64,
-    params: HashMap<String, serde_json::Value>,
+    node_id: Uuid,
+    params: std::collections::HashMap<String, serde_json::Value>,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<()> {
     let mut state = wrapper.0.state.write();
-    if let Some(ref mut graph) = state.active_pipeline {
-        for node in &mut graph.nodes {
-            if node.id == node_id {
-                if let Some(obj) = node.params.as_object_mut() {
-                    for (k, v) in params {
-                        if !k.starts_with('_') {
-                            obj.insert(k, v);
-                        }
-                    }
-                }
-                return Ok(());
-            }
+    let pipeline = state.active_pipeline.as_mut()
+        .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
+    let node = pipeline.nodes.iter_mut()
+        .find(|n| n.id == node_id)
+        .ok_or_else(|| api_err!("node_not_found", ""))?;
+    if let Some(obj) = node.params.as_object_mut() {
+        for (k, v) in params {
+            obj.insert(k, v);
         }
-        Err(api_err!("node_not_found", format!("node {} not found", node_id)))
-    } else {
-        Err(api_err!("graph_empty", "no active pipeline"))
     }
+    Ok(())
 }
 
 #[tauri::command]
 pub async fn pipeline_get_params(
-    node_id: u64,
+    node_id: Uuid,
     wrapper: State<'_, AppStateWrapper>,
-) -> ApiResult<HashMap<String, serde_json::Value>> {
+) -> ApiResult<std::collections::HashMap<String, serde_json::Value>> {
     let state = wrapper.0.state.read();
-    if let Some(ref graph) = state.active_pipeline {
-        for node in &graph.nodes {
-            if node.id == node_id {
-                if let Some(obj) = node.params.as_object() {
-                    let mut result = HashMap::new();
-                    for (k, v) in obj {
-                        if !k.starts_with('_') {
-                            result.insert(k.clone(), v.clone());
-                        }
-                    }
-                    return Ok(result);
-                }
-                return Ok(HashMap::new());
-            }
+    let pipeline = state.active_pipeline.as_ref()
+        .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
+    let node = pipeline.nodes.iter()
+        .find(|n| n.id == node_id)
+        .ok_or_else(|| api_err!("node_not_found", ""))?;
+    let mut result = std::collections::HashMap::new();
+    if let Some(obj) = node.params.as_object() {
+        for (k, v) in obj {
+            result.insert(k.clone(), v.clone());
         }
-        Err(api_err!("node_not_found", format!("node {} not found", node_id)))
-    } else {
-        Err(api_err!("graph_empty", "no active pipeline"))
     }
+    Ok(result)
 }
 
 // ===== copy_node / duplicate_node =====
@@ -320,58 +250,54 @@ pub async fn pipeline_get_params(
 pub struct CopiedNodeData {
     pub op_id: String,
     pub params: serde_json::Value,
+    pub label: Option<String>,
+    pub enabled: bool,
+    pub position: Option<Position>,
 }
 
 #[tauri::command]
 pub async fn pipeline_copy_node(
-    node_id: u64,
+    node_id: Uuid,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<CopiedNodeData> {
     let state = wrapper.0.state.read();
-    if let Some(ref graph) = state.active_pipeline {
-        for node in &graph.nodes {
-            if node.id == node_id {
-                return Ok(CopiedNodeData {
-                    op_id: node.op_id.clone(),
-                    params: node.params.clone(),
-                });
-            }
-        }
-        Err(api_err!("node_not_found", format!("node {} not found", node_id)))
-    } else {
-        Err(api_err!("graph_empty", "no active pipeline"))
-    }
+    let pipeline = state.active_pipeline.as_ref()
+        .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
+    let node = pipeline.nodes.iter()
+        .find(|n| n.id == node_id)
+        .ok_or_else(|| api_err!("node_not_found", ""))?;
+    Ok(CopiedNodeData {
+        op_id: node.op_id.clone(),
+        params: node.params.clone(),
+        label: node.label.clone(),
+        enabled: node.enabled,
+        position: node.position.clone(),
+    })
 }
 
 #[tauri::command]
 pub async fn pipeline_duplicate_node(
-    source_node_id: u64,
-    position_x: Option<f64>,
-    position_y: Option<f64>,
+    node_id: Uuid,
+    position: Option<Position>,
     wrapper: State<'_, AppStateWrapper>,
-) -> ApiResult<serde_json::Value> {
-    let _ = (position_x, position_y);
+) -> ApiResult<PersistedNode> {
     let mut state = wrapper.0.state.write();
-    if let Some(ref mut graph) = state.active_pipeline {
-        let source = graph.nodes.iter()
-            .find(|n| n.id == source_node_id)
-            .ok_or_else(|| api_err!("node_not_found", ""))?
-            .clone();
-        let new_id = graph.nodes.iter().map(|n| n.id).max().unwrap_or(0) + 1;
-        let mut new_params = source.params.clone();
-        if let Some(obj) = new_params.as_object_mut() {
-            obj.insert("_position_x".to_string(), serde_json::json!(position_x));
-            obj.insert("_position_y".to_string(), serde_json::json!(position_y));
-        }
-        graph.nodes.push(imgcore_dag::persistence::PersistedNode {
-            id: new_id,
-            op_id: source.op_id,
-            params: new_params,
-        });
-        Ok(serde_json::json!({"id": new_id}))
-    } else {
-        Err(api_err!("graph_empty", "no active pipeline"))
-    }
+    let pipeline = state.active_pipeline.as_mut()
+        .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
+    let source = pipeline.nodes.iter()
+        .find(|n| n.id == node_id)
+        .ok_or_else(|| api_err!("node_not_found", ""))?;
+
+    let new_node = PersistedNode {
+        id: Uuid::new_v4(),
+        op_id: source.op_id.clone(),
+        params: source.params.clone(),
+        label: source.label.clone(),
+        enabled: source.enabled,
+        position,
+    };
+    pipeline.nodes.push(new_node.clone());
+    Ok(new_node)
 }
 
 // ===== execute =====
@@ -379,23 +305,15 @@ pub async fn pipeline_duplicate_node(
 #[tauri::command]
 pub async fn pipeline_execute(
     app: tauri::AppHandle,
-    wrapper: State<'_, AppStateWrapper>,
+    _wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<serde_json::Value> {
-    let exec_id = Uuid::new_v4();
-    let graph_snapshot = {
-        let state = wrapper.0.state.read();
-        state.active_pipeline.clone()
-    };
-
-    let _graph = graph_snapshot.ok_or_else(|| api_err!("graph_empty", "no active pipeline to execute"))?;
-
     let _ = app.emit("app_event", AppEvent::PreviewUpdated {
         node_id: Uuid::nil(),
         image_id: Uuid::nil(),
         status: "recomputing".into(),
         image_url: None,
     });
-
+    // keep mock execution
     let app_clone = app.clone();
     tokio::spawn(async move {
         tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
@@ -406,8 +324,7 @@ pub async fn pipeline_execute(
             image_url: None,
         });
     });
-
-    Ok(serde_json::json!({"execution_id": exec_id}))
+    Ok(serde_json::json!({"execution_id": Uuid::new_v4()}))
 }
 
 // ===== validate =====
@@ -421,14 +338,14 @@ pub struct ValidationResult {
 #[derive(Serialize)]
 pub struct ValidationIssue {
     pub severity: String,
-    pub node_id: Option<u64>,
+    pub node_id: Option<Uuid>,
     pub message: String,
     pub code: String,
 }
 
 #[tauri::command]
 pub async fn pipeline_validate(
-    node_id: Option<u64>,
+    node_id: Option<Uuid>,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<ValidationResult> {
     let state = wrapper.0.state.read();
