@@ -71,7 +71,16 @@ export function ResizablePanel({
   const [internalCollapsed, setInternalCollapsed] = useState(false);
   const [size, setSize] = useState(getSavedSize);
   const [isAnimating, setIsAnimating] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
   const dragCount = useRef(0);
+
+  useEffect(() => {
+    const el = panelRef.current;
+    if (!el || !isAnimating) return;
+    const onEnd = () => setIsAnimating(false);
+    el.addEventListener('transitionend', onEnd);
+    return () => el.removeEventListener('transitionend', onEnd);
+  }, [isAnimating]);
 
   const collapsed = isControlled ? controlledCollapsed : internalCollapsed;
 
@@ -126,7 +135,7 @@ export function ResizablePanel({
   return (
     <div className={styles.container}>
       {side === 'right' && <Splitter onResize={handleResize} />}
-      <div className={`${styles.panel} ${isAnimating ? styles.panelAnimating : ''}`} style={{ width: size, minWidth: minSize }}>
+      <div ref={panelRef} className={`${styles.panel} ${isAnimating ? styles.panelAnimating : ''}`} style={{ width: size, minWidth: minSize }}>
         {children}
       </div>
       {side === 'left' && <Splitter onResize={handleResize} />}

@@ -59,6 +59,7 @@ export function PipelineEditor() {
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
   const [reactFlowInstance, setReactFlowInstance] = useState<ReactFlowInstance | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
+  const isDraggingRef = useRef(false);
 
   const storeNodes = usePipelineStore((s) => s.nodes);
   const storeEdges = usePipelineStore((s) => s.edges);
@@ -97,6 +98,7 @@ export function PipelineEditor() {
 
   // Sync store -> ReactFlow when store changes externally
   useEffect(() => {
+    if (isDraggingRef.current) return;
     setNodes(
       storeNodes.map((n) => ({
         id: n.id,
@@ -188,8 +190,16 @@ export function PipelineEditor() {
     [selectNode],
   );
 
+  const onNodeDragStart = useCallback(
+    () => {
+      isDraggingRef.current = true;
+    },
+    [],
+  );
+
   const onNodeDragStop = useCallback(
     (_: MouseEvent | TouchEvent, node: Node) => {
+      isDraggingRef.current = false;
       moveNode(node.id, { x: node.position.x, y: node.position.y });
     },
     [moveNode],
@@ -253,6 +263,7 @@ export function PipelineEditor() {
           onDrop={onDrop}
           onDragOver={onDragOver}
           onNodeClick={onNodeClick}
+          onNodeDragStart={onNodeDragStart}
           onNodeDragStop={onNodeDragStop}
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}

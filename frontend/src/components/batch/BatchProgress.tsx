@@ -116,7 +116,7 @@ export const BatchProgress: FunctionComponent = () => {
     const m = Math.floor((sec % 3600) / 60);
     const s = Math.floor(sec % 60);
     if (h > 0) return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-    return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+    return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   };
 
   const elapsedStr = status?.elapsed_sec !== undefined ? fmtTimer(status.elapsed_sec) : '--:--:--';

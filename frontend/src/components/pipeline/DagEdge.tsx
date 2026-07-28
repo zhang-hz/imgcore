@@ -13,6 +13,7 @@ const useStyles = makeStyles({
   computingPath: {
     strokeDasharray: '6 3',
     animationName: {
+      '0%': { strokeDashoffset: 0 },
       to: { strokeDashoffset: -9 },
     },
     animationDuration: '0.8s',
