@@ -28,7 +28,7 @@ export const BoolWidget: FunctionComponent<BoolWidgetProps> = ({
   const styles = useStyles();
 
   return (
-    <div className={styles.root}>
+    <div className={styles.root} data-testid="bool-widget">
       <Label size="small">{label}</Label>
       <Switch
         checked={value}

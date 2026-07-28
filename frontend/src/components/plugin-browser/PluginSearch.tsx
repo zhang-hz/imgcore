@@ -25,7 +25,7 @@ export function PluginSearch() {
   }, [setSearch]);
 
   return (
-    <div className={styles.searchBar}>
+    <div className={styles.searchBar} data-testid="plugin-search">
       <input className={styles.input} type="text" placeholder="Search plugins..." onChange={handleSearch} />
     </div>
   );

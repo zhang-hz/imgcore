@@ -95,7 +95,7 @@ function ErrorBoundaryFallback({
   const styles = useStyles();
 
   return (
-    <div className={styles.container}>
+    <div className={styles.container} data-testid="error-boundary-fallback">
       <Text className={styles.title}>Something went wrong</Text>
       <Text className={styles.message}>{message}</Text>
       <Button appearance="primary" size="small" onClick={onRetry}>

@@ -60,7 +60,7 @@ export const ContextBar: FunctionComponent<ContextBarProps> = ({
   const hasGroups = groups.length > 0;
 
   return (
-    <div className={styles.root}>
+    <div className={styles.root} data-testid="context-bar">
       <Toolbar size="small">
         {onTogglePluginBrowser && (
           <ToolbarButton

@@ -33,7 +33,7 @@ export const ParamSection: FunctionComponent<ParamSectionProps> = ({
   const styles = useStyles();
 
   return (
-    <Accordion defaultOpenItems={defaultOpen ? [title] : []}>
+    <Accordion defaultOpenItems={defaultOpen ? [title] : []} data-testid="param-section">
       <AccordionItem value={title}>
         <AccordionHeader size="small">{title}</AccordionHeader>
         <AccordionPanel>

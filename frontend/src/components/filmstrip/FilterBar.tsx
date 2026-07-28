@@ -49,7 +49,7 @@ export function FilterBar() {
   }, [setFilter]);
 
   return (
-    <div className={styles.filterBar}>
+    <div className={styles.filterBar} data-testid="filter-bar">
       <input
         className={styles.searchInput}
         type="text"

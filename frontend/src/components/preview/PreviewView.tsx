@@ -9,6 +9,7 @@ import {
 import type { FunctionComponent } from 'react';
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { useAppStore } from '../../stores/useAppStore';
+import { Spinner } from '../shared/Spinner';
 
 const useStyles = makeStyles({
   root: {
@@ -176,8 +177,9 @@ export const PreviewView: FunctionComponent = () => {
             flexDirection: 'column',
           }}
         >
-          <span style={{ opacity: 0.5 }}>
-            Preview: {activeFileId.slice(0, 8)}
+          <Spinner size={24} />
+          <span style={{ opacity: 0.5, marginTop: 8 }}>
+            Loading: {activeFileId.slice(0, 8)}
           </span>
         </div>
         <div className={styles.badge}>

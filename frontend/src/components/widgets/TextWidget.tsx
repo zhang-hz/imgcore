@@ -33,7 +33,7 @@ export const TextWidget: FunctionComponent<TextWidgetProps> = ({
   const styles = useStyles();
 
   return (
-    <div className={styles.root}>
+    <div className={styles.root} data-testid="text-widget">
       <Label size="small">{label}</Label>
       <Input
         className={styles.input}

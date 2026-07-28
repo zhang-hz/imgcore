@@ -212,7 +212,7 @@ export const CurveWidget: FunctionComponent<CurveWidgetProps> = ({
   }, []);
 
   return (
-    <div className={styles.root}>
+    <div className={styles.root} data-testid="curve-widget">
       <Label size="small">{label}</Label>
       <canvas
         ref={canvasRef}

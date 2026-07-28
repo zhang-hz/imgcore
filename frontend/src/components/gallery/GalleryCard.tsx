@@ -2,6 +2,7 @@ import { makeStyles } from '@fluentui/react-components';
 import { useAppStore } from '../../stores/useAppStore';
 import { useFilmstripStore } from '../../stores/useFilmstripStore';
 import type { FileEntry } from '../../types/image';
+import { Skeleton } from '../shared/Skeleton';
 
 interface GalleryCardProps {
   file: FileEntry;
@@ -61,8 +62,9 @@ export function GalleryCard({ file, selected }: GalleryCardProps) {
     <div
       className={`${styles.card} ${selected ? styles.selected : ''}`}
       onClick={() => selectFile(file.id)}
+      data-testid="gallery-card"
     >
-      {thumbnail && <img className={styles.img} src={thumbnail.image_url} alt="" />}
+      {thumbnail ? <img className={styles.img} src={thumbnail.image_url} alt="" /> : <Skeleton width="100%" height="100%" />}
       <div className={styles.overlay}>{file.path.split('/').pop()}</div>
       {file.rating != null && file.rating > 0 && (
         <div className={styles.rating}>{'★'.repeat(file.rating)}</div>

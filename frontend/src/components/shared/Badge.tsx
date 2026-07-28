@@ -34,7 +34,7 @@ const useStyles = makeStyles({
 export function Badge({ text, variant = 'default' }: BadgeProps) {
   const styles = useStyles();
   return (
-    <span className={`${styles.badge} ${styles[variant]}`}>
+    <span className={`${styles.badge} ${styles[variant]}`} data-testid="badge">
       {text}
     </span>
   );

@@ -44,7 +44,7 @@ export const EmptyState: FunctionComponent<EmptyStateProps> = ({
 }) => {
   const styles = useStyles();
   return (
-    <div className={styles.root}>
+    <div className={styles.root} data-testid="empty-state">
       {icon && <div className={styles.icon}>{icon}</div>}
       {title && <Text className={styles.title} size={500} weight="semibold">{title}</Text>}
       {description && <Text className={styles.description} size={300}>{description}</Text>}

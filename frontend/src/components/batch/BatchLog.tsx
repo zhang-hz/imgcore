@@ -104,7 +104,7 @@ export const BatchLog: FunctionComponent = () => {
   };
 
   return (
-    <div className={styles.root}>
+    <div className={styles.root} data-testid="batch-log">
       <Text className={styles.header}>LOG</Text>
       <div ref={listRef} className={styles.timeline}>
         <div className={styles.timelineLine} />

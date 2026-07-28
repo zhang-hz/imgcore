@@ -46,7 +46,7 @@ export const FilePathWidget: FunctionComponent<FilePathWidgetProps> = ({
   };
 
   return (
-    <div className={styles.root}>
+    <div className={styles.root} data-testid="file-path-widget">
       <Label size="small">{label}</Label>
       <Input
         className={styles.input}

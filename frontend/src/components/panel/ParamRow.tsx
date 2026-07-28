@@ -201,7 +201,7 @@ export const ParamRow: FunctionComponent<ParamRowProps> = ({
   };
 
   return (
-    <div className={rootClass}>
+    <div className={rootClass} data-testid="param-row">
       <div className={styles.topRow}>
         {overrideMode === 'override' && <OverrideDot size="small" />}
         <Text className={labelClass}>{schema.label ?? schema.key}</Text>

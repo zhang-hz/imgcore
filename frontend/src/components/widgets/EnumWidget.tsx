@@ -34,7 +34,7 @@ export const EnumWidget: FunctionComponent<EnumWidgetProps> = ({
   const styles = useStyles();
 
   return (
-    <div className={styles.root}>
+    <div className={styles.root} data-testid="enum-widget">
       <Label size="small">{label}</Label>
       <Select
         className={styles.select}

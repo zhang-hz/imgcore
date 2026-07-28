@@ -104,7 +104,7 @@ export const EditLayout: FunctionComponent = () => {
   }, [rightWidth]);
 
   return (
-    <div ref={containerRef} className={styles.root}>
+    <div ref={containerRef} className={styles.root} data-testid="edit-layout">
       {/* Left: Filmstrip */}
       <div className={styles.leftPanel} style={{ width: leftWidth }}>
         <FilmstripPanel />

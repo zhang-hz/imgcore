@@ -37,7 +37,7 @@ export const SortBar: FunctionComponent = () => {
   const toggleSortDirection = useFilmstripStore((s) => s.toggleSortDirection);
 
   return (
-    <div className={styles.root}>
+    <div className={styles.root} data-testid="sort-bar">
       <Select
         className={styles.select}
         size="small"

@@ -110,6 +110,7 @@ export function ContextMenu({ items, position, onClose }: ContextMenuProps) {
         aria-orientation="vertical"
         className={styles.menu}
         style={{ left: adjustedX, top: adjustedY }}
+        data-testid="context-menu"
       >
         {items.map((item, i) => {
           if (item.type === 'separator') {

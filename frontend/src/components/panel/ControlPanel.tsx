@@ -103,7 +103,7 @@ export const ControlPanel: FunctionComponent<ControlPanelProps> = ({
   }
 
   return (
-    <div className={styles.root}>
+    <div className={styles.root} data-testid="control-panel">
       {Array.from(groups.entries()).map(([groupName, groupSchemas]) => (
         <ParamSection key={groupName} title={groupName}>
           {groupSchemas.map((schema) => {

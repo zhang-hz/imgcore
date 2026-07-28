@@ -34,7 +34,7 @@ export const ConfirmDialog: FunctionComponent<ConfirmDialogProps> = ({
 }) => {
   return (
     <Dialog open={open} onOpenChange={(_event, data) => { if (!data.open) onCancel(); }}>
-      <DialogSurface>
+      <DialogSurface data-testid="confirm-dialog">
         <DialogBody>
           <DialogTitle
             action={

@@ -164,7 +164,7 @@ export const BatchQueueRow: FunctionComponent<BatchQueueRowProps> = ({ item }) =
   );
 
   return (
-    <div className={rootClass}>
+    <div className={rootClass} data-testid="batch-queue-row">
       <span className={dotClass} />
       <div className={styles.info}>
         <Text className={styles.fileName}>{item.file_name}</Text>

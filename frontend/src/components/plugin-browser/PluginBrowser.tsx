@@ -3,6 +3,7 @@ import { PluginSearch } from './PluginSearch';
 import { PluginCard } from './PluginCard';
 import { usePluginStore } from '../../stores/usePluginStore';
 import { useAppStore } from '../../stores/useAppStore';
+import { Spinner } from '../shared/Spinner';
 
 const useStyles = makeStyles({
   container: {
@@ -39,20 +40,23 @@ const useStyles = makeStyles({
 export function PluginBrowser() {
   const styles = useStyles();
   const plugins = usePluginStore((s) => s.filteredPlugins);
+  const isLoading = usePluginStore((s) => s.isLoading);
   const mode = useAppStore((s) => s.mode);
 
   // Only show in develop mode
   if (mode !== 'develop') return null;
 
   return (
-    <div className={styles.container}>
+    <div className={styles.container} data-testid="plugin-browser">
       <div className={styles.header}>
         <span className={styles.title}>PLUGINS</span>
         <span className={styles.count}>{plugins.length}</span>
       </div>
       <PluginSearch />
       <div className={styles.list}>
-        {plugins.length === 0 ? (
+        {isLoading ? (
+          <div className={styles.empty}><Spinner /></div>
+        ) : plugins.length === 0 ? (
           <div className={styles.empty}>No plugins found</div>
         ) : (
           plugins.map((plugin) => (

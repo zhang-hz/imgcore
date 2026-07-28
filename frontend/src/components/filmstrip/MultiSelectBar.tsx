@@ -35,7 +35,7 @@ export function MultiSelectBar() {
   if (selectedFileIds.size === 0) return null;
 
   return (
-    <div className={styles.bar}>
+    <div className={styles.bar} data-testid="multi-select-bar">
       <span className={styles.count}>{selectedFileIds.size} images selected</span>
       <button className={styles.actionBtn} onClick={() => { /* group action */ }}>
         Group

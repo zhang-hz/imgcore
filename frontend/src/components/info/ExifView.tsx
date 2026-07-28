@@ -35,7 +35,7 @@ export function ExifView({ exif }: ExifViewProps) {
   ].filter(([, v]) => v);
 
   return (
-    <div className={styles.section}>
+    <div className={styles.section} data-testid="exif-view">
       <div className={styles.title}>Camera</div>
       {rows.map(([label, value]) => (
         <div key={label as string} className={styles.row}>

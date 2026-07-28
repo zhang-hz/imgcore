@@ -35,6 +35,7 @@ export const OverrideDot: FunctionComponent<OverrideDotProps> = ({ active = true
         active && styles.active,
         size === 'small' && styles.small,
       )}
+      data-testid="override-dot"
     />
   );
 };

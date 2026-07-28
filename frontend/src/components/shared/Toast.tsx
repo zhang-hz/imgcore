@@ -27,10 +27,6 @@ const useStyles = makeStyles({
     maxWidth: '400px',
     pointerEvents: 'auto',
     animation: 'slideIn 200ms ease-out',
-    '@keyframes slideIn': {
-      from: { transform: 'translateX(100%)', opacity: 0 },
-      to: { transform: 'translateX(0)', opacity: 1 },
-    },
   },
   icon: {
     fontSize: '14px',
@@ -88,7 +84,7 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: () => void }
   const styles = useStyles();
 
   return (
-    <div className={styles.toast}>
+    <div className={styles.toast} data-testid="toast-item">
       <span className={styles.icon}>{TYPE_ICONS[toast.type]}</span>
       <div className={styles.content}>
         <div className={styles.title}>{toast.title}</div>
@@ -127,7 +123,7 @@ export function ToastContainer() {
   if (toasts.length === 0) return null;
 
   return createPortal(
-    <div className={styles.container}>
+    <div className={styles.container} data-testid="toast-container">
       {toasts.map((toast) => (
         <ToastItem key={toast.id} toast={toast} onDismiss={() => dismissToast(toast.id)} />
       ))}

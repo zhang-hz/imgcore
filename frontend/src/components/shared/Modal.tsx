@@ -45,7 +45,7 @@ export function Modal({ open, onClose, width = 500, children }: ModalProps) {
   if (!open) return null;
 
   return createPortal(
-    <div className={styles.overlay} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className={styles.overlay} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }} data-testid="modal">
       <div className={styles.dialog} style={{ width }} onClick={(e) => e.stopPropagation()}>
         {children}
       </div>

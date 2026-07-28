@@ -28,7 +28,7 @@ export function SidebarHeader() {
   const count = useAppStore((s) => s.files.length);
 
   return (
-    <div className={styles.header}>
+    <div className={styles.header} data-testid="sidebar-header">
       <span className={styles.title}>LIBRARY</span>
       <span className={styles.count}>{count} images</span>
     </div>

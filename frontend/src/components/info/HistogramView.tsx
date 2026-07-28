@@ -34,7 +34,7 @@ export function HistogramView({ fileId }: HistogramViewProps) {
   }, [fileId]);
 
   return (
-    <div className={styles.section}>
+    <div className={styles.section} data-testid="histogram-view">
       <div className={styles.title}>Histogram</div>
       <canvas ref={canvasRef} className={styles.canvas} width={200} height={60} />
     </div>

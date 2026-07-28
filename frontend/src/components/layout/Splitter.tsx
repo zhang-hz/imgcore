@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useRef, useState, useEffect } from 'react';
 import { makeStyles, tokens } from '@fluentui/react-components';
 
 interface SplitterProps {
@@ -50,40 +50,47 @@ const useStyles = makeStyles({
 
 export function Splitter({ direction = 'horizontal', onResize }: SplitterProps) {
   const styles = useStyles();
-  const dragging = useRef(false);
   const startPos = useRef(0);
+  const [isDragging, setIsDragging] = useState(false);
 
   const handleMouseDown = useCallback(
     (e: React.MouseEvent) => {
       e.preventDefault();
-      dragging.current = true;
       startPos.current = direction === 'horizontal' ? e.clientX : e.clientY;
       document.body.style.cursor =
         direction === 'horizontal' ? 'col-resize' : 'row-resize';
       document.body.style.userSelect = 'none';
-
-      const handleMouseMove = (e: MouseEvent) => {
-        if (!dragging.current) return;
-        const current = direction === 'horizontal' ? e.clientX : e.clientY;
-        onResize(current - startPos.current);
-        startPos.current = current;
-      };
-
-      const handleMouseUp = () => {
-        dragging.current = false;
-        document.body.style.cursor = '';
-        document.body.style.userSelect = '';
-        window.removeEventListener('mousemove', handleMouseMove);
-        window.removeEventListener('mouseup', handleMouseUp);
-      };
-
-      window.addEventListener('mousemove', handleMouseMove);
-      window.addEventListener('mouseup', handleMouseUp);
+      setIsDragging(true);
     },
-    [direction, onResize],
+    [direction],
   );
+
+  useEffect(() => {
+    if (!isDragging) return;
+
+    const handleMouseMove = (e: MouseEvent) => {
+      const current = direction === 'horizontal' ? e.clientX : e.clientY;
+      onResize(current - startPos.current);
+      startPos.current = current;
+    };
+
+    const handleMouseUp = () => {
+      setIsDragging(false);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    };
+
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    };
+  }, [isDragging, direction, onResize]);
 
   const className = `${styles.splitter} ${direction === 'horizontal' ? styles.horizontal : styles.vertical}`;
 
-  return <div className={className} onMouseDown={handleMouseDown} />;
+  return <div className={className} onMouseDown={handleMouseDown} data-testid="splitter" />;
 }

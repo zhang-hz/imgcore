@@ -52,7 +52,7 @@ export const BatchLayout: FunctionComponent = () => {
   const styles = useStyles();
 
   return (
-    <div className={styles.root}>
+    <div className={styles.root} data-testid="batch-layout">
       <div className={styles.leftPanel}>
         <div className={styles.controlsSection}>
           <BatchControls />

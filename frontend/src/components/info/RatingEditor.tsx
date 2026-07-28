@@ -48,7 +48,7 @@ export function RatingEditor({ fileId, currentRating, colorLabel }: RatingEditor
   };
 
   return (
-    <div className={styles.section}>
+    <div className={styles.section} data-testid="rating-editor">
       <div className={styles.title}>Rating</div>
       <div className={styles.stars}>
         {[1, 2, 3, 4, 5].map((n) => (

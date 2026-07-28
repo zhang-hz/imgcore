@@ -78,7 +78,7 @@ export function FilmstripToolbar() {
   }, [sortBy, setSort]);
 
   return (
-    <div className={styles.toolbar}>
+    <div className={styles.toolbar} data-testid="filmstrip-toolbar">
       <button className={styles.importBtn} onClick={handleImport}>
         📂 Import
       </button>

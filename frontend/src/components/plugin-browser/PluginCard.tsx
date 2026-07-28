@@ -61,6 +61,7 @@ export function PluginCard({ plugin }: PluginCardProps) {
       onClick={() => selectPlugin(selected ? null : plugin.id)}
       {...attributes}
       {...listeners}
+      data-testid="plugin-card"
     >
       <div className={styles.icon} style={{ background: `${plugin.color}22`, color: plugin.color }}>
         {plugin.icon}

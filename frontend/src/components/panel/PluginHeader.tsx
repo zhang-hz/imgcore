@@ -45,7 +45,7 @@ export const PluginHeader: FunctionComponent<PluginHeaderProps> = ({
   const styles = useStyles();
 
   return (
-    <div className={styles.root}>
+    <div className={styles.root} data-testid="plugin-header">
       <div className={styles.topRow}>
         <Text className={styles.name}>{name}</Text>
         {onToggleEnabled && (

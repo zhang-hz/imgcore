@@ -126,6 +126,7 @@ export function ResizablePanel({
             handleCollapseToggle();
           }
         }}
+        data-testid="resizable-panel-collapsed"
       >
         <span className={styles.collapseIcon}>{'≡'}</span>
       </div>
@@ -133,7 +134,7 @@ export function ResizablePanel({
   }
 
   return (
-    <div className={styles.container}>
+    <div className={styles.container} data-testid="resizable-panel">
       {side === 'right' && <Splitter onResize={handleResize} />}
       <div ref={panelRef} className={`${styles.panel} ${isAnimating ? styles.panelAnimating : ''}`} style={{ width: size, minWidth: minSize }}>
         {children}

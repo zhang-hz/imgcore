@@ -47,5 +47,5 @@ export interface StatusDotProps {
 export const StatusDot: FunctionComponent<StatusDotProps> = ({ variant }) => {
   const styles = useStyles();
   const variantClass = styles[variant] ?? styles.idle;
-  return <span className={mergeClasses(styles.root, variantClass)} />;
+  return <span className={mergeClasses(styles.root, variantClass)} data-testid="status-dot" />;
 };

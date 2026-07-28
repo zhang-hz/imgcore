@@ -44,7 +44,7 @@ export const SliderWidget: FunctionComponent<SliderWidgetProps> = ({
   const styles = useStyles();
 
   return (
-    <div className={styles.root}>
+    <div className={styles.root} data-testid="slider-widget">
       <Label size="small">{label}</Label>
       <Slider
         className={styles.slider}

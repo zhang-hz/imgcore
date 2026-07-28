@@ -51,7 +51,7 @@ export const NumberWidget: FunctionComponent<NumberWidgetProps> = ({
   };
 
   return (
-    <div className={styles.root}>
+    <div className={styles.root} data-testid="number-widget">
       <Label size="small">{label}</Label>
       <Input
         className={styles.input}
