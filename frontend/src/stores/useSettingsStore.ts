@@ -1,74 +1,73 @@
 import { create } from 'zustand';
+import { subscribeWithSelector } from 'zustand/middleware';
 import type { AppSettings } from '../types/settings';
 import { DefaultSettings } from '../types/settings';
-import { settingsApi, type Settings } from '../api/settings';
+import { settingsApi, toFrontend, toBackend } from '../api/settings';
 
 export interface SettingsState {
-  // --- V1 properties (kept for backward compatibility) ---
   settings: AppSettings;
-  setSettings: (settings: Partial<AppSettings>) => void;
-  resetSettings: () => void;
-  isLoading: boolean;
-  setIsLoading: (loading: boolean) => void;
-  loadSettings: () => Promise<void>;
-  saveSettings: () => Promise<void>;
-
-  // --- V2 properties (settings API) ---
   isDirty: boolean;
   activeTab: 'general' | 'backend' | 'output' | 'advanced';
+  isLoading: boolean;
 
-  updateSetting: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
+  loadSettings: () => Promise<void>;
+  saveSettings: () => Promise<void>;
+  setSettings: (settings: Partial<AppSettings>) => void;
+  updateSetting: <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => void;
+  resetSettings: () => void;
   setActiveTab: (tab: string) => void;
   onSettingsChanged: () => void;
 }
 
-export const useSettingsStore = create<SettingsState>()((set, get) => ({
-  // --- V1 state & methods ---
-  settings: { ...DefaultSettings },
-  setSettings: (partial) =>
-    set((s) => ({ settings: { ...s.settings, ...partial } })),
-  resetSettings: () => {
-    set({ settings: { ...DefaultSettings }, isDirty: true });
-  },
-  isLoading: false,
-  setIsLoading: (loading) => set({ isLoading: loading }),
-  loadSettings: async () => {
-    set({ isLoading: true });
-    try {
-      const settings = await settingsApi.get();
-      set({ settings: { ...DefaultSettings, ...(settings as Partial<AppSettings>) }, isDirty: false });
-    } catch (e) {
-      console.warn('Failed to load settings from backend, using defaults:', e);
-    } finally {
-      set({ isLoading: false });
-    }
-  },
-  saveSettings: async () => {
-    try {
-      const { settings } = get();
-      await settingsApi.set(settings as unknown as Settings);
-      set({ isDirty: false });
-    } catch (e) {
-      console.error('Failed to save settings:', e);
-      throw e;
-    }
-  },
+export const useSettingsStore = create<SettingsState>()(
+  subscribeWithSelector((set, get) => ({
+    settings: { ...DefaultSettings },
+    isDirty: false,
+    activeTab: 'general',
+    isLoading: false,
 
-  // --- V2 state & methods ---
-  isDirty: false,
-  activeTab: 'general',
+    loadSettings: async () => {
+      set({ isLoading: true });
+      try {
+        const raw = await settingsApi.get();
+        const settings = toFrontend(raw);
+        set({ settings, isDirty: false });
+      } catch (e) {
+        console.warn('Failed to load settings from backend, using defaults:', e);
+      } finally {
+        set({ isLoading: false });
+      }
+    },
 
-  updateSetting: (key, value) => {
-    set((s) => ({
-      settings: { ...s.settings, [key]: value as unknown } as AppSettings,
-      isDirty: true,
-    }));
-  },
+    saveSettings: async () => {
+      try {
+        const { settings } = get();
+        const raw = toBackend(settings);
+        await settingsApi.set(raw);
+        set({ isDirty: false });
+      } catch (e) {
+        console.error('Failed to save settings:', e);
+        throw e;
+      }
+    },
 
-  setActiveTab: (tab) => set({ activeTab: tab as SettingsState['activeTab'] }),
+    setSettings: (partial) =>
+      set((s) => ({ settings: { ...s.settings, ...partial } })),
 
-  onSettingsChanged: () => {
-    // Reload when backend notifies of changes
-    get().loadSettings();
-  },
-}));
+    updateSetting: (key, value) =>
+      set((s) => ({
+        settings: { ...s.settings, [key]: value },
+        isDirty: true,
+      })),
+
+    resetSettings: () => {
+      set({ settings: { ...DefaultSettings }, isDirty: true });
+    },
+
+    setActiveTab: (tab) => set({ activeTab: tab as SettingsState['activeTab'] }),
+
+    onSettingsChanged: () => {
+      get().loadSettings();
+    },
+  })),
+);
