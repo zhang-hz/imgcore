@@ -17,3 +17,4 @@ imgcore-dag = { path = "../imgcore-dag" }
 imgcore-meta = { path = "../imgcore-meta" }
 imgcore-ops-builtin = { path = "../imgcore-ops-builtin" }
 imgcore-plugin = { path = "../imgcore-plugin" }
+uuid = { version = "1", features = ["v4"] }

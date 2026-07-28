@@ -13,6 +13,7 @@ use imgcore_dag::{
 use imgcore_ops_sdk::MemoryInput;
 use serde_json::json;
 use std::sync::Arc;
+use uuid::Uuid;
 
 #[test]
 fn e2e_c5_persistence_serialize_round_trip() {
@@ -20,22 +21,26 @@ fn e2e_c5_persistence_serialize_round_trip() {
     let persisted = PersistedGraph {
         format_version: PERSISTENCE_FORMAT_VERSION,
         nodes: vec![PersistedNode {
-            id: 42,
+            id: Uuid::from_u128(42),
             op_id: "hue_rotate".into(),
             params: json!({"degrees": 90}),
+            label: None,
+            enabled: true,
+            position: None,
         }],
         edges: vec![PersistedEdge {
-            src: 42,
-            src_port: 0,
-            dst: 7,
-            dst_port: 0,
+            id: Uuid::new_v4(),
+            src: Uuid::from_u128(42),
+            src_port: "0".into(),
+            dst: Uuid::from_u128(7),
+            dst_port: "0".into(),
         }],
     };
     let json_str = serde_json::to_string(&persisted).expect("serialize");
     let restored: PersistedGraph = serde_json::from_str(&json_str).expect("deserialize");
     assert_eq!(restored.format_version, PERSISTENCE_FORMAT_VERSION);
     assert_eq!(restored.nodes.len(), 1);
-    assert_eq!(restored.nodes[0].id, 42);
+    assert_eq!(restored.nodes[0].id, Uuid::from_u128(42));
     assert_eq!(restored.edges.len(), 1);
 }
 
