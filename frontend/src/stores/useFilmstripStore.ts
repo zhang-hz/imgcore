@@ -165,57 +165,87 @@ export const useFilmstripStore = create<FilmstripState>()(
     },
 
     createGroup: async (name) => {
-      const id = await groupsApi.create(name, []);
-      set((s) => ({
-        groups: [...s.groups, { id, name, fileIds: [], file_ids: [], createdAt: Date.now(), created_at: Date.now() }],
-      }));
+      try {
+        const id = await groupsApi.create(name, []);
+        set((s) => ({
+          groups: [...s.groups, { id, name, fileIds: [], file_ids: [], createdAt: Date.now(), created_at: Date.now() }],
+        }));
+      } catch (e) {
+        console.error('createGroup failed:', e);
+        throw e;
+      }
     },
 
     renameGroup: async (id, name) => {
-      await groupsApi.rename(id, name);
-      set((s) => ({
-        groups: s.groups.map((g) => g.id === id ? { ...g, name } : g),
-      }));
+      try {
+        await groupsApi.rename(id, name);
+        set((s) => ({
+          groups: s.groups.map((g) => g.id === id ? { ...g, name } : g),
+        }));
+      } catch (e) {
+        console.error('renameGroup failed:', e);
+        throw e;
+      }
     },
 
     removeGroup: async (id) => {
-      await groupsApi.remove(id);
-      set((s) => ({
-        groups: s.groups.filter((g) => g.id !== id),
-      }));
+      try {
+        await groupsApi.remove(id);
+        set((s) => ({
+          groups: s.groups.filter((g) => g.id !== id),
+        }));
+      } catch (e) {
+        console.error('removeGroup failed:', e);
+        throw e;
+      }
     },
 
     addFilesToGroup: async (groupId, fileIds) => {
-      await groupsApi.addFiles(groupId, fileIds);
-      set((s) => ({
-        groups: s.groups.map((g) =>
-          g.id === groupId
-            ? { ...g, fileIds: [...g.fileIds, ...fileIds], file_ids: [...g.file_ids, ...fileIds] }
-            : g
-        ),
-      }));
+      try {
+        await groupsApi.addFiles(groupId, fileIds);
+        set((s) => ({
+          groups: s.groups.map((g) =>
+            g.id === groupId
+              ? { ...g, fileIds: [...g.fileIds, ...fileIds], file_ids: [...g.file_ids, ...fileIds] }
+              : g
+          ),
+        }));
+      } catch (e) {
+        console.error('addFilesToGroup failed:', e);
+        throw e;
+      }
     },
 
     removeFilesFromGroup: async (groupId, fileIds) => {
-      await groupsApi.removeFiles(groupId, fileIds);
-      set((s) => ({
-        groups: s.groups.map((g) =>
-          g.id === groupId
-            ? {
-                ...g,
-                fileIds: g.fileIds.filter((fid) => !fileIds.includes(fid)),
-                file_ids: g.file_ids.filter((fid) => !fileIds.includes(fid)),
-              }
-            : g
-        ),
-      }));
+      try {
+        await groupsApi.removeFiles(groupId, fileIds);
+        set((s) => ({
+          groups: s.groups.map((g) =>
+            g.id === groupId
+              ? {
+                  ...g,
+                  fileIds: g.fileIds.filter((fid) => !fileIds.includes(fid)),
+                  file_ids: g.file_ids.filter((fid) => !fileIds.includes(fid)),
+                }
+              : g
+          ),
+        }));
+      } catch (e) {
+        console.error('removeFilesFromGroup failed:', e);
+        throw e;
+      }
     },
 
     setGroupColor: async (groupId, color) => {
-      await groupsApi.setColor(groupId, color);
-      set((s) => ({
-        groups: s.groups.map((g) => g.id === groupId ? { ...g, color } : g),
-      }));
+      try {
+        await groupsApi.setColor(groupId, color);
+        set((s) => ({
+          groups: s.groups.map((g) => g.id === groupId ? { ...g, color } : g),
+        }));
+      } catch (e) {
+        console.error('setGroupColor failed:', e);
+        throw e;
+      }
     },
 
     onThumbnailReady: (payload) => {

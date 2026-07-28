@@ -204,39 +204,59 @@ export const usePipelineStore = create<PipelineState>()(
       },
 
       savePipelineAs: async (name) => {
-        const graph = {
-          nodes: _get().nodes,
-          edges: _get().edges,
-          metadata: { name, created_at: Date.now(), modified_at: Date.now(), version: 1 },
-        };
-        await pipelineApi.save(name, undefined, graph);
+        try {
+          const graph = {
+            nodes: _get().nodes,
+            edges: _get().edges,
+            metadata: { name, created_at: Date.now(), modified_at: Date.now(), version: 1 },
+          };
+          await pipelineApi.save(name, undefined, graph);
+        } catch (e) {
+          console.error('savePipelineAs failed:', e);
+          throw e;
+        }
       },
 
       loadPipeline: async (presetId) => {
-        const graph = await pipelineApi.load(presetId);
-        set((s) => {
-          s.nodes = graph.nodes;
-          s.edges = graph.edges;
-          s.pipelineName = graph.metadata?.name ?? 'Untitled';
-        });
+        try {
+          const graph = await pipelineApi.load(presetId);
+          set((s) => {
+            s.nodes = graph.nodes;
+            s.edges = graph.edges;
+            s.pipelineName = graph.metadata?.name ?? 'Untitled';
+          });
+        } catch (e) {
+          console.error('loadPipeline failed:', e);
+          throw e;
+        }
       },
 
       addOpNode: async (opId, pos) => {
-        const node = await pipelineApi.addNode(opId, pos);
-        set((s) => { s.nodes.push(node); });
-        markDirty();
+        try {
+          const node = await pipelineApi.addNode(opId, pos);
+          set((s) => { s.nodes.push(node); });
+          markDirty();
+        } catch (e) {
+          console.error('addOpNode failed:', e);
+          throw e;
+        }
       },
 
       renameNodeV2: async (id, label) => {
-        await pipelineApi.renameNode(id, label);
-        set((s) => {
-          const node = s.nodes.find((n) => n.id === id);
-          if (node) {
-            node.label = label;
-            if (node.data) node.data.label = label;
-          }
-        });
-        markDirty();
+        try {
+          await pipelineApi.renameNode(id, label);
+          set((s) => {
+            const node = s.nodes.find((n) => n.id === id);
+            if (node) {
+              node.label = label;
+              if (node.data) node.data.label = label;
+            }
+          });
+          markDirty();
+        } catch (e) {
+          console.error('renameNodeV2 failed:', e);
+          throw e;
+        }
       },
 
       copyNode: async (id) => {
@@ -248,66 +268,96 @@ export const usePipelineStore = create<PipelineState>()(
       },
 
       duplicateNode: async (id, offset) => {
-        const newNode = await pipelineApi.duplicateNode(id, offset);
-        set((s) => { s.nodes.push(newNode); });
-        markDirty();
+        try {
+          const newNode = await pipelineApi.duplicateNode(id, offset);
+          set((s) => { s.nodes.push(newNode); });
+          markDirty();
+        } catch (e) {
+          console.error('duplicateNode failed:', e);
+          throw e;
+        }
       },
 
       toggleNode: async (id, enabled) => {
-        const newEnabled = enabled ?? !_get().nodes.find((n) => n.id === id)?.enabled;
-        await pipelineApi.toggleNode(id, newEnabled ?? false);
-        set((s) => {
-          const node = s.nodes.find((n) => n.id === id);
-          if (node) {
-            node.enabled = newEnabled;
-            if (node.data) node.data.enabled = newEnabled;
-          }
-        });
-        markDirty();
+        try {
+          const newEnabled = enabled ?? !_get().nodes.find((n) => n.id === id)?.enabled;
+          await pipelineApi.toggleNode(id, newEnabled ?? false);
+          set((s) => {
+            const node = s.nodes.find((n) => n.id === id);
+            if (node) {
+              node.enabled = newEnabled;
+              if (node.data) node.data.enabled = newEnabled;
+            }
+          });
+          markDirty();
+        } catch (e) {
+          console.error('toggleNode failed:', e);
+          throw e;
+        }
       },
 
       connectNodes: async (src, sPort, tgt, tPort) => {
-        const edgeId = await pipelineApi.connectNodes(src, sPort, tgt, tPort);
-        set((s) => {
-          s.edges.push({
-            id: edgeId,
-            source: src,
-            target: tgt,
-            sourceHandle: sPort,
-            targetHandle: tPort,
-            source_node: src,
-            source_port: sPort,
-            target_node: tgt,
-            target_port: tPort,
+        try {
+          const edgeId = await pipelineApi.connectNodes(src, sPort, tgt, tPort);
+          set((s) => {
+            s.edges.push({
+              id: edgeId,
+              source: src,
+              target: tgt,
+              sourceHandle: sPort,
+              targetHandle: tPort,
+              source_node: src,
+              source_port: sPort,
+              target_node: tgt,
+              target_port: tPort,
+            });
           });
-        });
-        markDirty();
+          markDirty();
+        } catch (e) {
+          console.error('connectNodes failed:', e);
+          throw e;
+        }
       },
 
       disconnectNodes: async (edgeId) => {
-        await pipelineApi.disconnectNodes(edgeId);
-        set((s) => { s.edges = s.edges.filter((e) => e.id !== edgeId); });
-        markDirty();
+        try {
+          await pipelineApi.disconnectNodes(edgeId);
+          set((s) => { s.edges = s.edges.filter((e) => e.id !== edgeId); });
+          markDirty();
+        } catch (e) {
+          console.error('disconnectNodes failed:', e);
+          throw e;
+        }
       },
 
       setNodeParams: async (nodeId, params) => {
-        await pipelineApi.setParams(nodeId, params);
-        set((s) => {
-          const node = s.nodes.find((n) => n.id === nodeId);
-          if (node) {
-            if (node.params) {
-              node.params = { ...node.params, ...params };
-            } else {
-              node.params = { ...params };
+        try {
+          await pipelineApi.setParams(nodeId, params);
+          set((s) => {
+            const node = s.nodes.find((n) => n.id === nodeId);
+            if (node) {
+              if (node.params) {
+                node.params = { ...node.params, ...params };
+              } else {
+                node.params = { ...params };
+              }
+              if (node.data) node.data.params = { ...node.data.params, ...params };
             }
-            if (node.data) node.data.params = { ...node.data.params, ...params };
-          }
-        });
-        markDirty();
+          });
+          markDirty();
+        } catch (e) {
+          console.error('setNodeParams failed:', e);
+          throw e;
+        }
       },
 
       getNodeParams: async (nodeId) => {
-        return await pipelineApi.getParams(nodeId);
+        try {
+          return await pipelineApi.getParams(nodeId);
+        } catch (e) {
+          console.error('getNodeParams failed:', e);
+          throw e;
+        }
       },
 
       execute: async () => {
@@ -322,15 +372,30 @@ export const usePipelineStore = create<PipelineState>()(
       },
 
       validate: async (nodeId?) => {
-        return await pipelineApi.validate(nodeId);
+        try {
+          return await pipelineApi.validate(nodeId);
+        } catch (e) {
+          console.error('validate failed:', e);
+          throw e;
+        }
       },
 
       getStatus: async () => {
-        return await pipelineApi.status();
+        try {
+          return await pipelineApi.status();
+        } catch (e) {
+          console.error('getStatus failed:', e);
+          throw e;
+        }
       },
 
       getLogs: async (maxCount?) => {
-        return await pipelineApi.logs(maxCount);
+        try {
+          return await pipelineApi.logs(maxCount);
+        } catch (e) {
+          console.error('getLogs failed:', e);
+          throw e;
+        }
       },
 
       // --- V2 pure frontend actions ---

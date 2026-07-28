@@ -296,37 +296,57 @@ export const useBatchStore = create<BatchState>()(
       },
 
       pauseBatchV2: async () => {
-        await batchApi.pause();
-        set((s) => { s.isPaused = true; });
-        const entry: TimelineEntry = { timestamp: Date.now(), level: 'info', message: 'Batch paused' };
-        set((s) => { s.logs = [...s.logs.slice(-999), entry]; });
+        try {
+          await batchApi.pause();
+          set((s) => { s.isPaused = true; });
+          const entry: TimelineEntry = { timestamp: Date.now(), level: 'info', message: 'Batch paused' };
+          set((s) => { s.logs = [...s.logs.slice(-999), entry]; });
+        } catch (e) {
+          console.error('pauseBatchV2 failed:', e);
+          throw e;
+        }
       },
 
       resumeBatch: async () => {
-        await batchApi.resume();
-        set((s) => { s.isPaused = false; });
-        const entry: TimelineEntry = { timestamp: Date.now(), level: 'info', message: 'Batch resumed' };
-        set((s) => { s.logs = [...s.logs.slice(-999), entry]; });
+        try {
+          await batchApi.resume();
+          set((s) => { s.isPaused = false; });
+          const entry: TimelineEntry = { timestamp: Date.now(), level: 'info', message: 'Batch resumed' };
+          set((s) => { s.logs = [...s.logs.slice(-999), entry]; });
+        } catch (e) {
+          console.error('resumeBatch failed:', e);
+          throw e;
+        }
       },
 
       cancelBatchV2: async () => {
-        await batchApi.cancel();
-        set((s) => {
-          s.isRunning = false;
-          s.isPaused = false;
-          s.queue = [];
-          s.status = null;
-        });
-        const entry: TimelineEntry = { timestamp: Date.now(), level: 'info', message: 'Batch cancelled' };
-        set((s) => { s.logs = [...s.logs.slice(-999), entry]; });
+        try {
+          await batchApi.cancel();
+          set((s) => {
+            s.isRunning = false;
+            s.isPaused = false;
+            s.queue = [];
+            s.status = null;
+          });
+          const entry: TimelineEntry = { timestamp: Date.now(), level: 'info', message: 'Batch cancelled' };
+          set((s) => { s.logs = [...s.logs.slice(-999), entry]; });
+        } catch (e) {
+          console.error('cancelBatchV2 failed:', e);
+          throw e;
+        }
       },
 
       retryItems: async (fileIds) => {
-        const st = get().status;
-        if (!st) return;
-        await batchApi.retry(st.batch_id, fileIds);
-        const entry: TimelineEntry = { timestamp: Date.now(), level: 'info', message: `Retrying ${fileIds.length} file(s)` };
-        set((s) => { s.logs = [...s.logs.slice(-999), entry]; });
+        try {
+          const st = get().status;
+          if (!st) return;
+          await batchApi.retry(st.batch_id, fileIds);
+          const entry: TimelineEntry = { timestamp: Date.now(), level: 'info', message: `Retrying ${fileIds.length} file(s)` };
+          set((s) => { s.logs = [...s.logs.slice(-999), entry]; });
+        } catch (e) {
+          console.error('retryItems failed:', e);
+          throw e;
+        }
       },
 
       updateParams: (params) => set((s) => {
