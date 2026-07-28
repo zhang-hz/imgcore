@@ -29,7 +29,7 @@ export interface OverrideState {
   clearOverrideV2: (nodeId: string, key: string, level?: OverrideLevel) => void;
   getEffectiveValueV2: (nodeId: string, key: string) => { value: unknown; source: OverrideLevel } | undefined;
   hasOverrideV2: (nodeId: string, key: string, level?: OverrideLevel) => boolean;
-  getOverrideStatus: (nodeId: string, key: string) => 'inherited' | 'override' | 'expression';
+  getOverrideStatus: (nodeId: string, key: string) => 'inherited' | 'override';
 }
 
 const EMPTY_LEVELS: OverrideLevel[] = ['all', 'template', 'group', 'image'];
@@ -67,7 +67,10 @@ export const useOverrideStore = create<OverrideState>()(
           s.images[imageId].overrides = {};
         }
       }),
-    clearAllOverrides: () => set((s) => { s.images = {}; }),
+    clearAllOverrides: () => set((s) => {
+      s.images = {};
+      s.overrides = { all: {}, template: {}, group: {}, image: {} };
+    }),
     getOverrideDiff: (imageId, baseParams) => {
       const state = get();
       const imageOverrides = state.images[imageId];

@@ -43,7 +43,7 @@ export const useToastStore = create<ToastState>()((set) => ({
     // Auto-dismiss
     if (duration > 0) {
       const timer = setTimeout(() => {
-        set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) }));
+        set((state) => ({ toasts: state.toasts.filter((t) => t.id !== id) }));
         toastTimers.delete(id);
       }, duration);
       toastTimers.set(id, timer);

@@ -49,7 +49,7 @@ export const usePluginStore = create<PluginState>()(
     setAllOperators: (ops) => set({ allOperators: ops }),
 
     searchQuery: '',
-    setSearchQuery: (query) => set({ searchQuery: query, filteredPlugins: applyFilter(get().plugins, query) }),
+    setSearchQuery: (query) => set({ searchQuery: query, filteredPlugins: applyFilter(get().plugins, query, get().selectedCategory) }),
 
     filteredOperators: () => {
       const { allOperators, searchQuery, selectedCategory } = get();
@@ -70,7 +70,10 @@ export const usePluginStore = create<PluginState>()(
     },
 
     selectedCategory: null,
-    setSelectedCategory: (id) => set({ selectedCategory: id }),
+    setSelectedCategory: (id) => set((s) => ({
+      selectedCategory: id,
+      filteredPlugins: applyFilter(s.plugins, s.searchQuery, id),
+    })),
 
     isLoading: false,
     setIsLoading: (loading) => set({ isLoading: loading }),
@@ -87,7 +90,7 @@ export const usePluginStore = create<PluginState>()(
     loadPlugins: async () => {
       try {
         const plugins = await operatorsApi.list();
-        set({ plugins, filteredPlugins: applyFilter(plugins, get().searchQuery) });
+        set((s) => ({ plugins, filteredPlugins: applyFilter(plugins, s.searchQuery, s.selectedCategory) }));
       } catch (e) {
         console.warn('Failed to load plugins:', e);
       }
@@ -119,19 +122,24 @@ export const usePluginStore = create<PluginState>()(
     setSearch: (query) => {
       set((s) => ({
         searchQuery: query,
-        filteredPlugins: applyFilter(s.plugins, query),
+        filteredPlugins: applyFilter(s.plugins, query, s.selectedCategory),
       }));
     },
   })),
 );
 
-function applyFilter(plugins: OperatorDescriptor[], query: string): OperatorDescriptor[] {
-  if (!query) return plugins;
-  const q = query.toLowerCase();
-  return plugins.filter(
-    (p) =>
-      (p.display_name ?? p.name).toLowerCase().includes(q) ||
-      p.id.toLowerCase().includes(q) ||
-      p.category.toLowerCase().includes(q),
-  );
+function applyFilter(plugins: OperatorDescriptor[], query: string, category: string | null): OperatorDescriptor[] {
+  let result = plugins;
+  if (category) {
+    result = result.filter((p) => p.category === category);
+  }
+  if (query) {
+    const q = query.toLowerCase();
+    result = result.filter(
+      (p) =>
+        (p.display_name ?? p.name).toLowerCase().includes(q) ||
+        p.id.toLowerCase().includes(q),
+    );
+  }
+  return result;
 }
