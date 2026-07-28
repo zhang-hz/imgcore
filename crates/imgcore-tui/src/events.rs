@@ -32,7 +32,8 @@ pub enum AppEvent {
     ThumbnailReady {
         file_id: Uuid,
         size: String,
-        image_id: Uuid,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        image_url: Option<String>,
     },
     LogError {
         file_id: Option<Uuid>,
