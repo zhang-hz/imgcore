@@ -60,6 +60,8 @@ export interface PipelineState {
 
   // V2 event handlers
   onPreviewUpdated: (payload: { status: string; image_url?: string }) => void;
+
+  pipelineCreatedAt?: number;
 }
 
 function markDirty(): void {
@@ -160,6 +162,7 @@ export const usePipelineStore = create<PipelineState>()(
       selectedEdgeId: null,
       pipelineState: 'idle',
       executionProgress: null,
+      pipelineCreatedAt: undefined as number | undefined,
 
       // --- V2 API-backed actions ---
       loadGraph: async () => {
@@ -169,7 +172,9 @@ export const usePipelineStore = create<PipelineState>()(
             s.nodes = graph.nodes;
             s.edges = graph.edges;
             if (graph.metadata?.name) s.pipelineName = graph.metadata.name;
+            if (graph.metadata?.created_at) s.pipelineCreatedAt = graph.metadata.created_at;
           });
+          markClean();
         } catch {
           console.warn('No saved pipeline found, starting fresh');
         }
@@ -177,12 +182,21 @@ export const usePipelineStore = create<PipelineState>()(
 
       saveGraph: async () => {
         try {
+          const current = _get();
+          const existingCreatedAt = current.pipelineCreatedAt ?? Date.now();
           const graph = {
-            nodes: _get().nodes,
-            edges: _get().edges,
-            metadata: { name: _get().pipelineName, created_at: Date.now(), modified_at: Date.now(), version: 1 },
+            nodes: current.nodes,
+            edges: current.edges,
+            metadata: {
+              name: current.pipelineName,
+              created_at: existingCreatedAt,
+              modified_at: Date.now(),
+              version: 1,
+            },
           };
           await pipelineApi.setGraph(graph);
+          set({ pipelineCreatedAt: existingCreatedAt });
+          markClean();
         } catch (e) {
           console.error('Failed to save graph:', e);
           throw e;
@@ -210,6 +224,7 @@ export const usePipelineStore = create<PipelineState>()(
       addOpNode: async (opId, pos) => {
         const node = await pipelineApi.addNode(opId, pos);
         set((s) => { s.nodes.push(node); });
+        markDirty();
       },
 
       renameNodeV2: async (id, label) => {
@@ -221,6 +236,7 @@ export const usePipelineStore = create<PipelineState>()(
             if (node.data) node.data.label = label;
           }
         });
+        markDirty();
       },
 
       copyNode: async (id) => {
@@ -234,6 +250,7 @@ export const usePipelineStore = create<PipelineState>()(
       duplicateNode: async (id, offset) => {
         const newNode = await pipelineApi.duplicateNode(id, offset);
         set((s) => { s.nodes.push(newNode); });
+        markDirty();
       },
 
       toggleNode: async (id, enabled) => {
@@ -246,6 +263,7 @@ export const usePipelineStore = create<PipelineState>()(
             if (node.data) node.data.enabled = newEnabled;
           }
         });
+        markDirty();
       },
 
       connectNodes: async (src, sPort, tgt, tPort) => {
@@ -263,11 +281,13 @@ export const usePipelineStore = create<PipelineState>()(
             target_port: tPort,
           });
         });
+        markDirty();
       },
 
       disconnectNodes: async (edgeId) => {
         await pipelineApi.disconnectNodes(edgeId);
         set((s) => { s.edges = s.edges.filter((e) => e.id !== edgeId); });
+        markDirty();
       },
 
       setNodeParams: async (nodeId, params) => {
@@ -283,6 +303,7 @@ export const usePipelineStore = create<PipelineState>()(
             if (node.data) node.data.params = { ...node.data.params, ...params };
           }
         });
+        markDirty();
       },
 
       getNodeParams: async (nodeId) => {
