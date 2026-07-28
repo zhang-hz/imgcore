@@ -1,4 +1,5 @@
 use crate::error::ApiResult;
+use crate::events::StageInfo;
 use crate::AppStateWrapper;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -119,6 +120,7 @@ pub struct BatchFullStatus {
     pub started_at: Option<i64>,
     pub elapsed_sec: Option<u64>,
     pub eta_sec: Option<u64>,
+    pub stages: Vec<StageInfo>,
 }
 
 #[derive(Serialize)]
@@ -151,6 +153,7 @@ pub async fn batch_status(
             started_at: None,
             elapsed_sec: None,
             eta_sec: None,
+            stages: vec![],
         }),
         None => Ok(BatchFullStatus {
             batch_id: Uuid::nil(),
@@ -163,6 +166,7 @@ pub async fn batch_status(
             started_at: None,
             elapsed_sec: None,
             eta_sec: None,
+            stages: vec![],
         }),
     }
 }

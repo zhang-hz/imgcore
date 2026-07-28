@@ -26,7 +26,7 @@ export const pipelineApi = {
   copyNode: (nodeId: string) =>
     api.invoke<PipelineNode>('pipeline.copy_node', { nodeId }),
   duplicateNode: (nodeId: string, offset: Position) =>
-    api.invoke<PipelineNode>('pipeline.duplicate_node', { nodeId, offset }),
+    api.invoke<PipelineNode>('pipeline.duplicate_node', { nodeId, position: offset }),
   toggleNode: (nodeId: string, enabled: boolean) =>
     api.invoke<void>('pipeline.toggle_node', { nodeId, enabled }),
   setParams: (nodeId: string, params: Record<string, unknown>) =>

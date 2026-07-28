@@ -125,10 +125,18 @@ export const useFilmstripStore = create<FilmstripState>()(
     // --- V2 methods ---
     loadThumbnails: async (ids, size) => {
       try {
+        // Phase 1: thumbnails returns JSON {file_id, image_url}[]
         const images = await filesApi.thumbnails(ids, size);
         const entries = new Map(get().thumbnailEntries);
+        // Clean up old blob URLs
+        for (const id of ids) {
+          const old = entries.get(id);
+          if (old?.image_url?.startsWith?.('blob:')) {
+            URL.revokeObjectURL(old.image_url);
+          }
+        }
         ids.forEach((id, i) => {
-          entries.set(id, { file_id: id, size, image_url: URL.createObjectURL(new Blob([images[i]])) });
+          entries.set(id, { file_id: id, size, image_url: images[i]?.image_url ?? '' });
         });
         set({ thumbnailEntries: entries });
       } catch (e) {

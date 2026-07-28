@@ -17,7 +17,7 @@ export const filesApi = {
     api.invoke<unknown>('files.read', { fileId }),
 
   thumbnails: (fileIds: string[], size: ThumbnailSize) =>
-    api.invoke<ArrayBuffer[]>('files.thumbnails', { fileIds, size }),
+    api.invoke<{ file_id: string; image_url: string }[]>('files.thumbnails', { fileIds, size }),
 
   metadata: (fileId: string) =>
     api.invoke<FileMetadata>('files.metadata', { fileId }),
