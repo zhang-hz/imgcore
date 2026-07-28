@@ -1,22 +1,34 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { useAppStore } from '../stores/useAppStore';
 import { useFilmstripStore } from '../stores/useFilmstripStore';
 import { usePipelineStore } from '../stores/usePipelineStore';
 import { useSettingsStore } from '../stores/useSettingsStore';
 import { useOverrideStore } from '../stores/useOverrideStore';
 import { useBatchStore } from '../stores/useBatchStore';
+import { usePluginStore } from '../stores/usePluginStore';
+import { useToastStore } from '../stores/useToastStore';
+
+const mockOperatorsApi = vi.hoisted(() => ({
+  list: vi.fn(),
+  categories: vi.fn(),
+  schema: vi.fn(),
+}));
+
+vi.mock('../api/operators', () => ({
+  operatorsApi: mockOperatorsApi,
+}));
 
 describe('useAppStore', () => {
   beforeEach(() => {
-    useAppStore.setState({ mode: 'edit', library: [], activeFileId: null, isDirty: false });
+    useAppStore.setState(useAppStore.getInitialState());
   });
 
   it('should toggle mode', () => {
+    expect(useAppStore.getState().mode).toBe('develop');
+    useAppStore.getState().toggleMode();
     expect(useAppStore.getState().mode).toBe('edit');
     useAppStore.getState().toggleMode();
     expect(useAppStore.getState().mode).toBe('batch');
-    useAppStore.getState().toggleMode();
-    expect(useAppStore.getState().mode).toBe('edit');
   });
 
   it('should add and remove files', () => {
@@ -233,5 +245,108 @@ describe('useBatchStore', () => {
     const progress = useBatchStore.getState().getJobProgress(id);
     expect(progress.total).toBe(2);
     expect(progress.success).toBe(1);
+  });
+});
+
+describe('usePluginStore', () => {
+  beforeEach(() => {
+    usePluginStore.setState({
+      plugins: [],
+      filteredPlugins: [],
+      searchQuery: '',
+      selectedCategory: null,
+      schemas: new Map(),
+    });
+  });
+
+  it('sets plugins and filteredPlugins on loadPlugins', async () => {
+    const testPlugins = [
+      { id: 'denoise', name: 'Denoise', description: 'Reduces noise', category: 'Filter' as const, params: [], inputPorts: ['in'], outputPorts: ['out'], version: '1.0' },
+    ];
+    mockOperatorsApi.list.mockResolvedValue(testPlugins);
+    await usePluginStore.getState().loadPlugins();
+    expect(usePluginStore.getState().plugins).toEqual(testPlugins);
+    expect(usePluginStore.getState().filteredPlugins).toEqual(testPlugins);
+  });
+
+  it('filters plugins by search query', () => {
+    const testPlugins = [
+      { id: 'denoise', name: 'Denoise', description: 'Noise reduction', category: 'Filter' as const, params: [], inputPorts: ['in'], outputPorts: ['out'], version: '1.0' },
+      { id: 'exposure', name: 'Exposure', description: 'Exposure adjustment', category: 'Filter' as const, params: [], inputPorts: ['in'], outputPorts: ['out'], version: '1.0' },
+    ];
+    usePluginStore.setState({ plugins: testPlugins });
+    usePluginStore.getState().setSearch('denoise');
+    expect(usePluginStore.getState().filteredPlugins).toHaveLength(1);
+    expect(usePluginStore.getState().filteredPlugins[0].id).toBe('denoise');
+  });
+
+  it('filters plugins by category', () => {
+    const testPlugins = [
+      { id: 'blur', name: 'Blur', description: 'Blur filter', category: 'Filter' as const, params: [], inputPorts: ['in'], outputPorts: ['out'], version: '1.0' },
+      { id: 'rotate', name: 'Rotate', description: 'Rotate transform', category: 'Transform' as const, params: [], inputPorts: ['in'], outputPorts: ['out'], version: '1.0' },
+    ];
+    usePluginStore.setState({ plugins: testPlugins });
+    usePluginStore.getState().setSelectedCategory('Filter');
+    expect(usePluginStore.getState().filteredPlugins).toHaveLength(1);
+    expect(usePluginStore.getState().filteredPlugins[0].id).toBe('blur');
+  });
+
+  it('clears search when query is empty', () => {
+    const testPlugins = [
+      { id: 'denoise', name: 'Denoise', description: 'Noise reduction', category: 'Filter' as const, params: [], inputPorts: ['in'], outputPorts: ['out'], version: '1.0' },
+    ];
+    usePluginStore.setState({ plugins: testPlugins });
+    usePluginStore.getState().setSearch('denoise');
+    expect(usePluginStore.getState().filteredPlugins).toHaveLength(1);
+    usePluginStore.getState().setSearch('');
+    expect(usePluginStore.getState().filteredPlugins === usePluginStore.getState().plugins).toBe(true);
+  });
+
+  it('handles loadPlugins API failure gracefully', async () => {
+    mockOperatorsApi.list.mockRejectedValue(new Error('API error'));
+    const initial = usePluginStore.getState().plugins;
+    await usePluginStore.getState().loadPlugins();
+    expect(usePluginStore.getState().plugins).toEqual(initial);
+    expect(usePluginStore.getState().plugins).toEqual([]);
+  });
+});
+
+describe('useToastStore', () => {
+  beforeEach(() => {
+    useToastStore.setState({ toasts: [] });
+  });
+
+  it('adds a toast', () => {
+    useToastStore.getState().showToast({ type: 'info', title: 'Hello' });
+    expect(useToastStore.getState().toasts).toHaveLength(1);
+  });
+
+  it('dismisses a toast by id', () => {
+    useToastStore.getState().showToast({ type: 'info', title: 'Dismiss me' });
+    const toast = useToastStore.getState().toasts[0];
+    useToastStore.getState().dismissToast(toast.id);
+    expect(useToastStore.getState().toasts).toHaveLength(0);
+  });
+
+  it('deduplicates by title', () => {
+    useToastStore.getState().showToast({ type: 'info', title: 'Duplicate' });
+    useToastStore.getState().showToast({ type: 'info', title: 'Duplicate' });
+    expect(useToastStore.getState().toasts).toHaveLength(1);
+  });
+
+  it('caps max toasts at 5', () => {
+    for (let i = 0; i < 6; i++) {
+      useToastStore.getState().showToast({ type: 'info', title: `Toast ${i}` });
+    }
+    expect(useToastStore.getState().toasts.length).toBeLessThanOrEqual(5);
+  });
+
+  it('auto-dismisses after duration', () => {
+    vi.useFakeTimers();
+    useToastStore.getState().showToast({ type: 'info', title: 'Auto', duration: 100 });
+    expect(useToastStore.getState().toasts).toHaveLength(1);
+    vi.advanceTimersByTime(100);
+    expect(useToastStore.getState().toasts).toHaveLength(0);
+    vi.useRealTimers();
   });
 });

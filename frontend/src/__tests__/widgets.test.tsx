@@ -29,6 +29,16 @@ describe('SliderWidget', () => {
     const inputs = screen.getAllByDisplayValue('1.5');
     expect(inputs.length).toBe(2);
   });
+
+  it('calls onChange when slider value changes', () => {
+    const onChange = vi.fn();
+    const { container } = withFluent(
+      <SliderWidget onChange={onChange} min={0} max={10} value={5} />,
+    );
+    const input = container.querySelector('input[type="range"]');
+    fireEvent.change(input!, { target: { value: '7' } });
+    expect(onChange).toHaveBeenCalledWith(7);
+  });
 });
 
 describe('BoolWidget', () => {
