@@ -89,7 +89,7 @@ export const useBatchStore = create<BatchState>()(
 
       // --- V1 methods ---
       createJob: (name) => {
-        const id = `batch_${Date.now()}`;
+        const id = `batch_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
         set((s) => {
           s.jobs[id] = {
             id,
@@ -146,7 +146,7 @@ export const useBatchStore = create<BatchState>()(
         set((s) => { const job = s.jobs[jobId]; if (job) job.failedItems += 1; }),
 
       addToQueue: (name, items) => {
-        const id = `batch_${Date.now()}`;
+        const id = `batch_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
         set((s) => {
           s.jobs[id] = {
             id,
@@ -379,12 +379,12 @@ export const useBatchStore = create<BatchState>()(
 
           // Update queue items if current_file is provided
           if (payload.current_file) {
-            const existing = s.queue.find((i) => i.file_name === payload.current_file);
-            if (!existing) {
+            const seen = new Set(s.queue.map(i => i.file_name));
+            if (!seen.has(payload.current_file)) {
               s.queue.push({
-                file_id: `batch_${Date.now()}_${s.queue.length}`,
+                file_id: payload.current_file,
                 file_name: payload.current_file,
-                status: 'processing',
+                status: 'processing' as const,
                 progress: 0,
               });
             }
