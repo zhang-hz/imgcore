@@ -63,7 +63,7 @@ export function PipelineEditor() {
 
   const storeNodes = usePipelineStore((s) => s.nodes);
   const storeEdges = usePipelineStore((s) => s.edges);
-  const addNode = usePipelineStore((s) => s.addNode);
+  const addOpNode = usePipelineStore((s) => s.addOpNode);
   const connectNodes = usePipelineStore((s) => s.connectNodes);
   const selectNode = usePipelineStore((s) => s.selectNode);
   const moveNode = usePipelineStore((s) => s.moveNode);
@@ -206,7 +206,7 @@ export function PipelineEditor() {
   );
 
   const onDrop = useCallback(
-    (event: React.DragEvent<HTMLDivElement>) => {
+    async (event: React.DragEvent<HTMLDivElement>) => {
       event.preventDefault();
       setIsDragOver(false);
       const raw = event.dataTransfer.getData('application/plugin');
@@ -218,19 +218,13 @@ export function PipelineEditor() {
           x: event.clientX,
           y: event.clientY,
         });
-        addNode({
-          id: '',
-          opId: pluginData.opId,
-          x: position.x,
-          y: position.y,
-          params: {},
-          enabled: true,
-        });
-      } catch {
-        /* invalid drag data */
+        // Use V2 API-backed addOpNode
+        await addOpNode(pluginData.opId, { x: position.x, y: position.y });
+      } catch (err) {
+        console.warn('Drop failed:', err);
       }
     },
-    [reactFlowInstance, addNode],
+    [reactFlowInstance, addOpNode],
   );
 
   const onDragOver = useCallback(

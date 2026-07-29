@@ -53,12 +53,26 @@ export function PluginCard({ plugin }: PluginCardProps) {
     data: { type: 'plugin', opId: plugin.id, displayName: plugin.display_name, category: plugin.category, icon: plugin.icon },
   });
 
+  // Native HTML5 drag support (compatible with React Flow's onDrop handler)
+  const handleDragStart = (e: React.DragEvent) => {
+    e.dataTransfer.setData('application/plugin', JSON.stringify({
+      type: 'plugin',
+      opId: plugin.id,
+      displayName: plugin.display_name,
+      category: plugin.category,
+      icon: plugin.icon,
+    }));
+    e.dataTransfer.effectAllowed = 'copy';
+  };
+
   return (
     <div
       ref={setNodeRef}
       className={`${styles.card} ${isDragging ? 'dragging' : ''} ${selected ? 'selected' : ''}`}
       style={selected ? { border: '1px solid #479ef5', background: 'rgba(71,158,245,0.06)' } : undefined}
       onClick={() => selectPlugin(selected ? null : plugin.id)}
+      onDragStart={handleDragStart}
+      draggable
       {...attributes}
       {...listeners}
       data-testid="plugin-card"
