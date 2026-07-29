@@ -124,7 +124,7 @@ export function App() {
           </div>
         )}
         {mode === 'develop' && (
-          <div key="develop" className={styles.view}>
+          <div key="develop" className={styles.view} data-testid="develop-view">
             <ErrorBoundary>
               <DevelopView />
             </ErrorBoundary>

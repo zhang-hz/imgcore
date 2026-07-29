@@ -50,6 +50,19 @@ describe('useAppStore', () => {
     useAppStore.getState().setIsDirty(true);
     expect(useAppStore.getState().isDirty).toBe(true);
   });
+
+  it('should switch to develop mode on file select', () => {
+    const { selectFile, setMode } = useAppStore.getState();
+    // 先切到 library 模式
+    setMode('library');
+    expect(useAppStore.getState().mode).toBe('library');
+
+    // select a file → mode 自动切到 develop
+    selectFile('test-file-1');
+    expect(useAppStore.getState().mode).toBe('develop');
+    expect(useAppStore.getState().selectedFileId).toBe('test-file-1');
+  });
+
 });
 
 describe('useFilmstripStore', () => {

@@ -157,11 +157,13 @@ export const useAppStore = create<AppState>()(
           return {
             selectedFileIds: next,
             selectedFileId: wasPresent ? (next.values().next().value ?? null) : id,
+            mode: 'develop',
           };
         }
         return {
           selectedFileId: id,
           selectedFileIds: new Set([id]),
+          mode: 'develop',
         };
       });
     },
