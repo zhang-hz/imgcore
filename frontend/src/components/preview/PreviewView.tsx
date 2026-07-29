@@ -176,23 +176,7 @@ export const PreviewView: FunctionComponent = () => {
         <Text className={styles.zoomLabel}>{Math.round(zoom * 100)}%</Text>
       </div>
       <div ref={containerRef} className={styles.canvas} data-testid="preview-canvas">
-        {(previewState === 'loading' || previewState === 'error' || previewState === 'idle') && (
-          <PreviewImage state={previewState} imageUrl={null} />
-        )}
-        {previewState === 'loaded' && previewImageUrl && (
-          <img
-            src={previewImageUrl}
-            className={styles.image}
-            style={{
-              width: fitMode === 'fit' ? '100%' : `${zoom * 100}%`,
-              maxWidth: fitMode === 'fit' ? '100%' : 'none',
-              maxHeight: fitMode === 'fit' ? '100%' : 'none',
-              objectFit: fitMode === 'fill' ? 'fill' : 'contain',
-            }}
-            data-testid="preview-image"
-            alt="Preview"
-          />
-        )}
+        <PreviewImage state={previewState} imageUrl={previewImageUrl} />
         <div className={styles.badge}>
           {Math.round(zoom * 100)}%
         </div>

@@ -80,8 +80,14 @@ test.describe('Cycle 1: 最小垂直切片', () => {
     }
 
     // 添加 Exposure 算子
-    await pluginCards.first().click();
-    await page.waitForTimeout(500);
+    const exposureCard = page.locator('[data-testid="plugin-card"]', { hasText: /exposure/i });
+    if (await exposureCard.count() > 0) {
+      const dagEditor = page.locator('[data-testid="dag-editor"]');
+      await exposureCard.dragTo(dagEditor);
+    }
+
+    // 等待 DAG 节点出现
+    await expect(page.locator('[data-testid="dag-node"]')).toBeVisible({ timeout: 5000 });
 
     // 点击 DAG 中的节点选择它
     const dagNode = page.locator('[data-testid="dag-node"]');

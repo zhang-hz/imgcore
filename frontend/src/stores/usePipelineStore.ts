@@ -361,7 +361,7 @@ export const usePipelineStore = create<PipelineState>()(
                 await previewApi.request(fileId, pipelineId);
                 set((s) => { s.pipelineState = 'computing'; });
               } catch {
-                // preview request failed silently
+                set((s) => { s.pipelineState = 'error'; });
               }
             }, 300);
           }
