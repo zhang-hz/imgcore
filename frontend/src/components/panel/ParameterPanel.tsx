@@ -57,6 +57,7 @@ export const ParameterPanel: FunctionComponent<ParameterPanelProps> = ({ onToggl
   const selectedNodeId = usePipelineStore((s) => s.selectedNodeId);
   const nodes = usePipelineStore((s) => s.nodes);
   const updateNodeParams = usePipelineStore((s) => s.updateNodeParams);
+  const setNodeParams = usePipelineStore((s) => s.setNodeParams);
 
   const overrideEnabled = useOverrideStore((s) => s.enabled);
   const setOverrideEnabled = useOverrideStore((s) => s.setEnabled);
@@ -125,8 +126,16 @@ export const ParameterPanel: FunctionComponent<ParameterPanelProps> = ({ onToggl
           nodeId={selectedNode.id}
           params={selectedNode.data.params}
           opId={selectedNode.data.opId}
-          onParamChange={(key, value) => {
+          onParamChange={async (key, value) => {
             updateNodeParams(selectedNode.id, { [key]: value });
+            // Trigger backend preview through setNodeParams (debounced in store)
+            if (activeFileId) {
+              try {
+                await setNodeParams(selectedNode.id, { [key]: value });
+              } catch (e) {
+                console.warn('Param change API call failed:', e);
+              }
+            }
           }}
         />
       </div>

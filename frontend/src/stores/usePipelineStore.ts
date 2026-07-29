@@ -4,6 +4,7 @@ import { immer } from 'zustand/middleware/immer';
 import type { PipelineNode, PipelineEdge, PipelineStatus, ValidationResult, LogEntry, Position } from '../types/pipeline';
 import type { OperatorInstance } from '../types/operator';
 import { pipelineApi } from '../api/pipeline';
+import { previewApi } from '../api/preview';
 import { useAppStore } from './useAppStore';
 
 export interface PipelineState {
@@ -33,6 +34,7 @@ export interface PipelineState {
   selectedEdgeId: string | null;
   pipelineState: 'idle' | 'computing' | 'done' | 'error';
   executionProgress: number | null;
+  previewImageUrl: string | null;
 
   // V2 actions — API-backed
   loadGraph: () => Promise<void>;
@@ -71,6 +73,8 @@ function markDirty(): void {
 function markClean(): void {
   useAppStore.getState().setIsDirty(false);
 }
+
+let previewDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
 export const usePipelineStore = create<PipelineState>()(
   subscribeWithSelector(
@@ -162,6 +166,7 @@ export const usePipelineStore = create<PipelineState>()(
       selectedEdgeId: null,
       pipelineState: 'idle',
       executionProgress: null,
+      previewImageUrl: null,
       pipelineCreatedAt: undefined as number | undefined,
 
       // --- V2 API-backed actions ---
@@ -345,6 +350,21 @@ export const usePipelineStore = create<PipelineState>()(
             }
           });
           markDirty();
+
+          // Trigger preview request (300ms debounce)
+          const fileId = useAppStore.getState().activeFileId;
+          const pipelineId = _get().pipelineId;
+          if (fileId && pipelineId) {
+            if (previewDebounceTimer) clearTimeout(previewDebounceTimer);
+            previewDebounceTimer = setTimeout(async () => {
+              try {
+                await previewApi.request(fileId, pipelineId);
+                set((s) => { s.pipelineState = 'computing'; });
+              } catch {
+                // preview request failed silently
+              }
+            }, 300);
+          }
         } catch (e) {
           console.error('setNodeParams failed:', e);
           throw e;
@@ -413,7 +433,10 @@ export const usePipelineStore = create<PipelineState>()(
         if (payload.status === 'recomputing') {
           set((s) => { s.pipelineState = 'computing'; });
         } else if (payload.status === 'ok') {
-          set((s) => { s.pipelineState = 'done'; });
+          set((s) => {
+            s.pipelineState = 'done';
+            if (payload.image_url) s.previewImageUrl = payload.image_url;
+          });
         } else if (payload.status === 'error') {
           set((s) => { s.pipelineState = 'error'; });
         }

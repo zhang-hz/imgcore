@@ -14,8 +14,43 @@ const mockOperatorsApi = vi.hoisted(() => ({
   schema: vi.fn(),
 }));
 
+const mockPipelineApi = vi.hoisted(() => ({
+  getGraph: vi.fn(),
+  setGraph: vi.fn(),
+  save: vi.fn(),
+  load: vi.fn(),
+  addNode: vi.fn(),
+  removeNode: vi.fn(),
+  connectNodes: vi.fn(),
+  disconnectNodes: vi.fn(),
+  renameNode: vi.fn(),
+  copyNode: vi.fn(),
+  duplicateNode: vi.fn(),
+  toggleNode: vi.fn(),
+  setParams: vi.fn(),
+  getParams: vi.fn(),
+  execute: vi.fn(),
+  validate: vi.fn(),
+  status: vi.fn(),
+  logs: vi.fn(),
+}));
+
+const mockPreviewApi = vi.hoisted(() => ({
+  request: vi.fn(),
+  status: vi.fn(),
+  cancel: vi.fn(),
+}));
+
 vi.mock('../api/operators', () => ({
   operatorsApi: mockOperatorsApi,
+}));
+
+vi.mock('../api/pipeline', () => ({
+  pipelineApi: mockPipelineApi,
+}));
+
+vi.mock('../api/preview', () => ({
+  previewApi: mockPreviewApi,
 }));
 
 describe('useAppStore', () => {
@@ -110,6 +145,7 @@ describe('useFilmstripStore', () => {
 describe('usePipelineStore', () => {
   beforeEach(() => {
     usePipelineStore.setState({ nodes: [], edges: [], selectedNodeId: null, undoStack: [], redoStack: [] });
+    vi.clearAllMocks();
   });
 
   it('should add and remove nodes', () => {
@@ -151,6 +187,42 @@ describe('usePipelineStore', () => {
     usePipelineStore.getState().updateNodeParams(id, { exposure: 2.0 });
     const node = usePipelineStore.getState().nodes.find((n) => n.id === id);
     expect(node?.data.params.exposure).toBe(2.0);
+  });
+
+  it('setNodeParams calls API and updates params in state', async () => {
+    mockPipelineApi.setParams.mockResolvedValue(undefined);
+
+    const id = usePipelineStore.getState().addNode({
+      id: '', opId: 'exposure', x: 0, y: 0, params: { exposure: 1.0 }, enabled: true,
+    });
+
+    await usePipelineStore.getState().setNodeParams(id, { exposure: 2.0 });
+
+    expect(mockPipelineApi.setParams).toHaveBeenCalledWith(id, { exposure: 2.0 });
+    const node = usePipelineStore.getState().nodes.find((n) => n.id === id);
+    expect(node?.data.params.exposure).toBe(2.0);
+  });
+
+  it('setNodeParams handles API failure gracefully', async () => {
+    mockPipelineApi.setParams.mockRejectedValue(new Error('API error'));
+
+    const id = usePipelineStore.getState().addNode({
+      id: '', opId: 'exposure', x: 0, y: 0, params: { exposure: 1.0 }, enabled: true,
+    });
+
+    await expect(
+      usePipelineStore.getState().setNodeParams(id, { exposure: 2.0 }),
+    ).rejects.toThrow('API error');
+
+    const node = usePipelineStore.getState().nodes.find((n) => n.id === id);
+    // Params should remain unchanged on failure
+    expect(node?.data.params.exposure).toBe(1.0);
+  });
+
+  it('onPreviewUpdated updates pipelineState and previewImageUrl', () => {
+    usePipelineStore.getState().onPreviewUpdated({ status: 'ok', image_url: 'http://example.com/preview.png' });
+    expect(usePipelineStore.getState().pipelineState).toBe('done');
+    expect(usePipelineStore.getState().previewImageUrl).toBe('http://example.com/preview.png');
   });
 });
 
@@ -268,7 +340,7 @@ describe('usePluginStore', () => {
       filteredPlugins: [],
       searchQuery: '',
       selectedCategory: null,
-      schemas: new Map(),
+      schemas: {},
     });
   });
 
@@ -321,6 +393,32 @@ describe('usePluginStore', () => {
     await usePluginStore.getState().loadPlugins();
     expect(usePluginStore.getState().plugins).toEqual(initial);
     expect(usePluginStore.getState().plugins).toEqual([]);
+  });
+
+  it('loads schema via loadSchema', async () => {
+    const testOperatorSchema = {
+      op_id: 'exposure',
+      display_name: 'Exposure',
+      description: 'Exposure adjustment',
+      icon: 'adjust',
+      color: '#ff0000',
+      tags: [],
+      inputs: [],
+      outputs: [],
+      parameters: [
+        { key: 'exposure', label: 'Exposure', widget: 'slider' as const, default: 0.0, min: -5, max: 5, step: 0.1, group: 'Basic' },
+      ],
+      groups: [{ name: 'Basic', collapsed: false }],
+    };
+    mockOperatorsApi.schema.mockResolvedValue(testOperatorSchema);
+
+    await usePluginStore.getState().loadSchema('exposure');
+    const schemas = usePluginStore.getState().schemas;
+    expect(schemas['exposure']).toBeDefined();
+    expect(schemas['exposure'].length).toBe(1);
+    expect(schemas['exposure'][0].key).toBe('exposure');
+    expect(schemas['exposure'][0].type).toBe('f32');
+    expect(schemas['exposure'][0].default_value).toBe(0.0);
   });
 });
 

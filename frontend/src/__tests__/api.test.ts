@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
 import { api } from '../api/client';
+import { previewApi } from '../api/preview';
 
 describe('api', () => {
   beforeEach(() => {
@@ -17,5 +18,38 @@ describe('api', () => {
     expect(listener).toHaveBeenCalled();
 
     window.removeEventListener('imgcore:api-error', listener);
+  });
+});
+
+describe('previewApi', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('request calls preview.request command', async () => {
+    vi.mocked(invoke).mockResolvedValue('render-123');
+
+    const result = await previewApi.request('file-1', 'pipeline-1');
+
+    expect(invoke).toHaveBeenCalledWith('preview.request', { fileId: 'file-1', pipelineId: 'pipeline-1' });
+    expect(result).toBe('render-123');
+  });
+
+  it('status calls preview.status command', async () => {
+    const mockResponse = { state: 'done' as const, progress: 100 };
+    vi.mocked(invoke).mockResolvedValue(mockResponse);
+
+    const result = await previewApi.status('render-123');
+
+    expect(invoke).toHaveBeenCalledWith('preview.status', { renderId: 'render-123' });
+    expect(result).toEqual(mockResponse);
+  });
+
+  it('cancel calls preview.cancel command', async () => {
+    vi.mocked(invoke).mockResolvedValue(undefined);
+
+    await previewApi.cancel('render-123');
+
+    expect(invoke).toHaveBeenCalledWith('preview.cancel', { renderId: 'render-123' });
   });
 });

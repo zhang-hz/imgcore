@@ -54,4 +54,45 @@ test.describe('Cycle 1: 最小垂直切片', () => {
       test.info().annotations.push({ type: 'warn', description: 'No plugin cards found — backend may not be running' });
     }
   });
+
+  test('T3: Exposure 滑动滑块预览联动', async ({ page }) => {
+    await page.goto('/');
+
+    // 确保有选中的图片和 DAG 节点
+    // 先选一张图
+    const imageCards = page.locator('[data-testid="image-card"]');
+    const imageCount = await imageCards.count();
+
+    if (imageCount === 0) {
+      test.info().annotations.push({ type: 'warn', description: 'No image cards found — backend may not be running' });
+      return;
+    }
+
+    await expect(imageCards.first()).toBeVisible({ timeout: 10000 });
+    await imageCards.first().click();
+
+    // 确保有插件列表
+    const pluginCards = page.locator('[data-testid="plugin-card"]');
+    const pluginCount = await pluginCards.count();
+    if (pluginCount === 0) {
+      test.info().annotations.push({ type: 'warn', description: 'No plugin cards found — backend may not be running' });
+      return;
+    }
+
+    // 添加 Exposure 算子
+    await pluginCards.first().click();
+    await page.waitForTimeout(500);
+
+    // 点击 DAG 中的节点选择它
+    const dagNode = page.locator('[data-testid="dag-node"]');
+    await expect(dagNode).toBeVisible({ timeout: 5000 });
+    await dagNode.click();
+
+    // 等待 ParameterPanel 显示参数
+    await expect(page.locator('[data-testid="parameter-panel"]')).toBeVisible();
+
+    // 检查是否有 Exposure Slider
+    const slider = page.locator('[data-testid="param-row"]').first();
+    await expect(slider).toBeVisible({ timeout: 5000 });
+  });
 });

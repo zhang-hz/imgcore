@@ -1,9 +1,10 @@
 import { makeStyles, tokens } from '@fluentui/react-components';
 import type { FunctionComponent } from 'react';
-import { useMemo } from 'react';
+import { useMemo, useEffect } from 'react';
 import { ParamSection } from './ParamSection';
 import { ParamRow } from './ParamRow';
 import { useOverrideStore } from '../../stores/useOverrideStore';
+import { usePluginStore } from '../../stores/usePluginStore';
 import type { ParamSchema } from '../../types/schema';
 import type { OverrideMode } from './ParamRow';
 
@@ -36,24 +37,6 @@ export interface ControlPanelProps {
   onParamChange: (key: string, value: unknown) => void;
 }
 
-/** Mock param schemas for display — in production these come from the backend via Tauri invoke */
-const MOCK_SCHEMAS: Record<string, ParamSchema[]> = {
-  exposure: [
-    { key: 'exposure', label: 'Exposure', type: 'f32', default_value: 0.0, min: -5, max: 5, step: 0.01, unit: 'EV', group: 'Basic', description: 'Adjust overall brightness' },
-    { key: 'offset', label: 'Offset', type: 'f32', default_value: 0.0, min: -1, max: 1, step: 0.01, group: 'Basic' },
-    { key: 'gamma', label: 'Gamma', type: 'f32', default_value: 1.0, min: 0.1, max: 5, step: 0.01, group: 'Advanced' },
-  ],
-  tone_curve: [
-    { key: 'curve', label: 'Tone Curve', type: 'curve', default_value: [{ x: 0, y: 0 }, { x: 1, y: 1 }], group: 'Curve' },
-    { key: 'mode', label: 'Mode', type: 'enum', default_value: 'rgb', enum_values: ['rgb', 'luminosity', 'individual'], enum_labels: ['RGB', 'Luminosity', 'Individual'], group: 'Curve' },
-  ],
-  sharpen: [
-    { key: 'amount', label: 'Amount', type: 'f32', default_value: 1.0, min: 0, max: 5, step: 0.1, group: 'Basic' },
-    { key: 'radius', label: 'Radius', type: 'f32', default_value: 1.0, min: 0.1, max: 10, step: 0.1, unit: 'px', group: 'Basic' },
-    { key: 'threshold', label: 'Threshold', type: 'f32', default_value: 0.0, min: 0, max: 1, step: 0.01, group: 'Advanced' },
-  ],
-};
-
 export const ControlPanel: FunctionComponent<ControlPanelProps> = ({
   nodeId: _nodeId,
   params,
@@ -66,16 +49,25 @@ export const ControlPanel: FunctionComponent<ControlPanelProps> = ({
   const setOverride = useOverrideStore((s) => s.setOverride);
   const hasOverride = useOverrideStore((s) => s.hasOverride);
 
+  const loadSchema = usePluginStore((s) => s.loadSchema);
+  const schemas = usePluginStore((s) => s.schemas);
+
+  useEffect(() => {
+    if (opId && !schemas[opId]) {
+      loadSchema(opId);
+    }
+  }, [opId, schemas, loadSchema]);
+
   const groups = useMemo(() => {
     const map = new Map<string, ParamSchema[]>();
-    const schemas = MOCK_SCHEMAS[opId] ?? [];
-    for (const s of schemas) {
+    const schemaList = schemas[opId] ?? [];
+    for (const s of schemaList) {
       const g = s.group ?? 'General';
       if (!map.has(g)) map.set(g, []);
       map.get(g)!.push(s);
     }
     return map;
-  }, [opId]);
+  }, [opId, schemas]);
 
   const getParamValue = (key: string, defaultValue: unknown): unknown => {
     if (overrideEnabled && activeImageId && hasOverride(activeImageId, key)) {

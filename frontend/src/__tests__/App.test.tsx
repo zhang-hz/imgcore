@@ -30,7 +30,7 @@ describe('App', () => {
       filteredPlugins: [],
       searchQuery: '',
       selectedCategory: null,
-      schemas: new Map(),
+      schemas: {},
     });
   });
 

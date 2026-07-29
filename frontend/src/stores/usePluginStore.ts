@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import { subscribeWithSelector } from 'zustand/middleware';
-import type { OpSchema, OpCategory } from '../types/schema';
+import type { OpSchema, OpCategory, ParamSchema, ParamType } from '../types/schema';
 import type { OperatorDescriptor, OpCategoryDef, OperatorSchema } from '../types/operator';
+import type { WidgetKind } from '../types/operator';
 import { operatorsApi } from '../api/operators';
 
 export interface PluginState {
@@ -25,7 +26,7 @@ export interface PluginState {
   // --- V2 properties (API-backed) ---
   plugins: OperatorDescriptor[];
   categoryDefs: OpCategoryDef[];
-  schemas: Map<string, OperatorSchema>;
+  schemas: Record<string, ParamSchema[]>;
   selectedPluginId: string | null;
 
   // V2 computed
@@ -34,7 +35,7 @@ export interface PluginState {
   // V2 actions
   loadPlugins: () => Promise<void>;
   loadCategories: () => Promise<void>;
-  loadSchema: (opId: string) => Promise<OperatorSchema>;
+  loadSchema: (opId: string) => Promise<void>;
   selectPlugin: (id: string | null) => void;
   setSearch: (query: string) => void;
 }
@@ -81,7 +82,7 @@ export const usePluginStore = create<PluginState>()(
     // --- V2 state ---
     plugins: [],
     categoryDefs: [],
-    schemas: new Map(),
+    schemas: {},
     selectedPluginId: null,
 
     filteredPlugins: [],
@@ -106,15 +107,15 @@ export const usePluginStore = create<PluginState>()(
     },
 
     loadSchema: async (opId) => {
-      const cached = get().schemas.get(opId);
-      if (cached) return cached;
-      const schema = await operatorsApi.schema(opId);
-      set((s) => {
-        const schemas = new Map(s.schemas);
-        schemas.set(opId, schema);
-        return { schemas };
-      });
-      return schema;
+      const cached = get().schemas[opId];
+      if (cached) return;
+      try {
+        const schema = await operatorsApi.schema(opId);
+        const paramSchemas = convertOperatorSchemaToParamSchemas(schema);
+        set((s) => ({ schemas: { ...s.schemas, [opId]: paramSchemas } }));
+      } catch (e) {
+        console.warn(`Failed to load schema for ${opId}:`, e);
+      }
     },
 
     selectPlugin: (id) => set({ selectedPluginId: id }),
@@ -142,4 +143,34 @@ function applyFilter(plugins: OperatorDescriptor[], query: string, category: str
     );
   }
   return result;
+}
+
+function widgetKindToParamType(widget: WidgetKind): ParamType {
+  switch (widget) {
+    case 'slider': return 'f32';
+    case 'number': return 'f32';
+    case 'enum': return 'enum';
+    case 'bool': return 'bool';
+    case 'color': return 'color';
+    case 'curve': return 'curve';
+    case 'path': return 'string';
+  }
+}
+
+function convertOperatorSchemaToParamSchemas(schema: OperatorSchema): ParamSchema[] {
+  return schema.parameters.map((p) => ({
+    key: p.key,
+    label: p.label,
+    type: widgetKindToParamType(p.widget),
+    default_value: p.default,
+    min: p.min,
+    max: p.max,
+    step: p.step,
+    unit: p.unit,
+    enum_values: p.enum_values,
+    enum_labels: p.enum_labels,
+    description: p.description,
+    group: p.group,
+    visible: true,
+  }));
 }

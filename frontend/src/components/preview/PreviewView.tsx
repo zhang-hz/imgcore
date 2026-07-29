@@ -7,9 +7,11 @@ import {
   Eye24Regular,
 } from '@fluentui/react-icons';
 import type { FunctionComponent } from 'react';
-import { useState, useCallback, useRef, useEffect } from 'react';
+import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { useAppStore } from '../../stores/useAppStore';
-import { Spinner } from '../shared/Spinner';
+import { usePipelineStore } from '../../stores/usePipelineStore';
+import { PreviewImage } from './PreviewImage';
+import type { PreviewImageState } from './PreviewImage';
 
 const useStyles = makeStyles({
   root: {
@@ -77,6 +79,8 @@ type FitMode = 'fit' | 'fill' | 'original';
 export const PreviewView: FunctionComponent = () => {
   const styles = useStyles();
   const activeFileId = useAppStore((s) => s.activeFileId);
+  const pipelineState = usePipelineStore((s) => s.pipelineState);
+  const previewImageUrl = usePipelineStore((s) => s.previewImageUrl);
   const [zoom, setZoom] = useState(1);
   const [fitMode, setFitMode] = useState<FitMode>('fit');
   const [showBeforeAfter, setShowBeforeAfter] = useState(false);
@@ -109,8 +113,20 @@ export const PreviewView: FunctionComponent = () => {
     setFitMode('fit');
   }, []);
 
-  // TODO(T30): build preview URI and invoke Tauri for actual image decoding
-  // displayImage = `preview://${activeFileId}?zoom=${zoom}&fit=${fitMode}`;
+  // Derive preview state from pipeline state
+  const previewState: PreviewImageState = useMemo(() => {
+    if (!activeFileId) return 'idle';
+    switch (pipelineState) {
+      case 'computing':
+        return 'loading';
+      case 'done':
+        return 'loaded';
+      case 'error':
+        return 'error';
+      default:
+        return previewImageUrl ? 'loaded' : 'idle';
+    }
+  }, [pipelineState, previewImageUrl, activeFileId]);
 
   if (!activeFileId) {
     return (
@@ -160,28 +176,23 @@ export const PreviewView: FunctionComponent = () => {
         <Text className={styles.zoomLabel}>{Math.round(zoom * 100)}%</Text>
       </div>
       <div ref={containerRef} className={styles.canvas} data-testid="preview-canvas">
-        {/* Image rendered via Tauri invoke / image loading pipeline (T30) */}
-        <div
-          className={styles.image}
-          style={{
-            width: containerSize.w > 0 && fitMode === 'fit'
-              ? containerSize.w
-              : `${zoom * 100}%`,
-            maxWidth: fitMode === 'fit' ? '100%' : 'none',
-            maxHeight: fitMode === 'fit' ? '100%' : 'none',
-            aspectRatio: '16/9',
-            backgroundColor: tokens.colorNeutralBackground3,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            flexDirection: 'column',
-          }}
-        >
-          <Spinner size={24} />
-          <span style={{ opacity: 0.5, marginTop: 8 }}>
-            Loading: {activeFileId.slice(0, 8)}
-          </span>
-        </div>
+        {(previewState === 'loading' || previewState === 'error' || previewState === 'idle') && (
+          <PreviewImage state={previewState} imageUrl={null} />
+        )}
+        {previewState === 'loaded' && previewImageUrl && (
+          <img
+            src={previewImageUrl}
+            className={styles.image}
+            style={{
+              width: fitMode === 'fit' ? '100%' : `${zoom * 100}%`,
+              maxWidth: fitMode === 'fit' ? '100%' : 'none',
+              maxHeight: fitMode === 'fit' ? '100%' : 'none',
+              objectFit: fitMode === 'fill' ? 'fill' : 'contain',
+            }}
+            data-testid="preview-image"
+            alt="Preview"
+          />
+        )}
         <div className={styles.badge}>
           {Math.round(zoom * 100)}%
         </div>
