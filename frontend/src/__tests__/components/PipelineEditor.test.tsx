@@ -30,20 +30,10 @@ const mockAddOpNode = vi.fn();
 const mockStoreState = {
   nodes: [],
   edges: [],
-  addNode: vi.fn(),
   addOpNode: mockAddOpNode,
   connectNodes: vi.fn(),
-  disconnectNodes: vi.fn(),
-  removeNode: vi.fn(),
-  setEdges: vi.fn(),
   selectNode: vi.fn(),
   moveNode: vi.fn(),
-  selectEdge: vi.fn(),
-  pushUndo: vi.fn(),
-  undo: vi.fn(),
-  redo: vi.fn(),
-  loadGraph: vi.fn(),
-  saveGraph: vi.fn(),
 };
 
 vi.mock('../../stores/usePipelineStore', () => ({
@@ -76,7 +66,11 @@ describe('PipelineEditor', () => {
     expect(canvas).toBeInTheDocument();
   });
 
-  it('store addOpNode is a function', () => {
-    expect(typeof mockAddOpNode).toBe('function');
+  it('exposes undo/redo in the pipeline store', async () => {
+    const { usePipelineStore } = await vi.importActual('../../stores/usePipelineStore');
+    const state = usePipelineStore.getState();
+    expect(typeof state.undo).toBe('function');
+    expect(typeof state.redo).toBe('function');
+    expect(typeof state.pushUndo).toBe('function');
   });
 });
