@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { makeStyles } from '@fluentui/react-components';
 import { useAppStore } from '../../stores/useAppStore';
 import { useFilmstripStore } from '../../stores/useFilmstripStore';
@@ -56,6 +56,8 @@ export function FilmstripToolbar() {
   const sortBy = useFilmstripStore((s) => s.sortBy);
   const setSort = useFilmstripStore((s) => s.setSort);
 
+  const [importing, setImporting] = useState(false);
+
   const handleImport = useCallback(async () => {
     try {
       const paths = await filesApi.openDialog(true);
@@ -79,10 +81,10 @@ export function FilmstripToolbar() {
 
   return (
     <div className={styles.toolbar} data-testid="filmstrip-toolbar">
-      <button className={styles.importBtn} onClick={handleImport}>
+      <button className={styles.importBtn} onClick={handleImport} disabled={importing} data-testid="toolbar-import">
         📂 Import
       </button>
-      <button className={styles.clearBtn} onClick={handleClear} disabled={selectedFileIds.size === 0}>
+      <button className={styles.clearBtn} onClick={handleClear} data-testid="toolbar-clear" disabled={selectedFileIds.size === 0}>
         Clear
       </button>
       <div className={styles.spacer} />
