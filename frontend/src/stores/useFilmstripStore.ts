@@ -101,11 +101,19 @@ export const useFilmstripStore = create<FilmstripState>()(
     setSearchQuery: (query) => set({ searchQuery: query }),
 
     sortMode: 'name',
-    setSortMode: (mode) => set({ sortMode: mode }),
+    setSortMode: (mode) => set({
+      sortBy: mode as FilmstripState['sortBy'],
+      sortMode: mode,
+    }),
     sortDirection: 'asc',
-    setSortDirection: (dir) => set({ sortDirection: dir }),
-    toggleSortDirection: () =>
-      set((s) => ({ sortDirection: s.sortDirection === 'asc' ? 'desc' : 'asc' })),
+    setSortDirection: (dir) => set({
+      sortOrder: dir as FilmstripState['sortOrder'],
+      sortDirection: dir,
+    }),
+    toggleSortDirection: () => set((s) => ({
+      sortOrder: s.sortOrder === 'asc' ? 'desc' : 'asc',
+      sortDirection: s.sortDirection === 'asc' ? 'desc' : 'asc',
+    })),
 
     thumbnailSize: 'medium',
     setThumbnailSize: (size) => set({ thumbnailSize: size }),
