@@ -30,7 +30,7 @@ jobs:
           npx playwright install chromium
           cargo install tauri-driver
       - name: Build app
-        run: cargo build --release -p imgcore-tui
+        run: cargo build --release -p imgcore-tui --features tauri-backend
       - name: Start tauri-driver
         run: |
           tauri-driver --port 4444 &
@@ -46,7 +46,7 @@ jobs:
         id: e2e
         working-directory: ./frontend
         env:
-          TAURI_BINARY_PATH: ./target/release/imgcore-tui
+          TAURI_BINARY_PATH: ${{ github.workspace }}/target/release/imgcore-tui
         run: npm run test:e2e:ci
         continue-on-error: true
       - name: Upload E2E artifacts
