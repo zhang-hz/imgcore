@@ -215,7 +215,7 @@ describe('usePipelineStore', () => {
     expect(useAppStore.getState().isDirty).toBe(false);
   });
 
-  it('should update node params', () => {
+  it('updates node params', () => {
     const id = usePipelineStore.getState().addNode({
       id: '', opId: 'exposure', x: 0, y: 0, params: { exposure: 1.0 }, enabled: true,
     });
@@ -346,7 +346,7 @@ describe('usePipelineStore', () => {
 
   it("duplicateNode throws on API error and leaves nodes unchanged", async () => {
     mockPipelineApi.duplicateNode.mockRejectedValue(new Error("API error"));
-    usePipelineStore.setState({ nodes: [{ id: "node-1", type: "operator", position: { x: 0, y: 0 }, data: { opId: "exposure", params: {} } }] });
+    usePipelineStore.setState({ nodes: [{ id: "node-1", type: "operator", position: { x: 0, y: 0 }, data: { id: '', opId: 'exposure', x: 0, y: 0, params: {}, enabled: true } }] });
     const nodeCount = usePipelineStore.getState().nodes.length;
 
     await expect(usePipelineStore.getState().duplicateNode("node-1", { x: 100, y: 100 })).rejects.toThrow("API error");
@@ -358,7 +358,7 @@ describe('usePipelineStore', () => {
     mockPipelineApi.toggleNode.mockResolvedValue(undefined);
     useAppStore.getState().setIsDirty(false);
     usePipelineStore.setState({
-      nodes: [{ id: "node-1", type: "operator", position: { x: 0, y: 0 }, data: { opId: "exposure", params: {}, enabled: true }, enabled: true }],
+      nodes: [{ id: "node-1", type: "operator", position: { x: 0, y: 0 }, data: { id: '', opId: 'exposure', x: 0, y: 0, params: {}, enabled: true }, enabled: true }],
     });
     expect(useAppStore.getState().isDirty).toBe(false);
 
@@ -377,7 +377,7 @@ describe('useSettingsStore', () => {
     useSettingsStore.getState().resetSettings();
   });
 
-  it('should update settings', () => {
+  it('updates settings', () => {
     useSettingsStore.getState().setSettings({ smartDebounceMs: 200 });
     expect(useSettingsStore.getState().settings.smartDebounceMs).toBe(200);
   });
@@ -388,7 +388,7 @@ describe('useSettingsStore', () => {
     expect(useSettingsStore.getState().settings.smartDebounceMs).toBe(100);
   });
 
-  it('should update multiple settings at once', () => {
+  it('updates multiple settings at once', () => {
     useSettingsStore.getState().setSettings({
       rawEngine: 'libraw_rs',
       defaultOutputFormat: 'avif',
@@ -442,7 +442,7 @@ describe('useBatchStore', () => {
     expect(useBatchStore.getState().jobs[id].items.length).toBe(1);
   });
 
-  it('should update item state', () => {
+  it('updates item state', () => {
     const id = useBatchStore.getState().createJob('Test');
     useBatchStore.getState().addItems(id, [{ id: 'item1', fileId: 'f1', fileName: 'a.jpg', state: 'queued' }]);
     useBatchStore.getState().updateItemState(id, 'item1', 'done');
@@ -458,7 +458,7 @@ describe('useBatchStore', () => {
     expect(useBatchStore.getState().logEntries.length).toBe(0);
   });
 
-  it('should update job state', () => {
+  it('updates job state', () => {
     const id = useBatchStore.getState().createJob('Test');
     useBatchStore.getState().updateJobState(id, 'running');
     expect(useBatchStore.getState().jobs[id].state).toBe('running');
@@ -641,7 +641,6 @@ describe('GroupChips', () => {
   });
 });
 
-import { batchApi } from '../../api/batch';
 
 describe('useBatchStore — onBatchProgress', () => {
   beforeEach(() => {
@@ -664,6 +663,22 @@ describe('useBatchStore — onBatchProgress', () => {
       stages: [], batch_id: 'batch-1',
     });
     expect(useBatchStore.getState().queue.length).toBe(1);
+  });
+
+  it('should add different file_ids as separate queue items', () => {
+    useBatchStore.setState(useBatchStore.getInitialState());
+    const store = useBatchStore.getState();
+    store.onBatchProgress({
+      state: 'running', done: 1, total: 5, success: 0, failed: 0,
+      current_file: 'file-1', elapsed_sec: 2, eta_sec: 10,
+      stages: [], batch_id: 'batch-1',
+    });
+    store.onBatchProgress({
+      state: 'running', done: 2, total: 5, success: 0, failed: 0,
+      current_file: 'file-2', elapsed_sec: 4, eta_sec: 6,
+      stages: [], batch_id: 'batch-1',
+    });
+    expect(useBatchStore.getState().queue.length).toBe(2);
   });
 
   it('should update item progress from 0 to 100', () => {
