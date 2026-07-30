@@ -16,7 +16,7 @@ const sampleFiles: FileEntry[] = [
 
 describe('FilmstripPanel', () => {
   beforeEach(() => {
-    useAppStore.setState({ files: [], library: [], selectedFileIds: new Set(), selectedFileId: null });
+    useAppStore.setState({ files: [], library: [], selectedFileIds: new Set(), selectedFileId: null, backendStatus: 'connected' });
   });
 
   it('renders empty state when no images', () => {
