@@ -640,3 +640,46 @@ describe('GroupChips', () => {
     expect(getByTestId('group-add')).toBeTruthy();
   });
 });
+
+import { batchApi } from '../../api/batch';
+
+describe('useBatchStore — onBatchProgress', () => {
+  beforeEach(() => {
+    useBatchStore.setState(useBatchStore.getInitialState());
+  });
+
+  it('should deduplicate queue items by file_id', () => {
+    const store = useBatchStore.getState();
+    store.onBatchProgress({
+      state: 'running', done: 1, total: 5, success: 0, failed: 0,
+      current_file: 'file-1', elapsed_sec: 2, eta_sec: 10,
+      stages: [], batch_id: 'batch-1',
+    });
+    expect(useBatchStore.getState().queue.length).toBe(1);
+
+    // Same file_id → should update not add
+    store.onBatchProgress({
+      state: 'running', done: 3, total: 5, success: 0, failed: 0,
+      current_file: 'file-1', elapsed_sec: 4, eta_sec: 6,
+      stages: [], batch_id: 'batch-1',
+    });
+    expect(useBatchStore.getState().queue.length).toBe(1);
+  });
+
+  it('should update item progress from 0 to 100', () => {
+    const store = useBatchStore.getState();
+    store.onBatchProgress({
+      state: 'running', done: 0, total: 5, success: 0, failed: 0,
+      current_file: 'file-1', elapsed_sec: 0, eta_sec: 30,
+      stages: [], batch_id: 'batch-1',
+    });
+    store.onBatchProgress({
+      state: 'completed', done: 5, total: 5, success: 5, failed: 0,
+      current_file: 'file-1', elapsed_sec: 15, eta_sec: 0,
+      stages: [], batch_id: 'batch-1',
+    });
+    const item = useBatchStore.getState().queue[0];
+    expect(item.progress).toBe(100);
+    expect(item.status).toBe('success');
+  });
+});

@@ -399,13 +399,20 @@ export const useBatchStore = create<BatchState>()(
 
           // Update queue items if current_file is provided
           if (payload.current_file) {
-            const seen = new Set(s.queue.map(i => i.file_name));
-            if (!seen.has(payload.current_file)) {
+            const fileId = payload.current_file;
+            const existingIdx = s.queue.findIndex(i => i.file_id === fileId);
+            if (existingIdx >= 0) {
+              const progress = payload.total > 0 ? (payload.done / payload.total) * 100 : 0;
+              s.queue[existingIdx].progress = progress;
+              if (payload.state === 'completed') s.queue[existingIdx].status = 'success';
+              else if (payload.state === 'cancelled' || payload.state === 'error') s.queue[existingIdx].status = 'error';
+              else s.queue[existingIdx].status = 'processing';
+            } else {
               s.queue.push({
-                file_id: payload.current_file,
-                file_name: payload.current_file,
+                file_id: fileId,
+                file_name: fileId,
                 status: 'processing' as const,
-                progress: 0,
+                progress: payload.total > 0 ? (payload.done / payload.total) * 100 : 0,
               });
             }
           }
