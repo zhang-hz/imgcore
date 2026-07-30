@@ -56,7 +56,7 @@ export function FilmstripToolbar() {
   const sortBy = useFilmstripStore((s) => s.sortBy);
   const setSort = useFilmstripStore((s) => s.setSort);
 
-  const [importing, setImporting] = useState(false);
+  const [importing, _setImporting] = useState(false);
 
   const handleImport = useCallback(async () => {
     try {
