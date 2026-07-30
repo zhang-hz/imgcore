@@ -61,7 +61,10 @@ export function GalleryCard({ file, selected }: GalleryCardProps) {
   return (
     <div
       className={`${styles.card} ${selected ? styles.selected : ''}`}
-      onClick={() => selectFile(file.id)}
+      onClick={(e) => {
+        const multi = e.ctrlKey || e.metaKey;
+        selectFile(file.id, multi);
+      }}
       data-testid="gallery-card"
     >
       {thumbnail ? <img className={styles.img} src={thumbnail.image_url} alt="" /> : <Skeleton width="100%" height="100%" />}

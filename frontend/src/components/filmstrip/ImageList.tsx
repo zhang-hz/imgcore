@@ -133,6 +133,20 @@ export function ImageList() {
     }
   }, [sortedFiles, scrollTop, loadThumbnails]);
 
+  // Retry loading missing thumbnails every 30s
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const state = useFilmstripStore.getState();
+      // Get visible file IDs (from current filtered list)
+      const ids = sortedFiles.map(f => f.id);
+      const missingIds = ids.filter(id => !state.thumbnailEntries.has(id));
+      if (missingIds.length > 0) {
+        state.loadThumbnails(missingIds, 'small');
+      }
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [sortedFiles]);
+
   const containerHeight = containerRef.current?.clientHeight ?? 400;
   const totalHeight = sortedFiles.length * ITEM_HEIGHT;
   const startIndex = Math.floor(scrollTop / ITEM_HEIGHT);

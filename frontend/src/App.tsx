@@ -95,10 +95,27 @@ export function App() {
     { key: 's', ctrl: true, handler: () => usePipelineStore.getState().saveGraph(), description: 'Save pipeline' },
     { key: 'z', ctrl: true, handler: () => usePipelineStore.getState().undo(), description: 'Undo' },
     { key: 'z', ctrl: true, shift: true, handler: () => usePipelineStore.getState().redo(), description: 'Redo' },
+    { key: 'a', ctrl: true, handler: () => {
+      const { files } = useAppStore.getState();
+      files.forEach((f, i) => useAppStore.getState().selectFile(f.id, i > 0));
+    }, description: 'Select all files' },
+
+    { key: 'Escape', handler: () => {
+      useAppStore.getState().clearSelection();
+      useFilmstripStore.getState().clearSelection();
+    }, description: 'Clear selection' },
+
     { key: 'Delete', handler: () => {
+      const { selectedFileIds, mode } = useAppStore.getState();
+      // Library mode: delete selected files
+      if (mode === 'library' && selectedFileIds.size > 0) {
+        useAppStore.getState().removeFilesById(Array.from(selectedFileIds));
+        return;
+      }
+      // Pipeline mode: delete selected node
       const sel = usePipelineStore.getState().selectedNodeId;
       if (sel) usePipelineStore.getState().removeNode(sel);
-    }, description: 'Delete selected node' },
+    }, description: 'Delete selected node or files' },
     { key: ',', ctrl: true, handler: () => {
       window.dispatchEvent(new CustomEvent('imgcore:open-settings'));
     }, description: 'Open settings' },
