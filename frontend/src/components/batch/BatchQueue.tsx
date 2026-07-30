@@ -1,4 +1,4 @@
-import { makeStyles, tokens } from '@fluentui/react-components';
+import { makeStyles, tokens, Spinner } from '@fluentui/react-components';
 import { useEffect } from 'react';
 import type { FunctionComponent } from 'react';
 import { useBatchStore } from '../../stores/useBatchStore';
@@ -32,6 +32,7 @@ const useStyles = makeStyles({
 export const BatchQueue: FunctionComponent = () => {
   const styles = useStyles();
   const queue = useBatchStore((s) => s.queue);
+  const isLoading = useBatchStore((s) => s.isLoading);
 
   // Listen for imgcore:send-to-batch events from the app store
   useEffect(() => {
@@ -53,7 +54,12 @@ export const BatchQueue: FunctionComponent = () => {
         <span>QUEUE &middot; {queue.length} files</span>
       </div>
       <div className={styles.list}>
-        {queue.length === 0 ? (
+        {isLoading && queue.length === 0 ? (
+          <div className={styles.root} data-testid="batch-queue-loading">
+            <Spinner size={20} />
+            <span>Loading queue...</span>
+          </div>
+        ) : queue.length === 0 ? (
           <div data-testid="batch-queue-empty">
             <EmptyState
               title="No files in batch queue"

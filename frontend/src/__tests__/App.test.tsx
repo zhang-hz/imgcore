@@ -15,6 +15,23 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(() => Promise.resolve([])),
 }));
 
+vi.mock('../api/batch', () => ({
+  batchApi: {
+    status: vi.fn().mockResolvedValue({
+      batch_id: '',
+      state: 'idle',
+      items: [],
+      total: 0,
+      done: 0,
+      success: 0,
+      failed: 0,
+      elapsed_sec: 0,
+      eta_sec: null,
+      stages: [],
+    }),
+  },
+}));
+
 function withFluent(ui: React.ReactElement) {
   return render(<FluentProvider theme={webLightTheme}>{ui}</FluentProvider>);
 }
@@ -63,9 +80,9 @@ describe('App', () => {
     expect(screen.getByText('Select an image to view details')).toBeDefined();
   });
 
-  it('renders BatchView in batch mode', () => {
+  it('renders BatchView in batch mode', async () => {
     withFluent(<App />);
     act(() => { useAppStore.getState().setMode('batch'); });
-    expect(screen.getByText('No files in batch queue')).toBeDefined();
+    expect(await screen.findByText('No files in batch queue')).toBeDefined();
   });
 });

@@ -61,6 +61,8 @@ export function BatchView() {
 
   useEffect(() => {
     loadStatus();
+    const interval = setInterval(() => loadStatus(), 5000);
+    return () => clearInterval(interval);
   }, [loadStatus]);
 
   return (
