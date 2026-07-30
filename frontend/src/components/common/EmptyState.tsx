@@ -34,6 +34,7 @@ export interface EmptyStateProps {
   title?: string;
   description?: string;
   action?: ReactNode;
+  testId?: string;
 }
 
 export const EmptyState: FunctionComponent<EmptyStateProps> = ({
@@ -41,10 +42,11 @@ export const EmptyState: FunctionComponent<EmptyStateProps> = ({
   title,
   description,
   action,
+  testId = 'empty-state',
 }) => {
   const styles = useStyles();
   return (
-    <div className={styles.root} data-testid="empty-state">
+    <div className={styles.root} data-testid={testId}>
       {icon && <div className={styles.icon}>{icon}</div>}
       {title && <Text className={styles.title} size={500} weight="semibold">{title}</Text>}
       {description && <Text className={styles.description} size={300}>{description}</Text>}
