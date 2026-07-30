@@ -53,6 +53,40 @@ vi.mock('../api/preview', () => ({
   previewApi: mockPreviewApi,
 }));
 
+
+describe('sort state delegation', () => {
+  beforeEach(() => {
+    useFilmstripStore.setState(useFilmstripStore.getInitialState());
+  });
+
+  it('should delegate V1 setSortMode to V2 sortBy', () => {
+    useFilmstripStore.getState().setSortMode('date');
+    expect(useFilmstripStore.getState().sortBy).toBe('date');
+  });
+
+  it('should delegate V1 setSortDirection to V2 sortOrder', () => {
+    useFilmstripStore.getState().setSortDirection('desc');
+    expect(useFilmstripStore.getState().sortOrder).toBe('desc');
+  });
+
+  it('should toggle sort direction', () => {
+    const store = useFilmstripStore.getState();
+    expect(store.sortOrder).toBe('asc');
+    store.toggleSortDirection();
+    expect(useFilmstripStore.getState().sortOrder).toBe('desc');
+    store.toggleSortDirection();
+    expect(useFilmstripStore.getState().sortOrder).toBe('asc');
+  });
+
+  it('should read V2 sortBy via setSort', () => {
+    useFilmstripStore.getState().setSort('date', 'desc');
+    expect(useFilmstripStore.getState().sortBy).toBe('date');
+    expect(useFilmstripStore.getState().sortOrder).toBe('desc');
+  });
+});
+
+
+
 describe('useAppStore', () => {
   beforeEach(() => {
     useAppStore.setState(useAppStore.getInitialState());
