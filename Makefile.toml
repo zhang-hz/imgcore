@@ -69,4 +69,5 @@ command = "scripts/release.sh"
 
 [tasks.build-release]
 description = "Build imgcore release binary"
-command = "cargo build --release -p imgcore-tui"
+command = "cargo"
+args = ["build", "--release", "-p", "imgcore-tui", "--features", "tauri-backend"]
