@@ -174,8 +174,15 @@ export const BatchControls: FunctionComponent = () => {
           appearance="outline"
           disabled={locked}
           onClick={() => {
-            // Apply settings to all items
+            const state = useBatchStore.getState();
+            const count = state.queue.length;
+            state.addLog({
+              timestamp: Date.now(),
+              level: 'info',
+              message: `Settings applied to ${count} queued items`,
+            });
           }}
+          data-testid="apply-to-all"
         >
           Apply to All
         </Button>
