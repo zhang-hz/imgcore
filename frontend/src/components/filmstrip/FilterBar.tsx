@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { makeStyles } from '@fluentui/react-components';
 import { useFilmstripStore } from '../../stores/useFilmstripStore';
 
@@ -40,12 +40,28 @@ export function FilterBar() {
   const setFilter = useFilmstripStore((s) => s.setFilter);
   const setFilterType = useFilmstripStore((s) => s.setFilterType);
 
-  // Debounced search
+  // Controlled input local state
+  const [localValue, setLocalValue] = useState(filterText);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Sync external changes (e.g., clear button in toolbar)
+  useEffect(() => {
+    setLocalValue(filterText);
+  }, [filterText]);
+
+  // Cleanup timer on unmount
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  // Debounced search with local state update
   const handleSearch = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = e.target.value;
+    const val = e.target.value;
+    setLocalValue(val);
     if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => setFilter(value), 300);
+    timerRef.current = setTimeout(() => setFilter(val), 300);
   }, [setFilter]);
 
   return (
@@ -53,8 +69,8 @@ export function FilterBar() {
       <input
         className={styles.searchInput}
         type="text"
-        placeholder="Search..."
-        defaultValue={filterText}
+        placeholder="Filter images..."
+        value={localValue}
         onChange={handleSearch}
         data-testid="filter-search"
       />
@@ -62,6 +78,7 @@ export function FilterBar() {
         className={styles.typeSelect}
         value={filterType}
         onChange={(e) => setFilterType(e.target.value as 'all' | 'image' | 'raw')}
+        data-testid="filter-type-select"
       >
         <option value="all">All</option>
         <option value="image">Image</option>
