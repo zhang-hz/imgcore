@@ -105,13 +105,7 @@ test.describe('Cycle 1: 最小垂直切片', () => {
   test('T4: 发送到 Batch 并导出 JPEG', async ({ page }) => {
     await page.goto('/');
 
-    // 先确保有文件选中
-    const imageCards = page.locator('[data-testid="image-card"]');
-    await expect(imageCards.first()).toBeVisible({ timeout: 10000 });
-    await imageCards.first().click();
-
-    // 让 MultiSelectBar 显示：切换到 library 再切回来触发选中状态
-    // 或者直接在 library 视图中选中图片后触发 send-to-batch
+    // 让 MultiSelectBar 显示：切换到 library 视图中选中图片后触发 send-to-batch
     await page.click('[data-testid="switch-library"]');
     await expect(page.locator('[data-testid="image-card"]').first()).toBeVisible({ timeout: 10000 });
     await page.locator('[data-testid="image-card"]').first().click();

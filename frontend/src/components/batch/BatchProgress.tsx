@@ -123,7 +123,8 @@ export const BatchProgress: FunctionComponent = () => {
   const etaStr = status?.eta_sec !== undefined ? fmtTimer(status.eta_sec) : '--:--:--';
 
   const handleStart = () => {
-    startBatchV2('default', queue.map((i) => i.file_id));
+    startBatchV2('default', queue.map((i) => i.file_id))
+      .catch((err) => console.warn('[BatchProgress] start failed:', err));
   };
 
   const renderPlayBtn = () => {
@@ -161,7 +162,7 @@ export const BatchProgress: FunctionComponent = () => {
         onClick={handleStart}
         disabled={total === 0}
         aria-label="Start"
-        data-testid="batch-start"
+        data-testid="batch-progress-start"
       >
         Start
       </Button>

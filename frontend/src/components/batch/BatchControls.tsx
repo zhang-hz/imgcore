@@ -76,7 +76,8 @@ export const BatchControls: FunctionComponent = () => {
   const locked = isRunning || isPaused;
 
   const handleStart = () => {
-    startBatchV2('default', queue.map((i) => i.file_id));
+    startBatchV2('default', queue.map((i) => i.file_id))
+      .catch((err) => console.warn('[BatchControls] start failed:', err));
   };
 
   return (
