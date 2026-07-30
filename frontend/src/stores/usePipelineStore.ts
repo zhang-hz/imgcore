@@ -167,7 +167,7 @@ export const usePipelineStore = create<PipelineState>()(
           await pipelineApi.setGraph({
             nodes: current.nodes,
             edges: current.edges,
-            metadata: {},
+            metadata: { created_at: current.pipelineCreatedAt ?? Date.now(), modified_at: Date.now(), version: 1 },
           });
         } catch {
           // ApiClient handles toast
@@ -189,7 +189,7 @@ export const usePipelineStore = create<PipelineState>()(
           await pipelineApi.setGraph({
             nodes: current.nodes,
             edges: current.edges,
-            metadata: {},
+            metadata: { created_at: current.pipelineCreatedAt ?? Date.now(), modified_at: Date.now(), version: 1 },
           });
         } catch {
           // ApiClient handles toast
@@ -301,7 +301,7 @@ export const usePipelineStore = create<PipelineState>()(
       copyNode: async (id) => {
         try {
           const result = await pipelineApi.copyNode(id);
-          set((s) => { s.clipboard = result as Record<string, unknown> | null; });
+          set((s) => { s.clipboard = result as unknown as Record<string, unknown> | null; });
           return result;
         } catch {
           return null;

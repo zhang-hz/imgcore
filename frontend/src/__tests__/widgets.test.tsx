@@ -7,7 +7,7 @@ import { EnumWidget } from '../components/widgets/EnumWidget';
 import { NumberWidget } from '../components/widgets/NumberWidget';
 import { TextWidget } from '../components/widgets/TextWidget';
 import { ColorWidget } from '../components/widgets/ColorWidget';
-import { CurveWidget, CurvePoint } from '../components/widgets/CurveWidget';
+import { CurveWidget } from '../components/widgets/CurveWidget';
 
 function withFluent(ui: React.ReactElement) {
   return render(<FluentProvider theme={webLightTheme}>{ui}</FluentProvider>);
