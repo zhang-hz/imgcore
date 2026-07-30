@@ -47,7 +47,7 @@ log_step "Running full quality check"
 
 # 构建
 log_step "Building release"
-cargo build --release
+cargo build --release --features tauri-backend
 log_step "Building frontend"
 cd "$SCRIPT_DIR/../frontend" && npm run build
 cd "$SCRIPT_DIR/.."

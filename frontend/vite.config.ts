@@ -14,7 +14,7 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     watch: {
-      ignored: ['**/src-tauri/**'],
+      ignored: ['**/crates/imgcore-tui/**'],
     },
   },
   envPrefix: ['VITE_', 'TAURI_'],

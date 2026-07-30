@@ -18,7 +18,7 @@ fi
 
 # 后端监控
 log_step "Building & watching backend"
-cargo watch -x "run -p imgcore-tui" &
+cargo watch -x "run -p imgcore-tui --features tauri-backend" &
 BE_PID=$!
 
 # 前端 dev server
