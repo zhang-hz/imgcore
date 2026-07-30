@@ -47,6 +47,7 @@ export interface BatchState {
   params: BatchParams;
   isPaused: boolean;
   isLoading: boolean;
+  error: string | null;
   logs: TimelineEntry[];
 
   loadStatus: () => Promise<void>;
@@ -265,11 +266,12 @@ export const useBatchStore = create<BatchState>()(
       params: { ...DEFAULT_PARAMS },
       isPaused: false,
       isLoading: false,
+      error: null,
       logs: [],
 
       // --- V2 methods ---
       loadStatus: async () => {
-        set((s) => { s.isLoading = true; });
+        set((s) => { s.isLoading = true; s.error = null; });
         try {
           const status = await batchApi.status();
           set((s) => {
@@ -280,7 +282,7 @@ export const useBatchStore = create<BatchState>()(
             s.isLoading = false;
           });
         } catch {
-          set((s) => { s.isLoading = false; });
+          set((s) => { s.isLoading = false; s.error = 'Failed to load batch status'; });
         }
       },
 

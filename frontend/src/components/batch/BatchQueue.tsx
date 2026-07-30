@@ -33,6 +33,7 @@ export const BatchQueue: FunctionComponent = () => {
   const styles = useStyles();
   const queue = useBatchStore((s) => s.queue);
   const isLoading = useBatchStore((s) => s.isLoading);
+  const error = useBatchStore((s) => s.error);
 
   // Listen for imgcore:send-to-batch events from the app store
   useEffect(() => {
@@ -54,7 +55,11 @@ export const BatchQueue: FunctionComponent = () => {
         <span>QUEUE &middot; {queue.length} files</span>
       </div>
       <div className={styles.list}>
-        {isLoading && queue.length === 0 ? (
+        {error && queue.length === 0 ? (
+          <div className={styles.root} data-testid="batch-queue-error">
+            <span>{error}</span>
+          </div>
+        ) : isLoading && queue.length === 0 ? (
           <div className={styles.root} data-testid="batch-queue-loading">
             <Spinner size={20} />
             <span>Loading queue...</span>

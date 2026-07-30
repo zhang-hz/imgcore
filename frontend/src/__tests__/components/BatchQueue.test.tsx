@@ -23,4 +23,12 @@ describe('BatchQueue', () => {
     const { getByTestId } = render(<BatchQueue />);
     expect(getByTestId('batch-queue-loading')).toBeTruthy();
   });
+
+  it('renders error state', () => {
+    vi.mocked(useBatchStore).mockImplementation((selector: any) => selector({
+      queue: [], isLoading: false, error: 'Failed to load',
+    }));
+    const { getByTestId } = render(<BatchQueue />);
+    expect(getByTestId('batch-queue-error')).toBeTruthy();
+  });
 });
