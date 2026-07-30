@@ -50,12 +50,6 @@ const useStyles = makeStyles({
     justifyContent: 'center',
     backgroundColor: tokens.colorNeutralBackground3,
   },
-  image: {
-    objectFit: 'contain',
-    transition: 'width 100ms ease, height 100ms ease',
-    userSelect: 'none',
-    pointerEvents: 'none',
-  },
   placeholder: {
     color: tokens.colorNeutralForeground2,
     fontSize: tokens.fontSizeBase300,
@@ -71,6 +65,66 @@ const useStyles = makeStyles({
     borderRadius: tokens.borderRadiusSmall,
     opacity: 0.8,
     zIndex: 1,
+  },
+  // Before/after split view styles
+  splitContainer: {
+    display: 'flex',
+    flexDirection: 'row',
+    width: '100%',
+    height: '100%',
+    position: 'relative',
+  },
+  beforePane: {
+    flex: 1,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  afterPane: {
+    flex: 1,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  splitDivider: {
+    width: '2px',
+    backgroundColor: tokens.colorNeutralStroke2,
+    flexShrink: 0,
+  },
+  splitLabel: {
+    position: 'absolute',
+    top: tokens.spacingVerticalS,
+    left: tokens.spacingHorizontalS,
+    fontSize: tokens.fontSizeBase100,
+    color: tokens.colorNeutralForeground2,
+    backgroundColor: tokens.colorNeutralBackground1,
+    padding: `2px ${tokens.spacingHorizontalS}`,
+    borderRadius: tokens.borderRadiusSmall,
+    opacity: 0.8,
+    zIndex: 1,
+  },
+  afterLabel: {
+    position: 'absolute',
+    top: tokens.spacingVerticalS,
+    right: tokens.spacingHorizontalS,
+    fontSize: tokens.fontSizeBase100,
+    color: tokens.colorNeutralForeground2,
+    backgroundColor: tokens.colorNeutralBackground1,
+    padding: `2px ${tokens.spacingHorizontalS}`,
+    borderRadius: tokens.borderRadiusSmall,
+    opacity: 0.8,
+    zIndex: 1,
+  },
+  originalImage: {
+    width: '100%',
+    height: '100%',
+    backgroundSize: 'contain',
+    backgroundPosition: 'center',
+    backgroundRepeat: 'no-repeat',
   },
 });
 
@@ -128,6 +182,8 @@ export const PreviewView: FunctionComponent = () => {
     }
   }, [pipelineState, previewImageUrl, activeFileId]);
 
+  const originalImageUrl = activeFileId ? `/api/files/${activeFileId}/original` : null;
+
   if (!activeFileId) {
     return (
       <div className={styles.root}>
@@ -176,10 +232,29 @@ export const PreviewView: FunctionComponent = () => {
         <Text className={styles.zoomLabel}>{Math.round(zoom * 100)}%</Text>
       </div>
       <div ref={containerRef} className={styles.canvas} data-testid="preview-canvas">
-        <PreviewImage state={previewState} imageUrl={previewImageUrl} />
-        <div className={styles.badge}>
-          {Math.round(zoom * 100)}%
-        </div>
+        {showBeforeAfter ? (
+          <div className={styles.splitContainer}>
+            <div className={styles.beforePane}>
+              <span className={styles.splitLabel}>Before</span>
+              <div
+                className={styles.originalImage}
+                style={{ backgroundImage: originalImageUrl ? `url(${originalImageUrl})` : undefined }}
+              />
+            </div>
+            <div className={styles.splitDivider} />
+            <div className={styles.afterPane}>
+              <span className={styles.afterLabel}>After</span>
+              <PreviewImage state={previewState} imageUrl={previewImageUrl} zoom={zoom} fitMode={fitMode} />
+            </div>
+          </div>
+        ) : (
+          <>
+            <PreviewImage state={previewState} imageUrl={previewImageUrl} zoom={zoom} fitMode={fitMode} />
+            <div className={styles.badge}>
+              {Math.round(zoom * 100)}%
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

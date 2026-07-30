@@ -1,5 +1,5 @@
 import { makeStyles, tokens } from '@fluentui/react-components';
-import type { FunctionComponent } from 'react';
+import type { FunctionComponent, CSSProperties } from 'react';
 
 const useStyles = makeStyles({
   container: {
@@ -9,13 +9,6 @@ const useStyles = makeStyles({
     flexDirection: 'column',
     width: '100%',
     height: '100%',
-  },
-  image: {
-    objectFit: 'contain',
-    userSelect: 'none',
-    pointerEvents: 'none',
-    maxWidth: '100%',
-    maxHeight: '100%',
   },
   loading: {
     display: 'flex',
@@ -45,17 +38,22 @@ const useStyles = makeStyles({
 });
 
 export type PreviewImageState = 'idle' | 'loading' | 'loaded' | 'error';
+export type FitMode = 'fit' | 'fill' | 'original';
 
 export interface PreviewImageProps {
   state: PreviewImageState;
   imageUrl: string | null;
   alt?: string;
+  zoom?: number;
+  fitMode?: FitMode;
 }
 
 export const PreviewImage: FunctionComponent<PreviewImageProps> = ({
   state,
   imageUrl,
   alt,
+  zoom = 1,
+  fitMode = 'fit',
 }) => {
   const styles = useStyles();
 
@@ -77,10 +75,17 @@ export const PreviewImage: FunctionComponent<PreviewImageProps> = ({
   }
 
   if (state === 'loaded' && imageUrl) {
+    const imageStyle: CSSProperties =
+      fitMode === 'fit'
+        ? { maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }
+        : fitMode === 'fill'
+          ? { width: '100%', height: '100%', objectFit: 'fill' }
+          : { transform: `scale(${zoom})`, transformOrigin: 'top left' };
+
     return (
       <img
         src={imageUrl}
-        className={styles.image}
+        style={imageStyle}
         data-testid="preview-image"
         alt={alt ?? 'Preview'}
       />
