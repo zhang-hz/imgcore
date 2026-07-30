@@ -16,6 +16,7 @@ import { makeStyles, mergeClasses, shorthands } from '@fluentui/react-components
 import { usePipelineStore } from '../../stores/usePipelineStore';
 import { DagNode, type DagNodeData } from './DagNode';
 import { DagEdge } from './DagEdge';
+import { useToastStore } from '../../stores/useToastStore';
 import { PipelineToolbar } from './PipelineToolbar';
 import type { PluginDragData } from '../plugin-browser/PluginCard';
 
@@ -222,6 +223,7 @@ export function PipelineEditor() {
         await addOpNode(pluginData.opId, { x: position.x, y: position.y });
       } catch (err) {
         console.warn('Drop failed:', err);
+        useToastStore.getState().showToast({ type: 'error', title: 'Failed to drop plugin', message: String(err) });
       }
     },
     [reactFlowInstance, addOpNode],

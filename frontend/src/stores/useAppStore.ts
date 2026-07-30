@@ -177,7 +177,7 @@ export const useAppStore = create<AppState>()(
         const start = Math.min(fromIdx, toIdx);
         const end = Math.max(fromIdx, toIdx);
         const range = new Set(ids.slice(start, end + 1));
-        return { selectedFileIds: range, selectedFileId: toId };
+        return { selectedFileIds: range, selectedFileId: toId, mode: 'develop' };
       });
     },
 

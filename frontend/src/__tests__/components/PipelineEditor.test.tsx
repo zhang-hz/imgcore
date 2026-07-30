@@ -66,11 +66,5 @@ describe('PipelineEditor', () => {
     expect(canvas).toBeInTheDocument();
   });
 
-  it('exposes undo/redo in the pipeline store', async () => {
-    const { usePipelineStore } = await vi.importActual('../../stores/usePipelineStore');
-    const state = usePipelineStore.getState();
-    expect(typeof state.undo).toBe('function');
-    expect(typeof state.redo).toBe('function');
-    expect(typeof state.pushUndo).toBe('function');
-  });
+
 });

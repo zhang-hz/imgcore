@@ -1,6 +1,7 @@
 import { makeStyles, tokens, Button, Text, Input, Select, Label } from '@fluentui/react-components';
 import { Play24Regular } from '@fluentui/react-icons';
 import type { FunctionComponent } from 'react';
+import { useToastStore } from '../../stores/useToastStore';
 import { useBatchStore } from '../../stores/useBatchStore';
 
 const useStyles = makeStyles({
@@ -77,7 +78,10 @@ export const BatchControls: FunctionComponent = () => {
 
   const handleStart = () => {
     startBatchV2('default', queue.map((i) => i.file_id))
-      .catch((err) => console.warn('[BatchControls] start failed:', err));
+      .catch((err) => {
+        console.warn('[BatchControls] start failed:', err);
+        useToastStore.getState().showToast({ type: 'error', title: 'Batch start failed', message: String(err) });
+      });
   };
 
   return (

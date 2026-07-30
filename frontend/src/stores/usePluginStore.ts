@@ -4,6 +4,7 @@ import type { OpSchema, OpCategory, ParamSchema, ParamType } from '../types/sche
 import type { OperatorDescriptor, OpCategoryDef, OperatorSchema } from '../types/operator';
 import type { WidgetKind } from '../types/operator';
 import { operatorsApi } from '../api/operators';
+import { useToastStore } from './useToastStore';
 
 export interface PluginState {
   // --- V1 properties (kept for backward compatibility) ---
@@ -27,6 +28,8 @@ export interface PluginState {
   plugins: OperatorDescriptor[];
   categoryDefs: OpCategoryDef[];
   schemas: Record<string, ParamSchema[]>;
+  // NOTE: schemas was changed from Map<string, OperatorSchema> to Record<string, ParamSchema[]>
+  // This is an intentional breaking change — consumers were updated to use the new shape.
   selectedPluginId: string | null;
 
   // V2 computed
@@ -115,6 +118,10 @@ export const usePluginStore = create<PluginState>()(
         set((s) => ({ schemas: { ...s.schemas, [opId]: paramSchemas } }));
       } catch (e) {
         console.warn(`Failed to load schema for ${opId}:`, e);
+        // Show toast in production (non-devmode)
+        if (typeof import.meta !== 'undefined' && !import.meta.env?.DEV) {
+          useToastStore.getState().showToast({ type: 'error', title: 'Failed to load plugin schema', message: String(e) });
+        }
       }
     },
 

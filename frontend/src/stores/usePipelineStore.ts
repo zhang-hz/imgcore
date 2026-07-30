@@ -74,7 +74,19 @@ function markClean(): void {
   useAppStore.getState().setIsDirty(false);
 }
 
-let previewDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+// Single debounce timer for API sync (setNodeParams + preview trigger)
+let setParamsDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingParams: { nodeId: string; params: Record<string, unknown> } | null = null;
+
+/** Helper to trigger a preview request for the active file */
+async function triggerPreview(fileId: string, pipelineId: string): Promise<void> {
+  try {
+    await previewApi.request(fileId, pipelineId);
+    usePipelineStore.getState().onPreviewUpdated({ status: 'recomputing' });
+  } catch {
+    usePipelineStore.getState().onPreviewUpdated({ status: 'error' });
+  }
+}
 
 export const usePipelineStore = create<PipelineState>()(
   subscribeWithSelector(
@@ -336,39 +348,39 @@ export const usePipelineStore = create<PipelineState>()(
       },
 
       setNodeParams: async (nodeId, params) => {
-        try {
-          await pipelineApi.setParams(nodeId, params);
-          set((s) => {
-            const node = s.nodes.find((n) => n.id === nodeId);
-            if (node) {
-              if (node.params) {
-                node.params = { ...node.params, ...params };
-              } else {
-                node.params = { ...params };
-              }
-              if (node.data) node.data.params = { ...node.data.params, ...params };
+        // 1. Update local state immediately (UI responsiveness)
+        set((s) => {
+          const node = s.nodes.find((n) => n.id === nodeId);
+          if (node) {
+            if (node.params) {
+              node.params = { ...node.params, ...params };
+            } else {
+              node.params = { ...params };
             }
-          });
-          markDirty();
-
-          // Trigger preview request (300ms debounce)
-          const fileId = useAppStore.getState().activeFileId;
-          const pipelineId = _get().pipelineId;
-          if (fileId && pipelineId) {
-            if (previewDebounceTimer) clearTimeout(previewDebounceTimer);
-            previewDebounceTimer = setTimeout(async () => {
-              try {
-                await previewApi.request(fileId, pipelineId);
-                set((s) => { s.pipelineState = 'computing'; });
-              } catch {
-                set((s) => { s.pipelineState = 'error'; });
-              }
-            }, 300);
+            if (node.data) node.data.params = { ...node.data.params, ...params };
           }
-        } catch (e) {
-          console.error('setNodeParams failed:', e);
-          throw e;
-        }
+        });
+        markDirty();
+
+        // 2. Debounce the API sync + preview trigger (50ms)
+        const fileId = useAppStore.getState().activeFileId;
+        const pipelineId = _get().pipelineId;
+        pendingParams = { nodeId, params };
+        if (setParamsDebounceTimer) clearTimeout(setParamsDebounceTimer);
+        setParamsDebounceTimer = setTimeout(async () => {
+          const current = pendingParams;
+          pendingParams = null; // clear reference
+          if (!current) return;
+          try {
+            await pipelineApi.setParams(current.nodeId, current.params);
+            if (fileId && pipelineId) {
+              triggerPreview(fileId, pipelineId);
+            }
+          } catch (e) {
+            set((s) => { s.pipelineState = 'error'; });
+            console.error('setNodeParams API failed:', e);
+          }
+        }, 50);
       },
 
       getNodeParams: async (nodeId) => {

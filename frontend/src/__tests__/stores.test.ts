@@ -189,34 +189,53 @@ describe('usePipelineStore', () => {
     expect(node?.data.params.exposure).toBe(2.0);
   });
 
-  it('setNodeParams calls API and updates params in state', async () => {
+  it('setNodeParams updates local state immediately and debounces API call', async () => {
+    vi.useFakeTimers();
     mockPipelineApi.setParams.mockResolvedValue(undefined);
-
     const id = usePipelineStore.getState().addNode({
       id: '', opId: 'exposure', x: 0, y: 0, params: { exposure: 1.0 }, enabled: true,
     });
 
-    await usePipelineStore.getState().setNodeParams(id, { exposure: 2.0 });
-
-    expect(mockPipelineApi.setParams).toHaveBeenCalledWith(id, { exposure: 2.0 });
+    // Call setNodeParams — local state updates instantly
+    usePipelineStore.getState().setNodeParams(id, { exposure: 2.0 });
     const node = usePipelineStore.getState().nodes.find((n) => n.id === id);
     expect(node?.data.params.exposure).toBe(2.0);
+
+    // API should not have been called yet (debounced)
+    expect(mockPipelineApi.setParams).not.toHaveBeenCalled();
+
+    // Advance past the 50ms debounce
+    vi.advanceTimersByTime(60);
+    // Wait for queued microtasks (the async timeout callback)
+    await Promise.resolve();
+
+    expect(mockPipelineApi.setParams).toHaveBeenCalledWith(id, { exposure: 2.0 });
+    vi.useRealTimers();
   });
 
-  it('setNodeParams handles API failure gracefully', async () => {
+  it('setNodeParams updates local state even on API failure', async () => {
+    vi.useFakeTimers();
     mockPipelineApi.setParams.mockRejectedValue(new Error('API error'));
 
     const id = usePipelineStore.getState().addNode({
       id: '', opId: 'exposure', x: 0, y: 0, params: { exposure: 1.0 }, enabled: true,
     });
 
-    await expect(
-      usePipelineStore.getState().setNodeParams(id, { exposure: 2.0 }),
-    ).rejects.toThrow('API error');
-
+    // Call setNodeParams — local state updates instantly even though API will fail
+    usePipelineStore.getState().setNodeParams(id, { exposure: 2.0 });
     const node = usePipelineStore.getState().nodes.find((n) => n.id === id);
-    // Params should remain unchanged on failure
-    expect(node?.data.params.exposure).toBe(1.0);
+    expect(node?.data.params.exposure).toBe(2.0);
+
+    // Advance past the 50ms debounce so the API call runs
+    vi.advanceTimersByTime(60);
+    await Promise.resolve();
+
+    // After failed API call, pipelineState should be 'error'
+    expect(usePipelineStore.getState().pipelineState).toBe('error');
+    // Local params should remain updated (we already set them)
+    const nodeAfter = usePipelineStore.getState().nodes.find((n) => n.id === id);
+    expect(nodeAfter?.data.params.exposure).toBe(2.0);
+    vi.useRealTimers();
   });
 
   it('onPreviewUpdated updates pipelineState and previewImageUrl', () => {
