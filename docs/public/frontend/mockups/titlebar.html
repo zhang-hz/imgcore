@@ -1,0 +1,222 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>PhotoPipeline — TitleBar 设计</title>
+<style>
+:root {
+  --neutralBg1: #141414; --neutralBg2: #1f1f1f; --neutralBg3: #292929; --neutralBg4: #333333;
+  --neutralStroke1: #383838; --neutralStroke2: #4a4a4a;
+  --neutralFg1: #f5f5f5; --neutralFg2: #adadad; --neutralFg3: #6e6e6e; --neutralFg4: #505050;
+  --brandFg1: #479ef5; --successFg: #54b054; --dangerFg: #d13447; --warningFg: #d59900;
+  --radiusSmall: 2px; --radiusMedium: 4px; --radiusLarge: 8px; --radiusXLarge: 12px;
+  --strokeThin: 1px; --strokeThick: 2px;
+  --spacingXS: 4px; --spacingS: 8px; --spacingM: 12px; --spacingL: 16px; --spacingXL: 20px;
+  --fontFamily: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  --fontSizeCaption1: 10px; --fontSizeBody1: 12px; --fontSizeBody2: 13px;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:var(--fontFamily);font-size:var(--fontSizeBody1);color:var(--neutralFg1);background:var(--neutralBg1);padding:var(--spacingXL); }
+.page { max-width:1000px;margin:0 auto; }
+.h1 { font-size:18px;font-weight:600;margin-bottom:4px; }
+.h2 { font-size:var(--fontSizeBody2);font-weight:600;margin-bottom:var(--spacingM);color:var(--neutralFg2);display:flex;align-items:center;gap:var(--spacingS); }
+.section { margin-bottom:var(--spacingXXL); }
+.section-hdr { font-size:var(--fontSizeCaption1);font-weight:600;color:var(--neutralFg3);text-transform:uppercase;letter-spacing:0.6px;margin-bottom:var(--spacingM);padding-bottom:var(--spacingS);border-bottom:var(--strokeThin) solid var(--neutralStroke1);display:flex;align-items:center;gap:var(--spacingS); }
+
+.window-frame { background:var(--neutralBg2);border-radius:var(--radiusXLarge);border:var(--strokeThin) solid var(--neutralStroke1);overflow:hidden;box-shadow:0 8px 32px rgba(0,0,0,0.5);margin-bottom:var(--spacingM); }
+.titlebar { height:44px;display:flex;align-items:center;padding:0 var(--spacingL);gap:var(--spacingS);flex-shrink:0;background:linear-gradient(180deg,rgba(255,255,255,0.02) 0%,transparent 100%);border-bottom:var(--strokeThin) solid var(--neutralStroke1);user-select:none;-webkit-app-region:drag; }
+.tb-logo { width:24px;height:24px;border-radius:var(--radiusMedium);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex-shrink:0; }
+.tb-logo--app { background:var(--brandFg1);color:var(--neutralBg1); }
+.tb-title { font-size:var(--fontSizeBody2);font-weight:600;color:var(--neutralFg1);margin-right:var(--spacingM);letter-spacing:-0.1px; }
+.tb-spacer { flex:1; }
+
+.mode-switch { display:flex;gap:2px;background:var(--neutralBg1);padding:2px;border-radius:var(--radiusMedium);-webkit-app-region:no-drag; }
+.mode-tab { padding:4px 14px;min-width:72px;text-align:center;border-radius:var(--radiusSmall);border:none;background:transparent;color:var(--neutralFg3);font-family:var(--fontFamily);font-size:var(--fontSizeBody1);cursor:pointer;transition:all 0.12s;white-space:nowrap; }
+.mode-tab:hover { color:var(--neutralFg2);background:var(--neutralBg3); }
+.mode-tab.act { background:var(--brandFg1);color:var(--neutralBg1);font-weight:500; }
+
+.tb-right { display:flex;align-items:center;gap:var(--spacingXS);-webkit-app-region:no-drag; }
+
+.bk-ind { display:flex;align-items:center;gap:5px;padding:4px 8px;border-radius:var(--radiusSmall); }
+.bk-dot { width:7px;height:7px;border-radius:50%; }
+.bk-dot.ok { background:var(--successFg); }
+.bk-dot.warn { background:var(--warningFg); }
+.bk-dot.err { background:var(--dangerFg); }
+.bk-text { font-size:9px;color:var(--neutralFg3); }
+
+.ic-btn { width:32px;height:32px;border:none;background:transparent;border-radius:var(--radiusMedium);cursor:pointer;color:var(--neutralFg4);display:flex;align-items:center;justify-content:center;font-size:16px;transition:0.1s; }
+.ic-btn:hover { background:var(--neutralBg4);color:var(--neutralFg1); }
+.ic-btn--close:hover { background:var(--dangerFg);color:#fff; }
+
+.spec-grid { display:grid;grid-template-columns:1fr 1fr;gap:var(--spacingS); }
+.spec-card { background:var(--neutralBg1);border:var(--strokeThin) solid var(--neutralStroke1);border-radius:var(--radiusLarge);padding:var(--spacingM); }
+.spec-ttl { font-weight:600;color:var(--brandFg1);font-size:var(--fontSizeBody1);margin-bottom:var(--spacingS);padding-bottom:var(--spacingXS);border-bottom:1px solid var(--neutralStroke1); }
+.spec-row { display:flex;justify-content:space-between;padding:3px 0;font-size:var(--fontSizeBody1); }
+.spec-lbl { color:var(--neutralFg3); }
+.spec-val { color:var(--neutralFg1);font-family:'Cascadia Code','Consolas',monospace;font-size:var(--fontSizeCaption1); }
+.spec-note { color:var(--neutralFg3);font-size:var(--fontSizeCaption1);padding-top:var(--spacingS);margin-top:var(--spacingS);border-top:1px solid var(--neutralStroke1); }
+
+.state-table { width:100%;border-collapse:collapse;font-size:var(--fontSizeBody1); }
+.state-table th { background:var(--neutralBg3);padding:6px 12px;text-align:left;font-weight:600;color:var(--neutralFg2); }
+.state-table td { padding:6px 12px;border-top:1px solid var(--neutralStroke1);color:var(--neutralFg2); }
+.state-table td:first-child { color:var(--neutralFg1);font-weight:500; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="h1">TitleBar 视觉设计</div>
+  <p style="color:var(--neutralFg3);margin-bottom:var(--spacingXXL);font-size:var(--fontSizeBody1);">应用标题栏 · 模式切换 · 全局操作入口</p>
+
+  <!-- ===== 默认状态 ===== -->
+  <div class="section">
+    <div class="section-hdr">Develop 模式 · 正常</div>
+    <div class="window-frame">
+      <div class="titlebar">
+        <span class="tb-logo tb-logo--app">◆</span>
+        <span class="tb-title">PhotoPipeline</span>
+        <div class="mode-switch">
+          <button class="mode-tab">Library</button>
+          <button class="mode-tab act">Develop</button>
+          <button class="mode-tab">Batch</button>
+        </div>
+        <div class="tb-spacer"></div>
+        <div class="tb-right">
+          <div class="bk-ind"><span class="bk-dot ok"></span><span class="bk-text">Connected</span></div>
+          <button class="ic-btn">⚙</button>
+          <button class="ic-btn">─</button>
+          <button class="ic-btn">□</button>
+          <button class="ic-btn ic-btn--close">✕</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Library 模式 ===== -->
+  <div class="section">
+    <div class="section-hdr">Library 模式 · 正常</div>
+    <div class="window-frame">
+      <div class="titlebar">
+        <span class="tb-logo tb-logo--app">◆</span>
+        <span class="tb-title">PhotoPipeline</span>
+        <div class="mode-switch">
+          <button class="mode-tab act">Library</button>
+          <button class="mode-tab">Develop</button>
+          <button class="mode-tab">Batch</button>
+        </div>
+        <div class="tb-spacer"></div>
+        <div class="tb-right">
+          <div class="bk-ind"><span class="bk-dot ok"></span><span class="bk-text">Connected</span></div>
+          <button class="ic-btn">⚙</button>
+          <button class="ic-btn">─</button>
+          <button class="ic-btn">□</button>
+          <button class="ic-btn ic-btn--close">✕</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Batch 模式 ===== -->
+  <div class="section">
+    <div class="section-hdr">Batch 模式 · 后端断连</div>
+    <div class="window-frame">
+      <div class="titlebar">
+        <span class="tb-logo tb-logo--app">◆</span>
+        <span class="tb-title">PhotoPipeline</span>
+        <div class="mode-switch">
+          <button class="mode-tab">Library</button>
+          <button class="mode-tab">Develop</button>
+          <button class="mode-tab act">Batch</button>
+        </div>
+        <div class="tb-spacer"></div>
+        <div class="tb-right">
+          <div class="bk-ind"><span class="bk-dot err"></span><span class="bk-text" style="color:var(--dangerFg);">Disconnected</span></div>
+          <button class="ic-btn">⚙</button>
+          <button class="ic-btn">─</button>
+          <button class="ic-btn">□</button>
+          <button class="ic-btn ic-btn--close">✕</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 尺寸规格 ===== -->
+  <div class="section">
+    <div class="section-hdr">规格</div>
+    <div class="spec-grid">
+      <div class="spec-card">
+        <div class="spec-ttl">布局结构</div>
+        <div class="spec-row"><span class="spec-lbl">高度</span><span class="spec-val">44px (固定)</span></div>
+        <div class="spec-row"><span class="spec-lbl">左右内边距</span><span class="spec-val">16px (--spacingL)</span></div>
+        <div class="spec-row"><span class="spec-lbl">元素间距</span><span class="spec-val">8px (--spacingS)</span></div>
+        <div class="spec-row"><span class="spec-lbl">应用图标</span><span class="spec-val">24×24px</span></div>
+        <div class="spec-row"><span class="spec-lbl">标题字号</span><span class="spec-val">13px / 600w</span></div>
+      </div>
+      <div class="spec-card">
+        <div class="spec-ttl">视觉设计</div>
+        <div class="spec-row"><span class="spec-lbl">背景色</span><span class="spec-val">--neutralBg1 (#141414)</span></div>
+        <div class="spec-row"><span class="spec-lbl">顶部渐变</span><span class="spec-val">180deg, rgba(255,255,255,0.02) → transparent</span></div>
+        <div class="spec-row"><span class="spec-lbl">底部分隔线</span><span class="spec-val">1px solid --neutralStroke1</span></div>
+        <div class="spec-row"><span class="spec-lbl">拖拽区域</span><span class="spec-val">data-tauri-drag-region</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== ModeSwitch 规格 ===== -->
+  <div class="section">
+    <div class="section-hdr">ModeSwitch · 模式切换组件</div>
+    <div class="spec-grid">
+      <div class="spec-card">
+        <div class="spec-ttl">容器</div>
+        <div class="spec-row"><span class="spec-lbl">背景</span><span class="spec-val">--neutralBg1 (#141414)</span></div>
+        <div class="spec-row"><span class="spec-lbl">内边距</span><span class="spec-val">2px (--spacingXS)</span></div>
+        <div class="spec-row"><span class="spec-lbl">圆角</span><span class="spec-val">4px (--radiusMedium)</span></div>
+        <div class="spec-row"><span class="spec-lbl">标签间距</span><span class="spec-val">2px</span></div>
+      </div>
+      <div class="spec-card">
+        <div class="spec-ttl">Tab 标签</div>
+        <div class="spec-row"><span class="spec-lbl">水平内边距</span><span class="spec-val">14px</span></div>
+        <div class="spec-row"><span class="spec-lbl">垂直内边距</span><span class="spec-val">4px</span></div>
+        <div class="spec-row"><span class="spec-lbl">圆角</span><span class="spec-val">2px (--radiusSmall)</span></div>
+        <div class="spec-row"><span class="spec-lbl">字体</span><span class="spec-val">12px / 400w</span></div>
+        <div class="spec-row"><span class="spec-lbl">激活态</span><span class="spec-val">--brandFg1 背景, #fff 文字</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 右侧规格 ===== -->
+  <div class="section">
+    <div class="section-hdr">右侧 · 后端连接状态 · 三模式一致</div>
+    <div class="spec-grid">
+      <div class="spec-card">
+        <div class="spec-ttl">后端连接指示器</div>
+        <div class="spec-row"><span class="spec-lbl">样式</span><span class="spec-val">圆点 + 状态文字，间距 5px</span></div>
+        <div class="spec-row"><span class="spec-lbl">颜色</span><span class="spec-val">🟢 Connected / 🟡 Connecting… / 🔴 Disconnected</span></div>
+        <div class="spec-row"><span class="spec-lbl">悬停</span><span class="spec-val">--neutralBg3 背景</span></div>
+      </div>
+      <div class="spec-card">
+        <div class="spec-ttl">设置按钮</div>
+        <div class="spec-row"><span class="spec-lbl">图标</span><span class="spec-val">⚙</span></div>
+        <div class="spec-row"><span class="spec-lbl">尺寸</span><span class="spec-val">32×32px</span></div>
+        <div class="spec-row"><span class="spec-lbl">圆角</span><span class="spec-val">4px</span></div>
+        <div class="spec-row"><span class="spec-lbl">点击</span><span class="spec-val">打开 SettingsDialog</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 状态矩阵 ===== -->
+  <div class="section">
+    <div class="section-hdr">状态矩阵</div>
+    <div style="background:var(--neutralBg1);border:var(--strokeThin) solid var(--neutralStroke1);border-radius:var(--radiusLarge);overflow:hidden;">
+      <table class="state-table">
+        <tr><th>状态</th><th>触发条件</th><th>UI 表现</th></tr>
+        <tr><td>Develop 正常</td><td>应用启动完成，后端就绪</td><td>Develop 蓝色高亮，后端绿点 Connected</td></tr>
+        <tr><td>Library 模式</td><td>用户切换到浏览</td><td>Library 蓝色高亮，右侧布局一致</td></tr>
+        <tr><td>Batch 运行中</td><td>用户启动批处理</td><td>Batch 蓝色高亮，右侧布局一致</td></tr>
+        <tr><td>后端断连</td><td>后端进程崩溃</td><td>后端红点 + "Disconnected"</td></tr>
+        <tr><td>后端连接中</td><td>应用启动/重连</td><td>后端黄点 + "Connecting…"</td></tr>
+        <tr><td>设置打开</td><td>点击 ⚙</td><td>弹出模态 SettingsDialog</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div style="padding:var(--spacingM) 0;border-top:var(--strokeThin) solid var(--neutralStroke1);text-align:center;color:var(--neutralFg4);font-size:var(--fontSizeBody1);">
+    TitleBar 设计 Rev 1.1 · 已移除快捷键 · 右侧三模式一致 · 请确认
+  </div>
+</div>
+</body></html>

@@ -1,0 +1,212 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>PhotoPipeline — Library 布局</title>
+<style>
+:root {
+  --neutralBg1: #141414; --neutralBg2: #1f1f1f; --neutralBg3: #292929; --neutralBg4: #333333;
+  --neutralStroke1: #383838; --neutralStroke2: #4a4a4a;
+  --neutralFg1: #f5f5f5; --neutralFg2: #adadad; --neutralFg3: #6e6e6e; --neutralFg4: #505050;
+  --brandFg1: #479ef5; --successFg: #54b054; --dangerFg: #d13447; --warningFg: #d59900;
+  --radiusSmall: 2px; --radiusMedium: 4px; --radiusLarge: 8px; --radiusXLarge: 12px;
+  --strokeThin: 1px; --strokeThick: 2px;
+  --spacingXS: 4px; --spacingS: 8px; --spacingM: 12px; --spacingL: 16px; --spacingXL: 20px; --spacingXXL: 24px;
+  --fontFamily: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  --fontFamilyMono: 'Cascadia Code', 'Consolas', monospace;
+  --fontSizeCaption1: 10px; --fontSizeBody1: 12px; --fontSizeBody2: 13px;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:var(--fontFamily);font-size:var(--fontSizeBody1);color:var(--neutralFg1);background:var(--neutralBg1);padding:var(--spacingXL);min-height:100vh; }
+.page { max-width:1100px;margin:0 auto; }
+.section { margin-bottom:var(--spacingXL); }
+.section-label { font-size:var(--fontSizeCaption1);font-weight:600;color:var(--neutralFg3);text-transform:uppercase;margin-bottom:var(--spacingM);letter-spacing:0.6px; }
+
+/* ── 应用窗口 ── */
+.app-mock { width:100%;background:var(--neutralBg2);border-radius:var(--radiusXLarge);border:var(--strokeThin) solid var(--neutralStroke1);box-shadow:0 8px 32px rgba(0,0,0,0.5);display:flex;flex-direction:column;overflow:hidden;margin-bottom:var(--spacingL); }
+.titlebar { height:44px;display:flex;align-items:center;padding:0 var(--spacingL);gap:var(--spacingS);flex-shrink:0;background:linear-gradient(180deg,rgba(255,255,255,0.02) 0%,transparent 100%);border-bottom:var(--strokeThin) solid var(--neutralStroke1);user-select:none; }
+.tb-logo { width:22px;height:22px;background:var(--brandFg1);border-radius:var(--radiusMedium);display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--neutralBg1); }
+.tb-title { font-size:var(--fontSizeBody1);font-weight:600; }
+.tb-tab { padding:4px 12px;border-radius:var(--radiusMedium);color:var(--neutralFg3);font-size:var(--fontSizeBody1);cursor:default; }
+.tb-tab.act { background:var(--brandFg1);color:var(--neutralBg1); }
+.main-row { flex:1;display:flex;overflow:hidden;min-height:200px; }
+.statusbar { height:36px;background:var(--neutralBg2);border-top:var(--strokeThin) solid var(--neutralStroke1);display:flex;align-items:center;padding:0 var(--spacingL);gap:var(--spacingM);flex-shrink:0; }
+.sb-item { display:flex;align-items:center;gap:var(--spacingS);color:var(--neutralFg2);font-size:var(--fontSizeCaption1); }
+.sb-dot { width:8px;height:8px;border-radius:50%;background:var(--successFg); flex-shrink:0; }
+.sb-sep { color:var(--neutralFg4); }
+
+/* ── Options ── */
+.options { display:flex;flex-direction:column;gap:var(--spacingS);margin-bottom:var(--spacingL); }
+.option { display:flex;align-items:flex-start;gap:var(--spacingM);padding:var(--spacingL);background:var(--neutralBg1);border:var(--strokeThin) solid var(--neutralStroke1);border-radius:var(--radiusLarge);cursor:pointer;transition:0.1s; }
+.option:hover { background:var(--neutralBg3);border-color:var(--neutralStroke2); }
+.option.selected { border-color:var(--brandFg1);background:rgba(71,158,245,0.06); }
+.letter { width:28px;height:28px;border-radius:var(--radiusMedium);background:var(--neutralBg4);color:var(--neutralFg3);display:flex;align-items:center;justify-content:center;font-weight:600;font-size:var(--fontSizeBody2);flex-shrink:0; }
+.option.selected .letter { background:var(--brandFg1);color:var(--neutralBg1); }
+.opt-body { flex:1; }
+.opt-title { font-weight:600;font-size:var(--fontSizeBody2);margin-bottom:2px; }
+.opt-desc { color:var(--neutralFg3);font-size:var(--fontSizeBody1);margin-bottom:var(--spacingS); }
+
+/* ── 对比 ── */
+.cmp-grid { display:grid;grid-template-columns:1fr 1fr 1fr;gap:var(--spacingS); }
+.cmp-card { background:var(--neutralBg1);border:var(--strokeThin) solid var(--neutralStroke1);border-radius:var(--radiusLarge);padding:var(--spacingM); }
+.cmp-ttl { font-weight:600;color:var(--brandFg1);font-size:var(--fontSizeBody1);margin-bottom:var(--spacingXS); }
+.cmp-row { font-size:var(--fontSizeBody1);padding:2px 0; }
+
+/* ── Gallery 网格 ── */
+.gallery { display:grid;grid-template-columns:repeat(4,1fr);gap:var(--spacingXS);padding:var(--spacingS);width:100%; }
+.gallery div { aspect-ratio:16/10;background:var(--neutralBg3);border-radius:var(--radiusMedium); }
+.gallery div:nth-child(2) { outline:2px solid var(--brandFg1);outline-offset:-2px; }
+.sidebar-cont { display:flex;flex-direction:column;gap:var(--spacingXS);padding:var(--spacingS);width:100%; }
+.sidebar-cont .grp { height:22px;background:var(--neutralBg3);border-radius:var(--radiusSmall); }
+.sidebar-cont .grp:first-child { background:var(--brandFg1);opacity:0.25; }
+.info-pane { padding:var(--spacingS);display:flex;flex-direction:column;gap:var(--spacingXS); }
+.info-pane div { height:16px;background:var(--neutralBg3);border-radius:var(--radiusSmall); }
+.info-pane div:first-child { width:70%; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="section">
+    <div class="section-label">📐 Library 模式布局方案</div>
+
+    <div class="options">
+      <!-- A: 两栏 -->
+      <div class="option" data-choice="a" onclick="toggleSelect(this)">
+        <div class="letter">A</div>
+        <div class="opt-body">
+          <div class="opt-title">两栏 · Filmstrip + Gallery</div>
+          <div class="opt-desc">左侧滤镜缩略图 + 分组树，右侧大图网格浏览，最大化浏览面积</div>
+          <div class="app-mock" style="border-radius:var(--radiusLarge);margin-top:var(--spacingS);">
+            <div class="titlebar" style="height:32px;">
+              <span class="tb-logo" style="width:18px;height:18px;font-size:9px;">◆</span>
+              <span class="tb-title" style="font-size:11px;">Photopipeline</span>
+              <span class="tb-tab act" style="font-size:10px;">Library</span>
+              <span class="tb-tab" style="font-size:10px;">Develop</span>
+              <span class="tb-tab" style="font-size:10px;">Batch</span>
+            </div>
+            <div class="main-row" style="min-height:120px;">
+              <div style="width:140px;background:var(--neutralBg1);border-right:var(--strokeThin) solid var(--neutralStroke1);padding:var(--spacingS);display:flex;flex-direction:column;gap:4px;">
+                <div style="display:flex;gap:3px;flex-wrap:wrap;">
+                  <div style="width:36px;height:26px;background:var(--neutralBg3);border-radius:3px;outline:2px solid var(--brandFg1);outline-offset:-1px;"></div>
+                  <div style="width:36px;height:26px;background:var(--neutralBg3);border-radius:3px;"></div>
+                  <div style="width:36px;height:26px;background:var(--neutralBg3);border-radius:3px;"></div>
+                </div>
+                <div style="border-top:1px solid var(--neutralStroke1);padding-top:4px;">
+                  <div style="height:10px;background:var(--neutralBg3);border-radius:2px;margin-bottom:3px;"></div>
+                  <div style="height:10px;background:var(--neutralBg3);border-radius:2px;"></div>
+                </div>
+              </div>
+              <div style="flex:1;padding:var(--spacingS);">
+                <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;">
+                  <div style="aspect-ratio:16/10;background:var(--neutralBg3);border-radius:3px;"></div>
+                  <div style="aspect-ratio:16/10;background:var(--neutralBg3);border-radius:3px;outline:2px solid var(--brandFg1);outline-offset:-2px;"></div>
+                  <div style="aspect-ratio:16/10;background:var(--neutralBg3);border-radius:3px;"></div>
+                  <div style="aspect-ratio:16/10;background:var(--neutralBg3);border-radius:3px;"></div>
+                  <div style="aspect-ratio:16/10;background:var(--neutralBg3);border-radius:3px;"></div>
+                  <div style="aspect-ratio:16/10;background:var(--neutralBg3);border-radius:3px;"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- B: 三栏 -->
+      <div class="option" data-choice="b" onclick="toggleSelect(this)">
+        <div class="letter">B</div>
+        <div class="opt-body">
+          <div class="opt-title">三栏 · Filmstrip + Gallery + Info</div>
+          <div class="opt-desc">右侧增加元信息面板，显示选中照片的 EXIF/直方图/评级等</div>
+          <div class="app-mock" style="border-radius:var(--radiusLarge);margin-top:var(--spacingS);">
+            <div class="titlebar" style="height:32px;">
+              <span class="tb-logo" style="width:18px;height:18px;font-size:9px;">◆</span>
+              <span class="tb-title" style="font-size:11px;">Photopipeline</span>
+              <span class="tb-tab act" style="font-size:10px;">Library</span>
+              <span class="tb-tab" style="font-size:10px;">Develop</span>
+              <span class="tb-tab" style="font-size:10px;">Batch</span>
+            </div>
+            <div class="main-row" style="min-height:120px;">
+              <div style="width:120px;background:var(--neutralBg1);border-right:var(--strokeThin) solid var(--neutralStroke1);padding:var(--spacingS);">
+                <div style="height:10px;background:var(--neutralBg3);border-radius:2px;margin-bottom:4px;"></div>
+                <div style="height:10px;background:var(--neutralBg3);border-radius:2px;margin-bottom:8px;"></div>
+                <div style="display:flex;gap:3px;flex-wrap:wrap;">
+                  <div style="width:30px;height:22px;background:var(--neutralBg3);border-radius:2px;"></div>
+                  <div style="width:30px;height:22px;background:var(--neutralBg3);border-radius:2px;"></div>
+                </div>
+              </div>
+              <div style="flex:1;padding:var(--spacingS);">
+                <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;">
+                  <div style="aspect-ratio:16/10;background:var(--neutralBg3);border-radius:3px;"></div>
+                  <div style="aspect-ratio:16/10;background:var(--neutralBg3);border-radius:3px;outline:2px solid var(--brandFg1);outline-offset:-2px;"></div>
+                  <div style="aspect-ratio:16/10;background:var(--neutralBg3);border-radius:3px;"></div>
+                </div>
+              </div>
+              <div style="width:140px;background:var(--neutralBg1);border-left:var(--strokeThin) solid var(--neutralStroke1);padding:var(--spacingS);">
+                <div style="height:8px;background:var(--neutralBg3);border-radius:2px;margin-bottom:4px;"></div>
+                <div style="height:6px;background:var(--neutralBg3);border-radius:2px;margin-bottom:8px;"></div>
+                <div style="height:40px;background:var(--neutralBg3);border-radius:3px;margin-bottom:8px;"></div>
+                <div style="height:8px;background:var(--neutralBg3);border-radius:2px;margin-bottom:3px;"></div>
+                <div style="height:8px;background:var(--neutralBg3);border-radius:2px;"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- C: 全屏沉浸 -->
+      <div class="option" data-choice="c" onclick="toggleSelect(this)">
+        <div class="letter">C</div>
+        <div class="opt-body">
+          <div class="opt-title">沉浸式浏览 · 侧栏可折叠</div>
+          <div class="opt-desc">Filmstrip 可折叠为窄条，Gallery 全屏展示，鼠标移到边缘展开</div>
+          <div class="app-mock" style="border-radius:var(--radiusLarge);margin-top:var(--spacingS);">
+            <div class="titlebar" style="height:32px;">
+              <span class="tb-logo" style="width:18px;height:18px;font-size:9px;">◆</span>
+              <span class="tb-title" style="font-size:11px;">Photopipeline</span>
+              <span class="tb-tab act" style="font-size:10px;">Library</span>
+              <span class="tb-tab" style="font-size:10px;">Develop</span>
+              <span class="tb-tab" style="font-size:10px;">Batch</span>
+            </div>
+            <div class="main-row" style="min-height:120px;">
+              <div style="width:8px;background:var(--neutralBg1);border-right:var(--strokeThin) solid var(--neutralStroke1);display:flex;align-items:center;justify-content:center;font-size:8px;color:var(--neutralFg4);cursor:pointer;">▸</div>
+              <div style="flex:1;padding:var(--spacingS);">
+                <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:4px;">
+                  <div style="aspect-ratio:16/10;background:var(--neutralBg3);border-radius:3px;"></div>
+                  <div style="aspect-ratio:16/10;background:var(--neutralBg3);border-radius:3px;outline:2px solid var(--brandFg1);outline-offset:-2px;"></div>
+                  <div style="aspect-ratio:16/10;background:var(--neutralBg3);border-radius:3px;"></div>
+                  <div style="aspect-ratio:16/10;background:var(--neutralBg3);border-radius:3px;"></div>
+                  <div style="aspect-ratio:16/10;background:var(--neutralBg3);border-radius:3px;"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-label">⚡ 快速对比</div>
+    <div class="cmp-grid">
+      <div class="cmp-card">
+        <div class="cmp-ttl">A · 两栏</div>
+        <div class="cmp-row" style="color:var(--successFg);">✅ 浏览面积大</div>
+        <div class="cmp-row" style="color:var(--successFg);">✅ 实现简单</div>
+        <div class="cmp-row">无元数据面板</div>
+      </div>
+      <div class="cmp-card">
+        <div class="cmp-ttl">B · 三栏</div>
+        <div class="cmp-row" style="color:var(--successFg);">✅ 信息丰富</div>
+        <div class="cmp-row" style="color:var(--warningFg);">⚠ 网格略小</div>
+        <div class="cmp-row">与 Develop 一致布局</div>
+      </div>
+      <div class="cmp-card">
+        <div class="cmp-ttl">C · 沉浸</div>
+        <div class="cmp-row" style="color:var(--successFg);">✅ 最大浏览面积</div>
+        <div class="cmp-row" style="color:var(--warningFg);">⚠ 侧栏需要展开</div>
+        <div class="cmp-row">边缘悬停交互</div>
+      </div>
+    </div>
+  </div>
+
+  <div style="padding:var(--spacingM) 0;border-top:var(--strokeThin) solid var(--neutralStroke1);">
+    <div style="font-size:var(--fontSizeCaption1);color:var(--neutralFg4);">在浏览器中点击选择方案，或在终端回复。</div>
+  </div>
+</div>
+</body></html>

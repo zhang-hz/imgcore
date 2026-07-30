@@ -1,5 +1,10 @@
 import { useCallback } from 'react';
 import { makeStyles } from '@fluentui/react-components';
+import {
+  Copy24Regular,
+  CopyArrowRight24Regular,
+  Save24Regular,
+} from '@fluentui/react-icons';
 import { usePipelineStore } from '../../stores/usePipelineStore';
 
 const useStyles = makeStyles({
@@ -41,6 +46,9 @@ export function PipelineToolbar() {
   const redo = usePipelineStore((s) => s.redo);
   const selectedNodeId = usePipelineStore((s) => s.selectedNodeId);
   const removeNode = usePipelineStore((s) => s.removeNode);
+  const copyNode = usePipelineStore((s) => s.copyNode);
+  const duplicateNode = usePipelineStore((s) => s.duplicateNode);
+  const saveGraph = usePipelineStore((s) => s.saveGraph);
   const validate = usePipelineStore((s) => s.validate);
   const pipelineState = usePipelineStore((s) => s.pipelineState);
 
@@ -51,6 +59,18 @@ export function PipelineToolbar() {
   const handleValidate = useCallback(() => {
     validate();
   }, [validate]);
+
+  const handleCopy = useCallback(() => {
+    if (selectedNodeId) copyNode(selectedNodeId);
+  }, [selectedNodeId, copyNode]);
+
+  const handleDuplicate = useCallback(() => {
+    if (selectedNodeId) duplicateNode(selectedNodeId, { x: 100, y: 100 });
+  }, [selectedNodeId, duplicateNode]);
+
+  const handleSave = useCallback(() => {
+    saveGraph();
+  }, [saveGraph]);
 
   // Use window events for zoom (ReactFlow doesn't expose zoom directly here)
   const handleZoomIn = () => window.dispatchEvent(new CustomEvent('imgcore:zoom-in'));
@@ -74,6 +94,29 @@ export function PipelineToolbar() {
         title="Delete (Del)"
       >
         ✕ Delete
+      </button>
+      <button
+        className={styles.btn}
+        onClick={handleCopy}
+        disabled={!selectedNodeId}
+        title="Copy (Ctrl+C)"
+      >
+        <Copy24Regular />
+      </button>
+      <button
+        className={styles.btn}
+        onClick={handleDuplicate}
+        disabled={!selectedNodeId}
+        title="Duplicate (Ctrl+D)"
+      >
+        <CopyArrowRight24Regular />
+      </button>
+      <button
+        className={styles.btn}
+        onClick={handleSave}
+        title="Save (Ctrl+S)"
+      >
+        <Save24Regular />
       </button>
       <span className={styles.separator} />
       <button className={styles.btn} onClick={handleValidate} title="Validate">

@@ -272,6 +272,69 @@ describe('usePipelineStore', () => {
     expect(usePipelineStore.getState().edges).toHaveLength(1);
     expect(usePipelineStore.getState().edges[0].id).toBe("edge-1");
   });
+
+  it("copyNode stores result in clipboard on success", async () => {
+    const fakeNode = { id: "node-1", op_id: "exposure", params: { exposure: 1.0 }, label: "Exposure", enabled: true, position: { x: 0, y: 0 } };
+    mockPipelineApi.copyNode.mockResolvedValue(fakeNode);
+
+    const result = await usePipelineStore.getState().copyNode("some-id");
+
+    expect(mockPipelineApi.copyNode).toHaveBeenCalledWith("some-id");
+    expect(result).toEqual(fakeNode);
+    expect(usePipelineStore.getState().clipboard).toEqual(fakeNode);
+  });
+
+  it("copyNode returns null on failure and leaves clipboard unchanged", async () => {
+    mockPipelineApi.copyNode.mockRejectedValue(new Error("API error"));
+    // Set clipboard to something first
+    usePipelineStore.setState({ clipboard: { previous: "data" } });
+
+    const result = await usePipelineStore.getState().copyNode("some-id");
+
+    expect(result).toBeNull();
+    // Clipboard should remain unchanged
+    expect(usePipelineStore.getState().clipboard).toEqual({ previous: "data" });
+  });
+
+  it("duplicateNode adds new node with offset and marks dirty", async () => {
+    const newNode = { id: "node-dup", type: "operator", position: { x: 200, y: 200 }, data: { opId: "exposure", params: {} } };
+    mockPipelineApi.duplicateNode.mockResolvedValue(newNode);
+    useAppStore.getState().setIsDirty(false);
+    expect(useAppStore.getState().isDirty).toBe(false);
+
+    await usePipelineStore.getState().duplicateNode("node-1", { x: 100, y: 100 });
+
+    expect(mockPipelineApi.duplicateNode).toHaveBeenCalledWith("node-1", { x: 100, y: 100 });
+    expect(usePipelineStore.getState().nodes).toContainEqual(newNode);
+    expect(useAppStore.getState().isDirty).toBe(true);
+  });
+
+  it("duplicateNode throws on API error and leaves nodes unchanged", async () => {
+    mockPipelineApi.duplicateNode.mockRejectedValue(new Error("API error"));
+    usePipelineStore.setState({ nodes: [{ id: "node-1", type: "operator", position: { x: 0, y: 0 }, data: { opId: "exposure", params: {} } }] });
+    const nodeCount = usePipelineStore.getState().nodes.length;
+
+    await expect(usePipelineStore.getState().duplicateNode("node-1", { x: 100, y: 100 })).rejects.toThrow("API error");
+
+    expect(usePipelineStore.getState().nodes).toHaveLength(nodeCount);
+  });
+
+  it("toggleNode calls API and updates local enabled state", async () => {
+    mockPipelineApi.toggleNode.mockResolvedValue(undefined);
+    useAppStore.getState().setIsDirty(false);
+    usePipelineStore.setState({
+      nodes: [{ id: "node-1", type: "operator", position: { x: 0, y: 0 }, data: { opId: "exposure", params: {}, enabled: true }, enabled: true }],
+    });
+    expect(useAppStore.getState().isDirty).toBe(false);
+
+    await usePipelineStore.getState().toggleNode("node-1", false);
+
+    expect(mockPipelineApi.toggleNode).toHaveBeenCalledWith("node-1", false);
+    const node = usePipelineStore.getState().nodes.find((n) => n.id === "node-1");
+    expect(node?.enabled).toBe(false);
+    expect(node?.data?.enabled).toBe(false);
+    expect(useAppStore.getState().isDirty).toBe(true);
+  });
 });
 
 describe('useSettingsStore', () => {

@@ -1,0 +1,196 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>PhotoPipeline — 布局方案</title>
+<style>
+:root {
+  --neutralBg1: #141414; --neutralBg2: #1f1f1f; --neutralBg3: #292929; --neutralBg4: #333333;
+  --neutralStroke1: #383838; --neutralStroke2: #4a4a4a;
+  --neutralFg1: #f5f5f5; --neutralFg2: #adadad; --neutralFg3: #6e6e6e; --neutralFg4: #505050;
+  --brandFg1: #479ef5; --successFg: #54b054; --dangerFg: #d13447; --warningFg: #d59900;
+  --radiusSmall: 2px; --radiusMedium: 4px; --radiusLarge: 8px; --radiusXLarge: 12px;
+  --strokeThin: 1px; --strokeThick: 2px;
+  --spacingXS: 4px; --spacingS: 8px; --spacingM: 12px; --spacingL: 16px; --spacingXL: 20px; --spacingXXL: 24px;
+  --fontFamily: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  --fontFamilyMono: 'Cascadia Code', 'Consolas', monospace;
+  --fontSizeCaption1: 10px; --fontSizeBody1: 12px; --fontSizeBody2: 13px;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:var(--fontFamily);font-size:var(--fontSizeBody1);color:var(--neutralFg1);background:var(--neutralBg1);padding:var(--spacingXL);min-height:100vh; }
+.page { max-width:1100px;margin:0 auto; }
+
+/* ── 参考 fluent_mainwindow.html ── */
+.sec-hdr { padding:var(--spacingS) var(--spacingL);font-size:var(--fontSizeCaption1);font-weight:600;color:var(--neutralFg3);text-transform:uppercase;letter-spacing:0.6px;border-bottom:var(--strokeThin) solid var(--neutralStroke1);display:flex;align-items:center;gap:var(--spacingS); }
+
+.btn { display:inline-flex;align-items:center;gap:var(--spacingS);padding:4px var(--spacingM);height:30px;border:var(--strokeThin) solid var(--neutralStroke1);background:var(--neutralBg2);color:var(--neutralFg1);border-radius:var(--radiusMedium);font-family:var(--fontFamily);font-size:var(--fontSizeBody1);cursor:pointer;white-space:nowrap;transition:all 0.1s;user-select:none; }
+.btn:hover { background:var(--neutralBg3); }
+.btn--p { background:var(--brandFg1);color:var(--neutralBg1);border-color:var(--brandFg1); }
+.btn--s { background:transparent;border-color:transparent;color:var(--neutralFg2); }
+.btn--s:hover { background:var(--neutralBg3);color:var(--neutralFg1); }
+
+/* ── 应用窗口 ── */
+.app-mock { width:100%;background:var(--neutralBg2);border-radius:var(--radiusXLarge);border:var(--strokeThin) solid var(--neutralStroke1);box-shadow:0 8px 32px rgba(0,0,0,0.5);display:flex;flex-direction:column;overflow:hidden;margin-bottom:var(--spacingL); }
+.titlebar { height:44px;display:flex;align-items:center;padding:0 var(--spacingL);gap:var(--spacingS);flex-shrink:0;background:linear-gradient(180deg,rgba(255,255,255,0.02) 0%,transparent 100%);border-bottom:var(--strokeThin) solid var(--neutralStroke1);user-select:none; }
+.tb-logo { width:22px;height:22px;background:var(--brandFg1);border-radius:var(--radiusMedium);display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--neutralBg1); }
+.tb-title { font-size:var(--fontSizeBody1);font-weight:600; }
+.tb-tab { padding:4px 12px;border-radius:var(--radiusMedium);color:var(--neutralFg3);font-size:var(--fontSizeBody1);cursor:default; }
+.tb-tab.act { background:var(--brandFg1);color:var(--neutralBg1); }
+.main-row { flex:1;display:flex;overflow:hidden;min-height:180px; }
+.sidebar { width:200px;display:flex;flex-direction:column;border-right:var(--strokeThin) solid var(--neutralStroke1);background:var(--neutralBg1);padding:var(--spacingS); }
+.content { flex:1;display:flex;flex-direction:column;background:var(--neutralBg2);padding:var(--spacingS); }
+.ct-canvas { flex:1;background:var(--neutralBg1);border-radius:var(--radiusLarge);border:var(--strokeThin) solid var(--neutralStroke1);display:flex;align-items:center;justify-content:center;color:var(--neutralFg4);font-size:var(--fontSizeCaption1);overflow:hidden; }
+.panel { width:300px;display:flex;flex-direction:column;border-left:var(--strokeThin) solid var(--neutralStroke1);background:var(--neutralBg2);padding:var(--spacingS); }
+.statusbar { height:36px;background:var(--neutralBg2);border-top:var(--strokeThin) solid var(--neutralStroke1);display:flex;align-items:center;padding:0 var(--spacingL);gap:var(--spacingM);flex-shrink:0; }
+.sb-item { display:flex;align-items:center;gap:var(--spacingS);color:var(--neutralFg2);font-size:var(--fontSizeCaption1); }
+.sb-dot { width:8px;height:8px;border-radius:50%;background:var(--successFg); flex-shrink:0; }
+.sb-sep { color:var(--neutralFg4); }
+.section { margin-bottom:var(--spacingXL); }
+.section-label { font-size:var(--fontSizeCaption1);font-weight:600;color:var(--neutralFg3);text-transform:uppercase;margin-bottom:var(--spacingM);letter-spacing:0.6px; }
+
+/* ── 使用 Helper 期望的 class 名 ── */
+.options { display:flex;flex-direction:column;gap:var(--spacingS);margin-bottom:var(--spacingL); }
+.option { display:flex;align-items:flex-start;gap:var(--spacingM);padding:var(--spacingL);background:var(--neutralBg1);border:var(--strokeThin) solid var(--neutralStroke1);border-radius:var(--radiusLarge);cursor:pointer;transition:0.1s; }
+.option:hover { background:var(--neutralBg3);border-color:var(--neutralStroke2); }
+.option.selected { border-color:var(--brandFg1);background:rgba(71,158,245,0.06); }
+.letter { width:28px;height:28px;border-radius:var(--radiusMedium);background:var(--neutralBg4);color:var(--neutralFg3);display:flex;align-items:center;justify-content:center;font-weight:600;font-size:var(--fontSizeBody2);flex-shrink:0; }
+.option.selected .letter { background:var(--brandFg1);color:var(--neutralBg1); }
+.opt-body { flex:1; }
+.opt-title { font-weight:600;font-size:var(--fontSizeBody2);margin-bottom:2px; }
+.opt-desc { color:var(--neutralFg3);font-size:var(--fontSizeBody1);margin-bottom:var(--spacingS); }
+.opt-bar { display:flex;gap:2px; }
+.opt-seg { padding:6px;border-radius:var(--radiusSmall);font-size:9px;text-align:center; }
+
+/* ── 对比网格 ── */
+.cmp-grid { display:grid;grid-template-columns:1fr 1fr 1fr;gap:var(--spacingS);margin-bottom:var(--spacingL); }
+.cmp-card { background:var(--neutralBg1);border:var(--strokeThin) solid var(--neutralStroke1);border-radius:var(--radiusLarge);padding:var(--spacingM); }
+.cmp-ttl { font-weight:600;color:var(--brandFg1);font-size:var(--fontSizeBody1);margin-bottom:var(--spacingXS); }
+.cmp-row { font-size:var(--fontSizeBody1);padding:2px 0; }
+
+.thumb { width:48px;height:34px;background:var(--neutralBg3);border-radius:var(--radiusMedium); }
+.thumb.sel { outline:2px solid var(--brandFg1);outline-offset:-1px; }
+.thumb-grid { display:flex;gap:var(--spacingXS);flex-wrap:wrap; }
+.h-bar { height:6px;background:var(--neutralBg4);border-radius:2px;margin-bottom:4px; }
+.h-bar--accent { height:6px;background:var(--brandFg1);opacity:0.4;border-radius:2px;margin-bottom:4px;width:60%; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="section">
+    <div class="section-label">📐 当前布局（参考设计）</div>
+    <div class="app-mock">
+      <div class="titlebar">
+        <span class="tb-logo">◆</span>
+        <span class="tb-title">Photopipeline</span>
+        <span class="tb-tab">Library</span>
+        <span class="tb-tab act">Develop</span>
+        <span class="tb-tab">Batch</span>
+        <span style="flex:1;"></span>
+        <span style="color:var(--neutralFg4);font-size:14px;">⚙</span>
+      </div>
+      <div class="main-row">
+        <div class="sidebar">
+          <div class="thumb-grid">
+            <span class="thumb sel"></span><span class="thumb"></span><span class="thumb"></span><span class="thumb"></span>
+          </div>
+          <div style="border-top:1px solid var(--neutralStroke1);padding-top:8px;margin-top:4px;">
+            <div style="font-size:9px;color:var(--neutralFg4);margin-bottom:4px;">FILMSTRIP · 272px</div>
+            <div style="font-size:9px;color:var(--neutralFg4);">Groups: 3</div>
+          </div>
+        </div>
+        <div class="content">
+          <div class="ct-canvas" style="margin-bottom:2px;">DAG Editor</div>
+          <div class="ct-canvas">Preview Canvas</div>
+        </div>
+        <div class="panel">
+          <div style="font-size:9px;color:var(--neutralFg4);margin-bottom:8px;">PANEL · 440px</div>
+          <div class="h-bar"></div>
+          <div class="h-bar"></div>
+          <div class="h-bar" style="width:80%;"></div>
+          <div style="border-top:1px solid var(--neutralStroke1);padding-top:8px;margin-top:4px;">
+            <div class="h-bar--accent"></div>
+            <div style="height:20px;background:var(--neutralBg4);border-radius:2px;margin-bottom:4px;"></div>
+            <div class="h-bar" style="width:50%;"></div>
+            <div style="height:20px;background:var(--neutralBg4);border-radius:2px;"></div>
+          </div>
+        </div>
+      </div>
+      <div class="statusbar">
+        <span class="sb-dot"></span><span class="sb-item">Backend Ready</span>
+        <span class="sb-sep">|</span><span class="sb-item">12 images</span>
+        <span style="flex:1;"></span>
+        <span class="sb-item">sRGB 32-bit</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-label">🎯 选择 Develop 布局方案</div>
+    <div class="options">
+      <div class="option" data-choice="a" onclick="toggleSelect(this)">
+        <div class="letter">A</div>
+        <div class="opt-body">
+          <div class="opt-title">保持当前三栏 · 优化比例</div>
+          <div class="opt-desc">Filmstrip | DAG+Preview | Plugin+Param，保持现有架构，调整默认比例和折叠逻辑</div>
+          <div class="opt-bar">
+            <div style="width:20%;background:var(--neutralBg4);border-radius:var(--radiusSmall);padding:6px;font-size:9px;text-align:center;">Filmstrip 20%</div>
+            <div style="flex:1;background:var(--neutralBg3);border-radius:var(--radiusSmall);padding:6px;font-size:9px;text-align:center;">DAG + Preview 45%</div>
+            <div style="width:35%;background:var(--neutralBg4);border-radius:var(--radiusSmall);padding:6px;font-size:9px;text-align:center;">Params 35%</div>
+          </div>
+        </div>
+      </div>
+      <div class="option" data-choice="b" onclick="toggleSelect(this)">
+        <div class="letter">B</div>
+        <div class="opt-body">
+          <div class="opt-title">双栏 + 浮动参数面板</div>
+          <div class="opt-desc">Filmstrip | DAG+Preview 全宽，参数面板为浮动覆盖层（类似 Figma）</div>
+          <div class="opt-bar">
+            <div style="width:18%;background:var(--neutralBg4);border-radius:var(--radiusSmall);padding:6px;font-size:9px;text-align:center;">Filmstrip 18%</div>
+            <div style="flex:1;background:var(--neutralBg3);border-radius:var(--radiusSmall);padding:6px;font-size:9px;text-align:center;">DAG + Preview 82%</div>
+          </div>
+        </div>
+      </div>
+      <div class="option" data-choice="c" onclick="toggleSelect(this)">
+        <div class="letter">C</div>
+        <div class="opt-body">
+          <div class="opt-title">可配置布局</div>
+          <div class="opt-desc">面板可拖拽重组、开启/关闭，用户自定义布局方案</div>
+          <div class="opt-bar">
+            <div style="width:20%;background:var(--neutralBg4);border:1px dashed var(--neutralStroke2);border-radius:var(--radiusSmall);padding:6px;font-size:9px;text-align:center;">Filmstrip</div>
+            <div style="flex:1;background:var(--neutralBg3);border-radius:var(--radiusSmall);padding:6px;font-size:9px;text-align:center;">Preview</div>
+            <div style="width:25%;background:var(--neutralBg4);border:1px dashed var(--neutralStroke2);border-radius:var(--radiusSmall);padding:6px;font-size:9px;text-align:center;">Params</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-label">⚡ 快速对比</div>
+    <div class="cmp-grid">
+      <div class="cmp-card">
+        <div class="cmp-ttl">A · 三栏优化</div>
+        <div class="cmp-row" style="color:var(--successFg);">✅ 实现成本最低</div>
+        <div class="cmp-row" style="color:var(--successFg);">✅ 用户习惯延续</div>
+        <div class="cmp-row">面板可折叠/展开</div>
+        <div class="cmp-row">默认比例可优化</div>
+      </div>
+      <div class="cmp-card">
+        <div class="cmp-ttl">B · 双栏浮动</div>
+        <div class="cmp-row" style="color:var(--successFg);">✅ 预览面积最大</div>
+        <div class="cmp-row" style="color:var(--successFg);">✅ 现代感强</div>
+        <div class="cmp-row" style="color:var(--warningFg);">⚠ 浮动层需打磨</div>
+        <div class="cmp-row" style="color:var(--warningFg);">⚠ 操作路径稍长</div>
+      </div>
+      <div class="cmp-card">
+        <div class="cmp-ttl">C · 可配置</div>
+        <div class="cmp-row" style="color:var(--warningFg);">⚠ 实现周期最长</div>
+        <div class="cmp-row" style="color:var(--warningFg);">⚠ 状态管理复杂</div>
+        <div class="cmp-row" style="color:var(--successFg);">✅ 终极灵活性</div>
+        <div class="cmp-row">差异化竞争力</div>
+      </div>
+    </div>
+  </div>
+
+  <div style="padding:var(--spacingM) 0;border-top:var(--strokeThin) solid var(--neutralStroke1);">
+    <div style="font-size:var(--fontSizeCaption1);color:var(--neutralFg4);">在浏览器中点击选择方案，或在终端回复。</div>
+  </div>
+</div>
+<!-- 无需自定义 toggleSelect，Helper 脚本自动处理 -->
+</body></html>

@@ -1,0 +1,295 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>PhotoPipeline — DAG Editor 设计</title>
+<style>
+:root {
+  --neutralBg1: #141414; --neutralBg2: #1f1f1f; --neutralBg3: #292929; --neutralBg4: #333333;
+  --neutralStroke1: #383838; --neutralStroke2: #4a4a4a;
+  --neutralFg1: #f5f5f5; --neutralFg2: #adadad; --neutralFg3: #6e6e6e; --neutralFg4: #505050;
+  --brandFg1: #479ef5; --successFg: #54b054; --dangerFg: #d13447; --warningFg: #d59900;
+  --radiusSmall: 2px; --radiusMedium: 4px; --radiusLarge: 8px; --radiusXLarge: 12px;
+  --strokeThin: 1px;
+  --spacingXS: 4px; --spacingS: 8px; --spacingM: 12px; --spacingL: 16px;
+  --fontFamily: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  --fontFamilyMono: 'Cascadia Code', 'Consolas', monospace;
+  --fontSizeCaption1: 10px; --fontSizeBody1: 12px;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:var(--fontFamily);font-size:var(--fontSizeBody1);color:var(--neutralFg1);background:var(--neutralBg1);padding:var(--spacingXL); }
+.page { max-width:1100px;margin:0 auto; }
+.h1 { font-size:18px;font-weight:600;margin-bottom:4px; }
+.section { margin-bottom:var(--spacingXXL); }
+.section-hdr { font-size:var(--fontSizeCaption1);font-weight:600;color:var(--neutralFg3);text-transform:uppercase;letter-spacing:0.6px;margin-bottom:var(--spacingM);padding-bottom:var(--spacingS);border-bottom:var(--strokeThin) solid var(--neutralStroke1);display:flex;align-items:center;gap:var(--spacingS); }
+
+/* ── Canvas ── */
+.canvas-mock { width:100%;background:var(--neutralBg2);border-radius:var(--radiusXLarge);border:var(--strokeThin) solid var(--neutralStroke1);overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,0.4);margin-bottom:var(--spacingM); }
+.ct-bar { display:flex;align-items:center;gap:4px;padding:6px 12px;border-bottom:var(--strokeThin) solid var(--neutralStroke1);background:var(--neutralBg2);flex-wrap:wrap; }
+.ct-canvas { position:relative;height:320px;background:var(--neutralBg1);background-image:linear-gradient(rgba(255,255,255,0.015) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,0.015) 1px,transparent 1px);background-size:32px 32px;overflow:hidden; }
+
+.btn { display:inline-flex;align-items:center;gap:4px;padding:4px 10px;height:28px;border:var(--strokeThin) solid var(--neutralStroke1);background:var(--neutralBg2);color:var(--neutralFg1);border-radius:var(--radiusMedium);font-family:var(--fontFamily);font-size:var(--fontSizeCaption1);cursor:pointer;white-space:nowrap; }
+.btn:hover { background:var(--neutralBg3); }
+.btn--p { background:var(--brandFg1);color:var(--neutralBg1);border-color:var(--brandFg1); }
+.btn--s { background:transparent;border-color:transparent;color:var(--neutralFg2); }
+.btn--s:hover { background:var(--neutralBg3);color:var(--neutralFg1); }
+.btn--xs { height:24px;padding:2px 8px;font-size:9px; }
+.sep { width:1px;height:20px;background:var(--neutralStroke1);margin:0 4px; }
+.status-txt { font-size:9px;color:var(--neutralFg4);margin-left:auto; }
+
+/* ── Node ── */
+.dnode { position:absolute;min-width:136px;background:var(--neutralBg2);border:1.5px solid var(--neutralStroke2);border-radius:var(--radiusLarge);padding:8px 14px 8px 18px;font-size:var(--fontSizeBody1);cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,0.3);z-index:2;transition:border-color 0.12s; }
+.dnode:hover { border-color:var(--neutralFg4); }
+.dnode.sel { border-color:var(--brandFg1);box-shadow:0 0 0 3px rgba(71,158,245,0.12),0 4px 16px rgba(0,0,0,0.4);z-index:5; }
+.dnode.disabled { opacity:0.4; }
+.dn-icon { width:10px;height:10px;border-radius:3px;display:inline-block;margin-right:6px;vertical-align:middle; }
+.dn-name { font-weight:600;font-size:var(--fontSizeBody1); }
+.dn-type { font-size:9px;color:var(--neutralFg4);margin-top:2px;padding-left:16px; }
+.dn-badge { position:absolute;right:8px;top:8px;font-size:7px;background:rgba(71,158,245,0.12);color:var(--brandFg1);padding:1px 6px;border-radius:var(--radiusSmall); }
+.dn-status { position:absolute;right:8px;bottom:8px;width:7px;height:7px;border-radius:50%; }
+.dn-status.ok { background:var(--successFg); }
+.dn-status.proc { background:var(--brandFg1);animation:pulse 1s infinite; }
+.dn-status.err { background:var(--dangerFg); }
+.dport { position:absolute;width:12px;height:12px;border-radius:3px;z-index:6;cursor:crosshair; }
+.dport--o { right:-6px;top:50%;transform:translateY(-50%);background:var(--neutralBg2);border:2px solid var(--brandFg1); }
+.dport--i { left:-6px;top:50%;transform:translateY(-50%);background:var(--neutralBg2);border:2px solid var(--successFg); }
+.dport--o:hover,.dport--i:hover { transform:translateY(-50%) scale(1.2); }
+
+/* ── Edge SVG ── */
+.edge-layer { position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:1; }
+.edge-layer path { stroke:var(--brandFg1);stroke-width:2.5;fill:none;opacity:0.55;stroke-linecap:round; }
+.edge-layer path.proc { stroke-dasharray:6 3;animation:dash 0.8s linear infinite; }
+@keyframes dash { to { stroke-dashoffset:-9; } }
+@keyframes pulse { 50% { opacity:0.3; } }
+
+/* ── MiniMap ── */
+.minimap { position:absolute;bottom:12px;right:12px;width:130px;height:80px;background:rgba(0,0,0,0.5);border:1px solid var(--neutralStroke1);border-radius:5px;z-index:10; }
+.mm-vp { position:absolute;border:1px solid var(--brandFg1);background:rgba(71,158,245,0.06);border-radius:1px; }
+.mm-node { position:absolute;width:16px;height:10px;border-radius:2px;background:var(--neutralBg4); }
+
+/* ── Context menu ── */
+.cmenu { position:absolute;top:60px;right:20px;background:var(--neutralBg3);border:1px solid var(--neutralStroke1);border-radius:6px;padding:4px;min-width:160px;z-index:20;box-shadow:0 8px 30px rgba(0,0,0,0.6); }
+.cmenu .mi { padding:6px 12px;border-radius:4px;cursor:pointer;font-size:var(--fontSizeBody1);display:flex;align-items:center;gap:8px;color:var(--neutralFg2); }
+.cmenu .mi:hover { background:rgba(71,158,245,0.08);color:var(--neutralFg1); }
+.cmenu .mi.danger:hover { background:rgba(209,52,71,0.10);color:var(--dangerFg); }
+.cmenu .sep { height:1px;background:var(--neutralStroke1);margin:3px 6px; }
+
+.spec-grid { display:grid;grid-template-columns:1fr 1fr;gap:var(--spacingS); }
+.spec-card { background:var(--neutralBg1);border:var(--strokeThin) solid var(--neutralStroke1);border-radius:var(--radiusLarge);padding:var(--spacingM); }
+.spec-ttl { font-weight:600;color:var(--brandFg1);font-size:var(--fontSizeBody1);margin-bottom:var(--spacingS);padding-bottom:var(--spacingXS);border-bottom:1px solid var(--neutralStroke1); }
+.spec-row { display:flex;justify-content:space-between;padding:3px 0;font-size:var(--fontSizeBody1); }
+.spec-lbl { color:var(--neutralFg3); }
+.spec-val { color:var(--neutralFg1);font-family:var(--fontFamilyMono);font-size:var(--fontSizeCaption1); }
+
+.state-table { width:100%;border-collapse:collapse;font-size:var(--fontSizeBody1); }
+.state-table th { background:var(--neutralBg3);padding:6px 12px;text-align:left;font-weight:600;color:var(--neutralFg2); }
+.state-table td { padding:6px 12px;border-top:1px solid var(--neutralStroke1);color:var(--neutralFg2); }
+.state-table td:first-child { color:var(--neutralFg1);font-weight:500; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="h1">DAG Editor 视觉设计</div>
+  <p style="color:var(--neutralFg3);margin-bottom:var(--spacingXXL);font-size:var(--fontSizeBody1);">中央内容区 · 管线编辑器 · 节点+边+MiniMap+工具栏</p>
+
+  <!-- ===== 完整渲染 ===== -->
+  <div class="section">
+    <div class="section-hdr">完整渲染 · 运行中状态</div>
+    <div class="canvas-mock">
+      <div class="ct-bar">
+        <span style="font-size:var(--fontSizeCaption1);font-weight:600;color:var(--neutralFg3);text-transform:uppercase;letter-spacing:0.6px;white-space:nowrap;">Pipeline</span>
+        <span class="sep"></span>
+        <button class="btn btn--s" style="font-size:8px;">↩ Undo</button>
+        <button class="btn btn--s" style="font-size:8px;">↪ Redo</button>
+        <button class="btn btn--s" style="font-size:8px;">✕ Delete</button>
+        <span class="sep"></span>
+        <button class="btn btn--s">✓ Validate</button>
+        <button class="btn btn--s">⊞ Auto Layout</button>
+        <span class="sep"></span>
+        <button class="btn btn--s" style="padding:4px;min-width:28px;">🔍+</button>
+        <button class="btn btn--s" style="padding:4px;min-width:28px;">🔍−</button>
+        <button class="btn btn--s" style="font-size:8px;">⊞ Fit</button>
+        <span class="status-txt">Zoom: 120%</span>
+      </div>
+      <div class="ct-canvas">
+        <!-- SVG Edges -->
+        <svg class="edge-layer" xmlns="http://www.w3.org/2000/svg">
+          <path d="M 270,95 L 300,95 Q 330,95 330,155 L 330,195 Q 330,230 370,230"/>
+          <path d="M 270,95 L 300,95 Q 330,95 330,335 L 330,370 370,370"/>
+          <path d="M 540,230 L 570,230 Q 600,230 600,150 L 600,120 640,120" class="proc"/>
+          <path d="M 540,230 L 600,230 Q 630,230 630,310 L 630,320 640,320"/>
+          <path d="M 540,370 L 600,370 Q 630,370 630,320"/>
+        </svg>
+
+        <!-- Node: raw_input -->
+        <div class="dnode" style="left:104px;top:64px;">
+          <span class="dn-badge">auto · 3 files</span>
+          <div><span class="dn-icon" style="background:#ef4444;"></span><span class="dn-name">raw_input</span></div>
+          <div class="dn-type">Input</div>
+          <div class="dport dport--o"></div>
+          <span class="dn-status ok"></span>
+        </div>
+
+        <!-- Node: transform (selected) -->
+        <div class="dnode sel" style="left:370px;top:200px;">
+          <div><span class="dn-icon" style="background:#06b6d4;"></span><span class="dn-name">transform</span></div>
+          <div class="dn-type">Transform</div>
+          <div class="dport dport--i"></div>
+          <div class="dport dport--o"></div>
+          <span class="dn-status ok"></span>
+        </div>
+
+        <!-- Node: colorspace -->
+        <div class="dnode" style="left:370px;top:340px;border-color:rgba(139,92,246,0.4);">
+          <div><span class="dn-icon" style="background:#8b5cf6;"></span><span class="dn-name">colorspace</span></div>
+          <div class="dn-type">Color</div>
+          <div class="dport dport--i"></div>
+          <div class="dport dport--o"></div>
+          <span class="dn-status ok"></span>
+        </div>
+
+        <!-- Node: ai_denoise -->
+        <div class="dnode" style="left:640px;top:90px;border-color:rgba(168,85,247,0.4);">
+          <div><span class="dn-icon" style="background:#a855f7;"></span><span class="dn-name">ai_denoise</span></div>
+          <div class="dn-type">Enhance</div>
+          <div class="dport dport--i"></div>
+          <div class="dport dport--o"></div>
+          <span class="dn-status proc"></span>
+        </div>
+
+        <!-- Node: jxl_encoder -->
+        <div class="dnode" style="left:640px;top:290px;border-color:rgba(249,115,22,0.4);">
+          <div><span class="dn-icon" style="background:#f97316;"></span><span class="dn-name">jxl_encoder</span></div>
+          <div class="dn-type">Export</div>
+          <div class="dport dport--i"></div>
+          <span class="dn-status ok"></span>
+        </div>
+
+        <!-- MiniMap -->
+        <div class="minimap">
+          <div class="mm-vp" style="left:8%;top:6%;width:76%;height:56%;"></div>
+          <div class="mm-node" style="left:8%;top:10%;"></div>
+          <div class="mm-node" style="left:38%;top:42%;"></div>
+          <div class="mm-node" style="left:68%;top:18%;"></div>
+        </div>
+
+        <!-- Context Menu -->
+        <div class="cmenu" style="display:none;">
+          <div class="mi">✏️ Rename</div>
+          <div class="mi">📋 Copy</div>
+          <div class="mi">📄 Duplicate</div>
+          <div class="sep"></div>
+          <div class="mi">✓ Validate</div>
+          <div class="mi">⏸ Disable</div>
+          <div class="sep"></div>
+          <div class="mi danger">🗑 Delete</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 规格 ===== -->
+  <div class="section">
+    <div class="section-hdr">规格</div>
+    <div class="spec-grid">
+      <div class="spec-card">
+        <div class="spec-ttl">DAG 画布</div>
+        <div class="spec-row"><span class="spec-lbl">背景</span><span class="spec-val">--neutralBg1 (#141414)</span></div>
+        <div class="spec-row"><span class="spec-lbl">网格</span><span class="spec-val">32×32px, rgba(255,255,255,0.015)</span></div>
+        <div class="spec-row"><span class="spec-lbl">交互</span><span class="spec-val">缩放/平移/框选/拖放</span></div>
+        <div class="spec-row"><span class="spec-lbl">分隔</span><span class="spec-val">位于 Content 上方，与 Preview 可拖拽分割</span></div>
+      </div>
+      <div class="spec-card">
+        <div class="spec-ttl">工具栏（含标题 + DAG 功能）</div>
+        <div class="spec-row"><span class="spec-lbl">内边距</span><span class="spec-val">6px 12px</span></div>
+        <div class="spec-row"><span class="spec-lbl">标题</span><span class="spec-val">"PIPELINE" 大写, 同一行, 与操作按钮用 ┃ 分隔</span></div>
+        <div class="spec-row"><span class="spec-lbl">编辑</span><span class="spec-val">↩ Undo / ↪ Redo / ✕ Delete</span></div>
+        <div class="spec-row"><span class="spec-lbl">验证与布局</span><span class="spec-val">✓ Validate / ⊞ Auto Layout</span></div>
+        <div class="spec-row"><span class="spec-lbl">缩放</span><span class="spec-val">🔍+ / 🔍− / ⊞ Fit</span></div>
+        <div class="spec-row"><span class="spec-lbl">状态文字</span><span class="spec-val">"Zoom: 120%" 右对齐</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== DagNode 规格 ===== -->
+  <div class="section">
+    <div class="section-hdr">DagNode · 节点</div>
+    <div class="spec-grid">
+      <div class="spec-card">
+        <div class="spec-ttl">尺寸与样式</div>
+        <div class="spec-row"><span class="spec-lbl">最小宽度</span><span class="spec-val">136px</span></div>
+        <div class="spec-row"><span class="spec-lbl">内边距</span><span class="spec-val">8px 14px 8px 18px</span></div>
+        <div class="spec-row"><span class="spec-lbl">圆角</span><span class="spec-val">8px (--radiusLarge)</span></div>
+        <div class="spec-row"><span class="spec-lbl">默认边框</span><span class="spec-val">1.5px solid --neutralStroke2</span></div>
+        <div class="spec-row"><span class="spec-lbl">选中边框</span><span class="spec-val">1.5px solid --brandFg1 + 3px 外发光</span></div>
+        <div class="spec-row"><span class="spec-lbl">禁用</span><span class="spec-val">opacity: 0.4</span></div>
+      </div>
+      <div class="spec-card">
+        <div class="spec-ttl">内部元素</div>
+        <div class="spec-row"><span class="spec-lbl">图标点</span><span class="spec-val">10×10px, 类别色, 圆角 3px</span></div>
+        <div class="spec-row"><span class="spec-lbl">名称</span><span class="spec-val">12px / font-weight 600</span></div>
+        <div class="spec-row"><span class="spec-lbl">类型</span><span class="spec-val">9px, --neutralFg4, 缩进</span></div>
+        <div class="spec-row"><span class="spec-lbl">Badge</span><span class="spec-val">右上角 7px, blue 12% bg</span></div>
+        <div class="spec-row"><span class="spec-lbl">状态点</span><span class="spec-val">右下角 7×7px 圆点</span></div>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:var(--spacingM);margin-top:var(--spacingM);">
+      <div class="spec-card" style="flex:1;">
+        <div class="spec-ttl">端口 (Port)</div>
+        <div class="spec-row"><span class="spec-lbl">输入端口</span><span class="spec-val">左侧, 2px solid --successFg, 12×12px</span></div>
+        <div class="spec-row"><span class="spec-lbl">输出端口</span><span class="spec-val">右侧, 2px solid --brandFg1, 12×12px</span></div>
+        <div class="spec-row"><span class="spec-lbl">悬停</span><span class="spec-val">scale(1.2), cursor: crosshair</span></div>
+      </div>
+      <div class="spec-card" style="flex:1;">
+        <div class="spec-ttl">状态指示</div>
+        <div class="spec-row"><span class="spec-lbl">✅ 成功</span><span class="spec-val">绿点 --successFg</span></div>
+        <div class="spec-row"><span class="spec-lbl">🔄 计算中</span><span class="spec-val">蓝点 + 脉冲动画</span></div>
+        <div class="spec-row"><span class="spec-lbl">❌ 错误</span><span class="spec-val">红点 --dangerFg</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== MiniMap ===== -->
+  <div class="section">
+    <div class="section-hdr">MiniMap</div>
+    <div class="spec-grid">
+      <div class="spec-card">
+        <div class="spec-ttl">规格</div>
+        <div class="spec-row"><span class="spec-lbl">尺寸</span><span class="spec-val">130×80px</span></div>
+        <div class="spec-row"><span class="spec-lbl">位置</span><span class="spec-val">画布右下角, bottom 12px, right 12px</span></div>
+        <div class="spec-row"><span class="spec-lbl">背景</span><span class="spec-val">rgba(0,0,0,0.5)</span></div>
+        <div class="spec-row"><span class="spec-lbl">边框</span><span class="spec-val">1px solid --neutralStroke1</span></div>
+        <div class="spec-row"><span class="spec-lbl">视口框</span><span class="spec-val">1px solid --brandFg1, 6% bg</span></div>
+      </div>
+      <div class="spec-card">
+        <div class="spec-ttl">功能</div>
+        <div class="spec-row"><span class="spec-lbl">节点缩略</span><span class="spec-val">16×10px 矩形, --neutralBg4</span></div>
+        <div class="spec-row"><span class="spec-lbl">拖拽</span><span class="spec-val">拖拽视口框可平移 DAG 画布</span></div>
+        <div class="spec-row"><span class="spec-lbl">点击</span><span class="spec-val">点击 MiniMap 区域跳转到对应位置</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 状态矩阵 ===== -->
+  <div class="section">
+    <div class="section-hdr">状态矩阵</div>
+    <div style="background:var(--neutralBg1);border:var(--strokeThin) solid var(--neutralStroke1);border-radius:var(--radiusLarge);overflow:hidden;">
+      <table class="state-table">
+        <tr><th>状态</th><th>触发条件</th><th>UI 表现</th></tr>
+        <tr><td>空画布</td><td>无节点</td><td>"Drag plugins here" 占位提示</td></tr>
+        <tr><td>编辑</td><td>拖拽/连线/选择</td><td>节点正常显示，选中节点蓝色高亮</td></tr>
+        <tr><td>节点选中</td><td>单击节点</td><td>蓝色边框 + 3px 外发光 + 右侧面板显示参数</td></tr>
+        <tr><td>多选</td><td>框选 / Ctrl+单击</td><td>多节点蓝色边框</td></tr>
+        <tr><td>计算中</td><td>点击 Run</td><td>节点状态点脉冲动画 + 边虚线流动</td></tr>
+        <tr><td>计算完成</td><td>管线执行完毕</td><td>所有节点绿点，预览更新</td></tr>
+        <tr><td>计算错误</td><td>节点处理失败</td><td>错误节点红点 + 右侧面板错误信息</td></tr>
+        <tr><td>节点禁用</td><td>右键 → Disable</td><td>节点 opacity 0.4</td></tr>
+        <tr><td>拖入中</td><td>从 PluginBrowser 拖拽</td><td>画布高亮 + 虚线 Drop 区域</td></tr>
+        <tr><td>右键菜单</td><td>右键单击节点/画布</td><td>弹出上下文菜单</td></tr>
+        <tr><td>验证失败</td><td>管线不完整</td><td>Validate 按钮变红 + 状态文字提示</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div style="padding:var(--spacingM) 0;border-top:var(--strokeThin) solid var(--neutralStroke1);text-align:center;color:var(--neutralFg4);font-size:var(--fontSizeBody1);">
+    DAG Editor 设计 Rev 1.0 · 请确认
+  </div>
+</div>
+</body></html>

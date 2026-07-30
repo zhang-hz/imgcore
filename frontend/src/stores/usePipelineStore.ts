@@ -16,6 +16,7 @@ export interface PipelineState {
   pipelineName: string;
   undoStack: Array<{ nodes: PipelineNode[]; edges: PipelineEdge[] }>;
   redoStack: Array<{ nodes: PipelineNode[]; edges: PipelineEdge[] }>;
+  clipboard: Record<string, unknown> | null;
 
   setNodes: (nodes: PipelineNode[]) => void;
   setEdges: (edges: PipelineEdge[]) => void;
@@ -99,6 +100,7 @@ export const usePipelineStore = create<PipelineState>()(
       pipelineName: 'Untitled',
       undoStack: [],
       redoStack: [],
+      clipboard: null,
 
       // --- V1 methods ---
       setNodes: (nodes) => { set((s) => { s.nodes = nodes; }); markDirty(); },
@@ -278,7 +280,9 @@ export const usePipelineStore = create<PipelineState>()(
 
       copyNode: async (id) => {
         try {
-          return await pipelineApi.copyNode(id);
+          const result = await pipelineApi.copyNode(id);
+          set((s) => { s.clipboard = result as Record<string, unknown> | null; });
+          return result;
         } catch {
           return null;
         }

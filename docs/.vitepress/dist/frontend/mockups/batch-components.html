@@ -1,0 +1,320 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>PhotoPipeline — Batch Components 设计</title>
+<style>
+:root {
+  --neutralBg1: #141414; --neutralBg2: #1f1f1f; --neutralBg3: #292929; --neutralBg4: #333333;
+  --neutralStroke1: #383838; --neutralStroke2: #4a4a4a;
+  --neutralFg1: #f5f5f5; --neutralFg2: #adadad; --neutralFg3: #6e6e6e; --neutralFg4: #505050;
+  --brandFg1: #479ef5; --successFg: #54b054; --dangerFg: #d13447; --warningFg: #d59900;
+  --radiusSmall: 2px; --radiusMedium: 4px; --radiusLarge: 8px; --radiusXLarge: 12px;
+  --strokeThin: 1px;
+  --spacingXS: 4px; --spacingS: 8px; --spacingM: 12px; --spacingL: 16px; --spacingXL: 20px;
+  --fontFamily: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  --fontFamilyMono: 'Cascadia Code', 'Consolas', monospace;
+  --fontSizeCaption1: 10px; --fontSizeBody1: 12px; --fontSizeBody2: 13px;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:var(--fontFamily);font-size:var(--fontSizeBody1);color:var(--neutralFg1);background:var(--neutralBg1);padding:var(--spacingXL); }
+.page { max-width:1100px;margin:0 auto; }
+.h1 { font-size:18px;font-weight:600;margin-bottom:4px; }
+.section { margin-bottom:var(--spacingXXL); }
+.section-hdr { font-size:var(--fontSizeCaption1);font-weight:600;color:var(--neutralFg3);text-transform:uppercase;letter-spacing:0.6px;margin-bottom:var(--spacingM);padding-bottom:var(--spacingS);border-bottom:var(--strokeThin) solid var(--neutralStroke1);display:flex;align-items:center;gap:var(--spacingS); }
+
+/* ── App Mock ── */
+.app-mock { width:100%;background:var(--neutralBg2);border-radius:var(--radiusXLarge);border:var(--strokeThin) solid var(--neutralStroke1);box-shadow:0 4px 16px rgba(0,0,0,0.4);overflow:hidden;margin-bottom:var(--spacingM); }
+.titlebar { height:36px;display:flex;align-items:center;padding:0 var(--spacingL);gap:var(--spacingS);background:linear-gradient(180deg,rgba(255,255,255,0.02) 0%,transparent 100%);border-bottom:var(--strokeThin) solid var(--neutralStroke1); }
+.tb-tab { padding:2px 12px;border-radius:var(--radiusSmall);font-size:10px;color:var(--neutralFg3); }
+.tb-tab.act { background:var(--brandFg1);color:var(--neutralBg1);font-weight:500; }
+.main-row { flex:1;display:flex;overflow:hidden;min-height:320px; }
+
+/* ── Header ── */
+.col-hdr { height:32px;display:flex;align-items:center;padding:0 var(--spacingL);font-size:var(--fontSizeCaption1);font-weight:600;color:var(--neutralFg3);text-transform:uppercase;letter-spacing:0.6px;border-bottom:var(--strokeThin) solid var(--neutralStroke1);background:var(--neutralBg2); }
+.col-hdr .cnt { margin-left:auto;font-size:9px;color:var(--neutralFg4);font-weight:400;text-transform:none;letter-spacing:0; }
+
+/* ── Buttons ── */
+.btn { display:inline-flex;align-items:center;gap:4px;padding:4px 10px;height:28px;border:var(--strokeThin) solid var(--neutralStroke1);background:var(--neutralBg2);color:var(--neutralFg1);border-radius:var(--radiusMedium);font-family:var(--fontFamily);font-size:var(--fontSizeCaption1);cursor:pointer;white-space:nowrap; }
+.btn:hover { background:var(--neutralBg3); }
+.btn--p { background:var(--brandFg1);color:var(--neutralBg1);border-color:var(--brandFg1); }
+.btn--s { background:transparent;border-color:transparent;color:var(--neutralFg2); }
+.btn--s:hover { background:var(--neutralBg3);color:var(--neutralFg1); }
+.btn--xs { height:24px;padding:2px 8px;font-size:9px; }
+.btn--d { border-color:var(--dangerFg);color:var(--dangerFg);background:transparent; }
+.btn--d:hover { background:rgba(209,52,71,0.08); }
+
+/* ── Queue ── */
+.queue-list { flex:1;overflow-y:auto;padding:var(--spacingXS); }
+.q-item { display:flex;align-items:center;gap:var(--spacingS);padding:6px var(--spacingS);margin:1px 0;border:1px solid transparent;border-radius:var(--radiusMedium);cursor:pointer; }
+.q-item:hover { background:var(--neutralBg3); }
+.q-item.cur { background:rgba(71,158,245,0.06);border-color:var(--brandFg1); }
+.q-dot { width:7px;height:7px;border-radius:50%;flex-shrink:0; }
+.q-name { flex:1;font-size:var(--fontSizeBody1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
+.q-bar { width:44px;height:4px;background:var(--neutralBg4);border-radius:2px;overflow:hidden; }
+.q-bar .fill { height:100%;border-radius:2px;transition:width 0.3s; }
+.q-stat { font-size:8px;color:var(--neutralFg4);min-width:16px;text-align:right; }
+
+/* ── Progress ── */
+.progress-section { padding:var(--spacingM) var(--spacingL); }
+.progress-track { height:5px;background:var(--neutralBg4);border-radius:3px;overflow:hidden;margin-bottom:8px; }
+.progress-track .fill { height:100%;background:linear-gradient(90deg,var(--brandFg1),var(--successFg));border-radius:3px;transition:width 0.5s; }
+
+.stat-cards { display:flex;gap:var(--spacingS);margin-bottom:12px; }
+.stat-card { flex:1;background:var(--neutralBg1);border-radius:var(--radiusMedium);padding:var(--spacingS);text-align:center; }
+.stat-card .val { font-size:var(--fontSizeBody2);font-weight:600; }
+.stat-card .lbl { font-size:7px;color:var(--neutralFg4);margin-top:2px; }
+
+/* ── Timeline ── */
+.timeline { position:relative;padding:var(--spacingS) 0;flex:1;overflow-y:auto;max-height:140px; }
+.timeline::before { content:'';position:absolute;left:6px;top:0;bottom:0;width:1px;background:var(--neutralStroke1); }
+.tl-item { display:flex;gap:var(--spacingS);padding:3px 0;position:relative;font-size:9px; }
+.tl-dot { width:7px;height:7px;border-radius:50%;flex-shrink:0;margin-top:2px;z-index:1; }
+.tl-time { width:48px;color:var(--neutralFg4);flex-shrink:0;font-family:var(--fontFamilyMono);font-size:8px; }
+.tl-text { flex:1;color:var(--neutralFg2); }
+
+/* ── Params ── */
+.param-section { padding:var(--spacingM) var(--spacingL); }
+.param-row { display:flex;align-items:center;gap:var(--spacingS);margin-bottom:var(--spacingM); }
+.param-lbl { width:80px;text-align:right;font-size:var(--fontSizeBody1);color:var(--neutralFg2);flex-shrink:0; }
+.param-ctrl { flex:1;height:28px;background:var(--neutralBg1);border:1px solid var(--neutralStroke1);border-radius:var(--radiusMedium);padding:0 8px;display:flex;align-items:center;color:var(--neutralFg1);font-size:var(--fontSizeBody1); }
+.param-ctrl select { width:100%;background:transparent;border:none;color:var(--neutralFg1);font-family:var(--fontFamily);font-size:var(--fontSizeBody1);outline:none; }
+
+.spec-grid { display:grid;grid-template-columns:1fr 1fr;gap:var(--spacingS); }
+.spec-card { background:var(--neutralBg1);border:var(--strokeThin) solid var(--neutralStroke1);border-radius:var(--radiusLarge);padding:var(--spacingM); }
+.spec-ttl { font-weight:600;color:var(--brandFg1);font-size:var(--fontSizeBody1);margin-bottom:var(--spacingS);padding-bottom:var(--spacingXS);border-bottom:1px solid var(--neutralStroke1); }
+.spec-row { display:flex;justify-content:space-between;padding:3px 0;font-size:var(--fontSizeBody1); }
+.spec-lbl { color:var(--neutralFg3); }
+.spec-val { color:var(--neutralFg1);font-family:var(--fontFamilyMono);font-size:var(--fontSizeCaption1); }
+
+.state-table { width:100%;border-collapse:collapse;font-size:var(--fontSizeBody1); }
+.state-table th { background:var(--neutralBg3);padding:6px 12px;text-align:left;font-weight:600;color:var(--neutralFg2); }
+.state-table td { padding:6px 12px;border-top:1px solid var(--neutralStroke1);color:var(--neutralFg2); }
+.state-table td:first-child { color:var(--neutralFg1);font-weight:500; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="h1">Batch Components 视觉设计</div>
+  <p style="color:var(--neutralFg3);margin-bottom:var(--spacingXXL);font-size:var(--fontSizeBody1);">批处理视图 · 三栏：队列 + 进度 + 批处理参数</p>
+
+  <!-- ===== 完整 Batch 视图 ===== -->
+  <div class="section">
+    <div class="section-hdr">完整渲染 · 处理中状态</div>
+    <div class="app-mock">
+      <div class="titlebar">
+        <span style="color:var(--brandFg1);font-weight:600;font-size:11px;">◆</span>
+        <span style="font-weight:600;font-size:10px;color:var(--neutralFg1);">PhotoPipeline</span>
+        <span class="tb-tab">Library</span>
+        <span class="tb-tab">Develop</span>
+        <span class="tb-tab act">Batch</span>
+      </div>
+
+      <div class="main-row">
+        <!-- ====== 左：队列 ====== -->
+        <div style="width:35%;background:var(--neutralBg1);border-right:var(--strokeThin) solid var(--neutralStroke1);display:flex;flex-direction:column;">
+          <div class="col-hdr">Queue<span class="cnt">6 files</span></div>
+
+          <div class="queue-list">
+            <div class="q-item cur">
+              <span class="q-dot" style="background:var(--brandFg1);"></span>
+              <span class="q-name">DSC_0034.ARW</span>
+              <div class="q-bar"><div class="fill" style="width:68%;background:linear-gradient(90deg,var(--brandFg1),var(--successFg));"></div></div>
+              <span class="q-stat">68%</span>
+            </div>
+            <div class="q-item">
+              <span class="q-dot" style="background:var(--successFg);"></span>
+              <span class="q-name">PANO_001.DNG</span>
+              <div class="q-bar"><div class="fill" style="width:100%;background:var(--successFg);"></div></div>
+              <span class="q-stat" style="color:var(--successFg);">✓</span>
+            </div>
+            <div class="q-item">
+              <span class="q-dot" style="background:var(--dangerFg);"></span>
+              <span class="q-name">IMG_8821.CR3</span>
+              <div class="q-bar"><div class="fill" style="width:100%;background:var(--dangerFg);"></div></div>
+              <span class="q-stat" style="color:var(--dangerFg);">✗</span>
+            </div>
+            <div class="q-item">
+              <span class="q-dot" style="background:var(--neutralFg4);"></span>
+              <span class="q-name">night_012.NEF</span>
+              <div class="q-bar"><div class="fill" style="width:0%;"></div></div>
+            </div>
+            <div class="q-item">
+              <span class="q-dot" style="background:var(--neutralFg4);"></span>
+              <span class="q-name">macro_03.RAF</span>
+              <div class="q-bar"><div class="fill" style="width:0%;"></div></div>
+            </div>
+            <div class="q-item">
+              <span class="q-dot" style="background:var(--neutralFg4);"></span>
+              <span class="q-name">city_01.HIF</span>
+              <div class="q-bar"><div class="fill" style="width:0%;"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ====== 中：进度 ====== -->
+        <div style="width:42%;display:flex;flex-direction:column;">
+          <div class="col-hdr">
+            <span>Progress</span>
+            <span style="flex:1;"></span>
+            <span style="display:flex;gap:4px;">
+              <button class="btn btn--p btn--xs" style="height:22px;font-size:8px;">▶ Start</button>
+              <button class="btn btn--s btn--xs" style="height:22px;font-size:8px;">⏸ Pause</button>
+              <button class="btn btn--s btn--xs" style="height:22px;font-size:8px;background:rgba(209,52,71,0.08);color:var(--dangerFg);border-color:var(--dangerFg);">■ Stop</button>
+            </span>
+          </div>
+
+          <div class="progress-section">
+            <!-- 统计卡片 -->
+            <div class="stat-cards">
+              <div class="stat-card"><div class="val" style="color:var(--successFg);">1</div><div class="lbl">Completed</div></div>
+              <div class="stat-card"><div class="val" style="color:var(--brandFg1);">1</div><div class="lbl">Processing</div></div>
+              <div class="stat-card"><div class="val" style="color:var(--dangerFg);">1</div><div class="lbl">Failed</div></div>
+              <div class="stat-card"><div class="val">3</div><div class="lbl">Pending</div></div>
+            </div>
+
+            <!-- 总进度条 -->
+            <div style="display:flex;align-items:center;gap:var(--spacingS);margin-bottom:4px;">
+              <span style="font-size:var(--fontSizeBody2);font-weight:600;">33%</span>
+              <div class="progress-track" style="flex:1;margin-bottom:0;"><div class="fill" style="width:33%;"></div></div>
+            </div>
+            <div style="display:flex;justify-content:space-between;font-size:9px;margin-bottom:12px;">
+              <span style="color:var(--neutralFg2);">2 / 6 files</span>
+              <span style="color:var(--neutralFg3);">⏱ 00:01:23 · <span style="color:var(--neutralFg4);">ETA 00:02:47</span></span>
+            </div>
+
+            <!-- 分阶段进度 -->
+            <div style="display:flex;gap:var(--spacingXS);margin-bottom:12px;">
+              <div style="flex:1;text-align:center;"><div style="height:4px;background:var(--successFg);border-radius:2px;margin-bottom:2px;"></div><span style="font-size:7px;color:var(--successFg);">raw_input</span></div>
+              <div style="flex:1;text-align:center;"><div style="height:4px;background:var(--brandFg1);border-radius:2px;margin-bottom:2px;"></div><span style="font-size:7px;color:var(--brandFg1);">transform</span></div>
+              <div style="flex:1;text-align:center;"><div style="height:4px;background:var(--neutralBg4);border-radius:2px;margin-bottom:2px;"></div><span style="font-size:7px;color:var(--neutralFg4);">colorspace</span></div>
+              <div style="flex:1;text-align:center;"><div style="height:4px;background:var(--neutralBg4);border-radius:2px;margin-bottom:2px;"></div><span style="font-size:7px;color:var(--neutralFg4);">encode</span></div>
+            </div>
+          </div>
+
+          <!-- 时间线日志 -->
+          <div style="border-top:var(--strokeThin) solid var(--neutralStroke1);padding:var(--spacingS) var(--spacingL);flex:1;">
+            <div style="font-size:9px;color:var(--neutralFg4);margin-bottom:4px;">LOG</div>
+            <div class="timeline">
+              <div class="tl-item"><span class="tl-dot" style="background:var(--successFg);"></span><span class="tl-time">12:01:23</span><span class="tl-text" style="color:var(--successFg);">PANO_001.DNG completed</span></div>
+              <div class="tl-item"><span class="tl-dot" style="background:var(--dangerFg);"></span><span class="tl-time">12:01:45</span><span class="tl-text" style="color:var(--dangerFg);">IMG_8821.CR3 failed — disk full</span></div>
+              <div class="tl-item"><span class="tl-dot" style="background:var(--brandFg1);"></span><span class="tl-time">12:02:10</span><span class="tl-text">DSC_0034.ARW ~ transform 68%</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ====== 右：批处理参数 ====== -->
+        <div style="flex:1;border-left:var(--strokeThin) solid var(--neutralStroke1);display:flex;flex-direction:column;">
+          <div class="col-hdr">Batch Settings</div>
+
+          <div class="param-section" style="flex:1;overflow-y:auto;">
+            <div style="font-size:9px;color:var(--neutralFg4);margin-bottom:8px;text-transform:uppercase;letter-spacing:0.5px;">Process</div>
+            <div class="param-row">
+              <span class="param-lbl">Concurrency</span>
+              <div class="param-ctrl">4</div>
+            </div>
+            <div class="param-row">
+              <span class="param-lbl">Retry</span>
+              <div class="param-ctrl">3 times</div>
+            </div>
+            <div class="param-row">
+              <span class="param-lbl">Retry Delay</span>
+              <div class="param-ctrl">5s</div>
+            </div>
+            <div class="param-row">
+              <span class="param-lbl">On Error</span>
+              <div class="param-ctrl"><select><option>Continue</option><option selected>Pause</option><option>Skip</option></select></div>
+            </div>
+
+            <div style="font-size:9px;color:var(--neutralFg4);margin:12px 0 8px;text-transform:uppercase;letter-spacing:0.5px;padding-top:12px;border-top:1px solid var(--neutralStroke1);">Pipeline</div>
+            <div class="param-row">
+              <span class="param-lbl">Preset</span>
+              <div class="param-ctrl"><select><option selected>Default</option><option>High Quality</option><option>Web Export</option></select></div>
+            </div>
+            <div class="param-row">
+              <span class="param-lbl">Override</span>
+              <div class="param-ctrl"><select><option>None</option><option selected>Template</option><option>Group</option></select></div>
+            </div>
+
+            <div style="margin-top:16px;">
+              <button class="btn" style="width:100%;border-color:var(--brandFg1);color:var(--brandFg1);background:transparent;justify-content:center;">Apply to All</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 空态 ===== -->
+  <div class="section">
+    <div class="section-hdr">空态 · 无队列</div>
+    <div class="app-mock" style="max-width:600px;">
+      <div class="titlebar">
+        <span style="font-weight:600;font-size:10px;color:var(--neutralFg1);">PhotoPipeline</span>
+        <span class="tb-tab">Library</span>
+        <span class="tb-tab">Develop</span>
+        <span class="tb-tab act">Batch</span>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:80px 40px;text-align:center;">
+        <div style="font-size:36px;margin-bottom:12px;opacity:0.3;">📋</div>
+        <div style="font-size:var(--fontSizeBody1);color:var(--neutralFg3);margin-bottom:4px;">No files in batch queue</div>
+        <div style="font-size:9px;color:var(--neutralFg4);margin-bottom:16px;">Select images in Library or Filmstrip, then send to Batch</div>
+        <button class="btn btn--p">📂 Select Images</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 规格 ===== -->
+  <div class="section">
+    <div class="section-hdr">规格</div>
+    <div class="spec-grid">
+      <div class="spec-card">
+        <div class="spec-ttl">队列（左）</div>
+        <div class="spec-row"><span class="spec-lbl">宽度</span><span class="spec-val">~35%</span></div>
+        <div class="spec-row"><span class="spec-lbl">状态点</span><span class="spec-val">蓝(处理中) / 绿(成功) / 红(失败) / 灰(等待)</span></div>
+        <div class="spec-row"><span class="spec-lbl">进度条</span><span class="spec-val">44×4px, 渐变/纯色</span></div>
+        <div class="spec-row"><span class="spec-lbl">控制</span><span class="spec-val">无（启动/停止在中栏，Preset 在右栏）</span></div>
+      </div>
+      <div class="spec-card">
+        <div class="spec-ttl">进度（中）</div>
+        <div class="spec-row"><span class="spec-lbl">控制</span><span class="spec-val">▶ Start / ⏸ Pause / ■ Stop（Header 行内）</span></div>
+        <div class="spec-row"><span class="spec-lbl">统计卡片</span><span class="spec-val">4 格：完成/处理中/失败/待定</span></div>
+        <div class="spec-row"><span class="spec-lbl">总进度条</span><span class="spec-val">渐变(蓝→绿), 5px 高</span></div>
+        <div class="spec-row"><span class="spec-lbl">阶段进度</span><span class="spec-val">4 段管线阶段指示条</span></div>
+        <div class="spec-row"><span class="spec-lbl">计时</span><span class="spec-val">⏱ 已用时间 + ETA 预估</span></div>
+        <div class="spec-row"><span class="spec-lbl">日志</span><span class="spec-val">时间线, 7px 彩色圆点</span></div>
+      </div>
+      <div class="spec-card">
+        <div class="spec-ttl">批处理参数（右）</div>
+        <div class="spec-row"><span class="spec-lbl">宽度</span><span class="spec-val">~25%</span></div>
+        <div class="spec-row"><span class="spec-lbl">过程参数</span><span class="spec-val">Concurrency / Retry / Retry Delay / On Error</span></div>
+        <div class="spec-row"><span class="spec-lbl">管线设置</span><span class="spec-val">Preset / Override</span></div>
+      </div>
+      <div class="spec-card">
+        <div class="spec-ttl">状态指示</div>
+        <div class="spec-row"><span class="spec-lbl">处理中</span><span class="spec-val">蓝点 + 渐变进度条 + %</span></div>
+        <div class="spec-row"><span class="spec-lbl">成功</span><span class="spec-val">绿点 + 全满绿条 + ✓</span></div>
+        <div class="spec-row"><span class="spec-lbl">失败</span><span class="spec-val">红点 + 全满红条 + ✗</span></div>
+        <div class="spec-row"><span class="spec-lbl">等待</span><span class="spec-val">灰点 + 空进度条</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 状态矩阵 ===== -->
+  <div class="section">
+    <div class="section-hdr">状态矩阵</div>
+    <div style="background:var(--neutralBg1);border:var(--strokeThin) solid var(--neutralStroke1);border-radius:var(--radiusLarge);overflow:hidden;">
+      <table class="state-table">
+        <tr><th>状态</th><th>触发条件</th><th>UI 表现</th></tr>
+        <tr><td>空态</td><td>无文件在队列</td><td>"No files in batch queue" + Select Images 按钮</td></tr>
+        <tr><td>队列就绪</td><td>有文件但未开始</td><td>列表显示，▶ Batch 可点击，进度显示 0%</td></tr>
+        <tr><td>处理中</td><td>点击 ▶ Batch</td><td>蓝点脉冲 + 进度条增长 + 日志追加</td></tr>
+        <tr><td>完成</td><td>全部文件处理结束</td><td>绿条 100% + Completed 绿色状态</td></tr>
+        <tr><td>部分失败</td><td>部分文件处理出错</td><td>红条 + 错误计数 + 可单独重试</td></tr>
+        <tr><td>暂停</td><td>点击 ⏸ Pause</td><td>▶ Resume 替代 ▶ Batch</td></tr>
+        <tr><td>停止</td><td>点击 ■ Stop</td><td>队列清空，回到空态</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div style="padding:var(--spacingM) 0;border-top:var(--strokeThin) solid var(--neutralStroke1);text-align:center;color:var(--neutralFg4);font-size:var(--fontSizeBody1);">
+    Batch Components 设计 Rev 1.0 · 请确认
+  </div>
+</div>
+</body></html>

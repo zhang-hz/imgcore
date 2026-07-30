@@ -1,0 +1,1 @@
+{"timestamp":"2026-07-25T15:33:45.708800Z","level":"INFO","fields":{"message":"Logging initialized (env: dev)"},"target":"imgcore_tui::logging","filename":"crates/imgcore-tui/src/logging.rs","line_number":41,"threadId":"ThreadId(1)"}

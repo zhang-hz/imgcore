@@ -1,0 +1,481 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>PhotoPipeline — 布局设计总览</title>
+<style>
+:root {
+  --neutralBg1: #141414; --neutralBg2: #1f1f1f; --neutralBg3: #292929; --neutralBg4: #333333;
+  --neutralStroke1: #383838; --neutralStroke2: #4a4a4a;
+  --neutralFg1: #f5f5f5; --neutralFg2: #adadad; --neutralFg3: #6e6e6e; --neutralFg4: #505050;
+  --brandFg1: #479ef5; --successFg: #54b054; --dangerFg: #d13447; --warningFg: #d59900; --expressionFg: #b084f4;
+  --radiusSmall: 2px; --radiusMedium: 4px; --radiusLarge: 8px; --radiusXLarge: 12px;
+  --strokeThin: 1px; --strokeThick: 2px;
+  --spacingXS: 4px; --spacingS: 8px; --spacingM: 12px; --spacingL: 16px; --spacingXL: 20px; --spacingXXL: 24px;
+  --fontFamily: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  --fontFamilyMono: 'Cascadia Code', 'Consolas', monospace;
+  --fontSizeCaption1: 10px; --fontSizeBody1: 12px; --fontSizeBody2: 13px;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:var(--fontFamily);font-size:var(--fontSizeBody1);color:var(--neutralFg1);background:var(--neutralBg1);padding:var(--spacingXL); }
+.page { max-width:1200px;margin:0 auto; }
+h1 { font-size:20px;font-weight:600;margin-bottom:4px; }
+h2 { font-size:14px;font-weight:600;margin-bottom:var(--spacingM);color:var(--neutralFg2); }
+h3 { font-size:var(--fontSizeBody2);font-weight:600;margin-bottom:var(--spacingS);color:var(--neutralFg1); }
+.sub { color:var(--neutralFg3);font-size:var(--fontSizeBody1);font-weight:400; }
+
+/* Section */
+.section { margin-bottom:var(--spacingXXL); }
+.section-hdr { font-size:var(--fontSizeCaption1);font-weight:600;color:var(--neutralFg3);text-transform:uppercase;letter-spacing:0.6px;margin-bottom:var(--spacingM);padding-bottom:var(--spacingS);border-bottom:var(--strokeThin) solid var(--neutralStroke1);display:flex;align-items:center;gap:var(--spacingS); }
+
+/* App Mockup */
+.app { width:100%;background:var(--neutralBg2);border-radius:var(--radiusXLarge);border:var(--strokeThin) solid var(--neutralStroke1);box-shadow:0 8px 32px rgba(0,0,0,0.5);display:flex;flex-direction:column;overflow:hidden;margin-bottom:var(--spacingM); }
+.titlebar { height:44px;display:flex;align-items:center;padding:0 var(--spacingL);gap:var(--spacingS);flex-shrink:0;background:linear-gradient(180deg,rgba(255,255,255,0.02) 0%,transparent 100%);border-bottom:var(--strokeThin) solid var(--neutralStroke1);user-select:none; }
+.tb-logo { width:24px;height:24px;background:var(--brandFg1);border-radius:var(--radiusMedium);display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--neutralBg1);font-weight:700; }
+.tb-title { font-size:var(--fontSizeBody1);font-weight:600;margin-right:var(--spacingM); }
+.tb-tab { padding:4px 14px;border-radius:var(--radiusMedium);color:var(--neutralFg3);font-size:var(--fontSizeBody1);cursor:default;transition:0.1s; }
+.tb-tab.act { background:var(--brandFg1);color:var(--neutralBg1);font-weight:500; }
+.tb-right { margin-left:auto;display:flex;align-items:center;gap:var(--spacingS);color:var(--neutralFg4);font-size:14px; }
+.main-row { flex:1;display:flex;overflow:hidden;min-height:220px; }
+.statusbar { height:36px;background:var(--neutralBg2);border-top:var(--strokeThin) solid var(--neutralStroke1);display:flex;align-items:center;padding:0 var(--spacingL);gap:var(--spacingM);flex-shrink:0;font-size:var(--fontSizeCaption1);color:var(--neutralFg2); }
+
+/* Sidebar */
+.sidebar { display:flex;flex-direction:column;background:var(--neutralBg1);border-right:var(--strokeThin) solid var(--neutralStroke1);padding:var(--spacingS); }
+.sb-hdr { font-size:var(--fontSizeCaption1);font-weight:600;color:var(--neutralFg3);text-transform:uppercase;letter-spacing:0.6px;margin-bottom:var(--spacingS); }
+.sb-section { border-top:var(--strokeThin) solid var(--neutralStroke1);padding-top:var(--spacingS);margin-top:var(--spacingS); }
+
+/* Content */
+.content { flex:1;display:flex;flex-direction:column;background:var(--neutralBg2);padding:var(--spacingS); }
+.ct-canvas { flex:1;background:var(--neutralBg1);border-radius:var(--radiusLarge);border:var(--strokeThin) solid var(--neutralStroke1);display:flex;align-items:center;justify-content:center;color:var(--neutralFg4);font-size:var(--fontSizeCaption1);overflow:hidden;min-height:80px; }
+.ct-divider { height:4px;background:var(--neutralStroke1);border-radius:2px;margin:2px 0;cursor:row-resize;flex-shrink:0; }
+
+/* Panel */
+.panel { display:flex;flex-direction:column;background:var(--neutralBg2);border-left:var(--strokeThin) solid var(--neutralStroke1);padding:var(--spacingS); }
+.p-bar { height:6px;background:var(--neutralBg4);border-radius:2px;margin-bottom:var(--spacingXS); }
+.p-bar.accent { height:6px;background:var(--brandFg1);opacity:0.3;border-radius:2px;margin-bottom:var(--spacingXS); }
+
+/* Splitter */
+.splitter { width:4px;background:var(--neutralBg2);cursor:col-resize;flex-shrink:0;border-radius:2px; }
+.splitter:hover { background:var(--brandFg1);opacity:0.3; }
+
+/* Info tag */
+.tag { display:inline-block;padding:1px 6px;border-radius:var(--radiusSmall);font-size:8px;font-weight:600; }
+.tag--dim { background:var(--neutralBg3);color:var(--neutralFg4); }
+.tag--size { position:absolute;bottom:2px;right:2px;background:rgba(0,0,0,0.75);color:var(--neutralFg3);padding:0 4px;border-radius:1px;font-size:7px; }
+
+/* Layout annotations */
+.ann { font-size:9px;color:var(--neutralFg4);display:flex;align-items:center;gap:var(--spacingXS);padding:2px 0; }
+.ann-line { flex:1;height:1px;background:var(--neutralStroke1); }
+.ann-dot { width:4px;height:4px;border-radius:50%;background:var(--neutralFg4); }
+
+/* Spec table */
+.spec-grid { display:grid;grid-template-columns:1fr 1fr;gap:var(--spacingM); }
+.spec-card { background:var(--neutralBg1);border:var(--strokeThin) solid var(--neutralStroke1);border-radius:var(--radiusLarge);padding:var(--spacingM); }
+.spec-card-title { font-weight:600;color:var(--brandFg1);font-size:var(--fontSizeBody1);margin-bottom:var(--spacingS);padding-bottom:var(--spacingXS);border-bottom:1px solid var(--neutralStroke1); }
+.spec-row { display:flex;justify-content:space-between;padding:3px 0;font-size:var(--fontSizeBody1); }
+.spec-lbl { color:var(--neutralFg3); }
+.spec-val { color:var(--neutralFg1);font-family:var(--fontFamilyMono);font-size:var(--fontSizeCaption1); }
+.spec-note { color:var(--neutralFg3);font-size:var(--fontSizeCaption1);padding-top:var(--spacingS);margin-top:var(--spacingS);border-top:1px solid var(--neutralStroke1); }
+
+/* Three-mode container */
+.modes { display:flex;flex-direction:column;gap:var(--spacingL); }
+
+.mockup-sm .app { border-radius:var(--radiusLarge); }
+.mockup-sm .titlebar { height:32px;padding:0 var(--spacingM); }
+.mockup-sm .tb-logo { width:18px;height:18px;font-size:9px; }
+.mockup-sm .tb-title { font-size:10px; }
+.mockup-sm .tb-tab { padding:2px 10px;font-size:9px; }
+.mockup-sm .main-row { min-height:130px; }
+
+/* Batch specific */
+.progress-track { height:5px;background:var(--neutralBg4);border-radius:3px;overflow:hidden;margin-bottom:4px; }
+.progress-track .fill { height:100%;background:var(--brandFg1);border-radius:3px; }
+.stat-cards { display:flex;gap:4px;margin-bottom:6px; }
+.stat-cards div { flex:1;background:var(--neutralBg1);border-radius:var(--radiusMedium);padding:4px;text-align:center; }
+.stat-cards .n { font-size:11px;font-weight:600; }
+.stat-cards .l { font-size:7px;color:var(--neutralFg4);margin-top:1px; }
+.param-row { display:flex;align-items:center;gap:6px;margin-bottom:4px; }
+.param-row .lbl { width:50px;text-align:right;font-size:8px;color:var(--neutralFg2);flex-shrink:0; }
+.param-row .ctrl { flex:1;height:16px;background:var(--neutralBg1);border:1px solid var(--neutralStroke1);border-radius:2px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1>PhotoPipeline 布局设计总览</h1>
+  <p style="color:var(--neutralFg3);font-size:var(--fontSizeBody1);margin-bottom:var(--spacingXXL);">Fluent 2 深色主题 · 自由切换三模式 · 三栏可调布局</p>
+
+  <!-- ===== 1. 全局结构 ===== -->
+  <div class="section">
+    <div class="section-hdr">1 · 全局应用框架</div>
+
+    <div class="app">
+      <div class="titlebar">
+        <span class="tb-logo">◆</span>
+        <span class="tb-title">PhotoPipeline</span>
+        <span class="tb-tab">Library</span>
+        <span class="tb-tab act">Develop</span>
+        <span class="tb-tab">Batch</span>
+        <span class="tb-right">● ⚙ — □ ×</span>
+      </div>
+      <div class="main-row">
+        <div class="sidebar" style="width:200px;">
+          <div class="sb-hdr">Filmstrip</div>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;">
+            <div style="width:44px;height:32px;background:var(--neutralBg3);border-radius:var(--radiusMedium);position:relative;"><span class="tag--size">272</span></div>
+            <div style="width:44px;height:32px;background:var(--neutralBg3);border-radius:var(--radiusMedium);outline:2px solid var(--brandFg1);outline-offset:-2px;"></div>
+            <div style="width:44px;height:32px;background:var(--neutralBg3);border-radius:var(--radiusMedium);"></div>
+          </div>
+          <div class="sb-section">
+            <div style="height:12px;background:var(--neutralBg3);border-radius:2px;margin-bottom:2px;width:80%;"></div>
+            <div style="height:12px;background:var(--neutralBg3);border-radius:2px;width:60%;"></div>
+          </div>
+        </div>
+        <div class="content">
+          <div class="ct-canvas" style="margin-bottom:2px;">DAG Editor / Preview Canvas</div>
+          <div class="ct-divider"></div>
+          <div class="ct-canvas">Preview / Gallery / Progress</div>
+        </div>
+        <div class="panel" style="width:260px;">
+          <div class="p-bar" style="width:60%;"></div>
+          <div class="p-bar" style="width:80%;"></div>
+          <div class="p-bar accent"></div>
+          <div style="border-top:1px solid var(--neutralStroke1);padding-top:6px;margin-top:2px;">
+            <div class="p-bar"></div>
+            <div style="height:22px;background:var(--neutralBg4);border-radius:2px;"></div>
+          </div>
+        </div>
+      </div>
+      <div class="statusbar">
+        <span style="display:flex;align-items:center;gap:6px;"><span style="width:8px;height:8px;border-radius:50%;background:var(--successFg);"></span>Backend Ready</span>
+        <span style="color:var(--neutralFg4);">|</span>
+        <span>12 images</span>
+        <span style="flex:1;"></span>
+        <span style="color:var(--neutralFg4);">sRGB 32-bit</span>
+      </div>
+    </div>
+
+    <!-- 尺寸规格 -->
+    <div class="spec-grid">
+      <div class="spec-card">
+        <div class="spec-card-title">应用框架</div>
+        <div class="spec-row"><span class="spec-lbl">窗口默认尺寸</span><span class="spec-val">1500 × 920</span></div>
+        <div class="spec-row"><span class="spec-lbl">最小窗口</span><span class="spec-val">1280 × 720</span></div>
+        <div class="spec-row"><span class="spec-lbl">TitleBar 高度</span><span class="spec-val">44px</span></div>
+        <div class="spec-row"><span class="spec-lbl">StatusBar 高度</span><span class="spec-val">36px</span></div>
+        <div class="spec-row"><span class="spec-lbl">窗口圆角</span><span class="spec-val">12px</span></div>
+        <div class="spec-row"><span class="spec-lbl">面板底色</span><span class="spec-val">--neutralBg2 (#1f1f1f)</span></div>
+        <div class="spec-note">窗口支持拖拽调整大小，面板自适应弹性布局</div>
+      </div>
+      <div class="spec-card">
+        <div class="spec-card-title">设计令牌 (Fluent 2)</div>
+        <div class="spec-row"><span class="spec-lbl">品牌色</span><span class="spec-val">--brandFg1: #479ef5</span></div>
+        <div class="spec-row"><span class="spec-lbl">背景层级</span><span class="spec-val">Bg1 #141414 → Bg2 #1f1f1f → Bg3 #292929 → Bg4 #333333</span></div>
+        <div class="spec-row"><span class="spec-lbl">文字色</span><span class="spec-val">Fg1 #f5f5f5 → Fg2 #adadad → Fg3 #6e6e6e → Fg4 #505050</span></div>
+        <div class="spec-row"><span class="spec-lbl">边框色</span><span class="spec-val">Stroke1 #383838 / Stroke2 #4a4a4a</span></div>
+        <div class="spec-row"><span class="spec-lbl">语义色</span><span class="spec-val">Success #54b054 / Danger #d13447 / Warning #d59900</span></div>
+        <div class="spec-row"><span class="spec-lbl">字体</span><span class="spec-val">Segoe UI Variable, 12px body</span></div>
+        <div class="spec-note">深色主题，渐变 TitleBar 背景，1px 边框分隔面板</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 2. 模式切换 ===== -->
+  <div class="section">
+    <div class="section-hdr">2 · 模式切换 · 自由切换</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:var(--spacingS);margin-bottom:var(--spacingM);">
+      <div style="background:var(--neutralBg1);border:var(--strokeThin) solid var(--neutralStroke1);border-radius:var(--radiusLarge);padding:var(--spacingM);text-align:center;">
+        <div style="color:var(--brandFg1);font-weight:600;font-size:var(--fontSizeBody2);margin-bottom:var(--spacingXS);">Ctrl+1</div>
+        <div style="color:var(--neutralFg1);font-weight:600;">Library</div>
+        <div style="color:var(--neutralFg3);font-size:var(--fontSizeCaption1);">浏览 &amp; 管理</div>
+      </div>
+      <div style="background:var(--neutralBg1);border:var(--strokeThin) solid var(--brandFg1);border-radius:var(--radiusLarge);padding:var(--spacingM);text-align:center;">
+        <div style="color:var(--brandFg1);font-weight:600;font-size:var(--fontSizeBody2);margin-bottom:var(--spacingXS);">Ctrl+2</div>
+        <div style="color:var(--neutralFg1);font-weight:600;">Develop <span style="color:var(--brandFg1);font-size:10px;">← active</span></div>
+        <div style="color:var(--neutralFg3);font-size:var(--fontSizeCaption1);">编辑 &amp; 调整</div>
+      </div>
+      <div style="background:var(--neutralBg1);border:var(--strokeThin) solid var(--neutralStroke1);border-radius:var(--radiusLarge);padding:var(--spacingM);text-align:center;">
+        <div style="color:var(--brandFg1);font-weight:600;font-size:var(--fontSizeBody2);margin-bottom:var(--spacingXS);">Ctrl+3</div>
+        <div style="color:var(--neutralFg1);font-weight:600;">Batch</div>
+        <div style="color:var(--neutralFg3);font-size:var(--fontSizeCaption1);">批量处理</div>
+      </div>
+    </div>
+    <div style="padding:var(--spacingM);background:var(--neutralBg1);border:var(--strokeThin) solid var(--neutralStroke1);border-radius:var(--radiusLarge);margin-bottom:var(--spacingM);">
+      <div style="font-weight:600;margin-bottom:var(--spacingXS);">切换行为</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--spacingS);font-size:var(--fontSizeBody1);color:var(--neutralFg2);">
+        <div>• 点击 TitleBar 标签切换</div>
+        <div>• 快捷键 Ctrl+1/2/3</div>
+        <div>• 切换时副面板状态保持</div>
+        <div>• 淡入淡出动画 150ms</div>
+        <div>• 各模式独立 Store</div>
+        <div>• lazy 加载对应视图</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 3. 三模式布局对比 ===== -->
+  <div class="section">
+    <div class="section-hdr">3 · 三模式布局详情</div>
+
+    <div class="modes">
+
+      <!-- DEVELOP -->
+      <div class="mockup-sm">
+        <div style="display:flex;align-items:center;gap:var(--spacingS);margin-bottom:var(--spacingS);">
+          <span style="width:6px;height:6px;border-radius:50%;background:var(--brandFg1);"></span>
+          <span style="font-weight:600;">Develop</span>
+          <span class="tag tag--dim">三栏可调宽度</span>
+        </div>
+        <div class="app">
+          <div class="titlebar">
+            <span class="tb-logo">◆</span><span class="tb-title">PhotoPipeline</span>
+            <span class="tb-tab">Library</span><span class="tb-tab act">Develop</span><span class="tb-tab">Batch</span>
+          </div>
+          <div class="main-row">
+            <div class="sidebar" style="width:140px;">
+              <div class="sb-hdr" style="font-size:8px;">FILMSTRIP · 272px</div>
+              <div style="display:flex;gap:3px;flex-wrap:wrap;">
+                <div style="width:36px;height:26px;background:var(--neutralBg3);border-radius:3px;outline:2px solid var(--brandFg1);"></div>
+                <div style="width:36px;height:26px;background:var(--neutralBg3);border-radius:3px;"></div>
+              </div>
+              <div class="sb-section"><div style="height:8px;background:var(--neutralBg3);border-radius:2px;width:70%;"></div></div>
+              <div style="margin-top:auto;border-top:1px solid var(--neutralStroke1);padding-top:6px;">
+                <div style="font-size:7px;color:var(--neutralFg4);">GroupTree</div>
+              </div>
+            </div>
+            <div class="content">
+              <div class="ct-canvas">DAG Editor</div>
+              <div class="ct-divider"></div>
+              <div class="ct-canvas">Preview Canvas</div>
+            </div>
+            <div class="panel" style="width:160px;">
+              <div class="sb-hdr" style="font-size:8px;">PANEL · 440px</div>
+              <div style="font-size:8px;color:var(--neutralFg3);margin-bottom:4px;">PluginBrowser</div>
+              <div class="p-bar"></div><div class="p-bar" style="width:70%;"></div>
+              <div style="border-top:1px solid var(--neutralStroke1);padding-top:4px;margin-top:2px;">
+                <div class="p-bar accent" style="width:50%;"></div>
+                <div style="height:18px;background:var(--neutralBg4);border-radius:2px;"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="spec-grid" style="margin-top:var(--spacingS);">
+          <div class="spec-card">
+            <div class="spec-card-title">左侧 · Filmstrip</div>
+            <div class="spec-row"><span class="spec-lbl">默认宽度</span><span class="spec-val">272px</span></div>
+            <div class="spec-row"><span class="spec-lbl">最小/最大</span><span class="spec-val">180px / 400px</span></div>
+            <div class="spec-row"><span class="spec-lbl">内容</span><span class="spec-val">缩略图列表 + 分组树</span></div>
+          </div>
+          <div class="spec-card">
+            <div class="spec-card-title">中央 · 编辑区</div>
+            <div class="spec-row"><span class="spec-lbl">布局</span><span class="spec-val">上 DAG / 下 Preview</span></div>
+            <div class="spec-row"><span class="spec-lbl">分割</span><span class="spec-val">4px 可拖拽手柄</span></div>
+            <div class="spec-row"><span class="spec-lbl">最小高度</span><span class="spec-val">各面板 200px</span></div>
+          </div>
+          <div class="spec-card">
+            <div class="spec-card-title">右侧 · 参数面板</div>
+            <div class="spec-row"><span class="spec-lbl">默认宽度</span><span class="spec-val">440px</span></div>
+            <div class="spec-row"><span class="spec-lbl">最小/最大</span><span class="spec-val">280px / 600px</span></div>
+            <div class="spec-row"><span class="spec-lbl">内容</span><span class="spec-val">PluginBrowser + ContextBar + ControlPanel</span></div>
+          </div>
+          <div class="spec-card">
+            <div class="spec-card-title">面板切换</div>
+            <div class="spec-row"><span class="spec-lbl">折叠</span><span class="spec-val">Ctrl+B 折叠 Filmstrip, Ctrl+\ 折叠 Panel</span></div>
+            <div class="spec-row"><span class="spec-lbl">拖拽</span><span class="spec-val">4px SplitPane 拖拽分隔条</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- LIBRARY -->
+      <div class="mockup-sm">
+        <div style="display:flex;align-items:center;gap:var(--spacingS);margin-bottom:var(--spacingS);margin-top:var(--spacingL);">
+          <span style="width:6px;height:6px;border-radius:50%;background:var(--successFg);"></span>
+          <span style="font-weight:600;">Library</span>
+          <span class="tag tag--dim">三栏 + Info 面板</span>
+        </div>
+        <div class="app">
+          <div class="titlebar">
+            <span class="tb-logo">◆</span><span class="tb-title">PhotoPipeline</span>
+            <span class="tb-tab act">Library</span><span class="tb-tab">Develop</span><span class="tb-tab">Batch</span>
+          </div>
+          <div class="main-row">
+            <div class="sidebar" style="width:120px;">
+              <div class="sb-hdr" style="font-size:8px;">FILMSTRIP</div>
+              <div style="display:flex;gap:3px;flex-wrap:wrap;">
+                <div style="width:30px;height:22px;background:var(--neutralBg3);border-radius:2px;"></div>
+                <div style="width:30px;height:22px;background:var(--neutralBg3);border-radius:2px;"></div>
+              </div>
+            </div>
+            <div class="content">
+              <div class="ct-canvas" style="min-height:0;">
+                <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;width:100%;padding:8px;">
+                  <div style="aspect-ratio:16/10;background:var(--neutralBg3);border-radius:3px;"></div>
+                  <div style="aspect-ratio:16/10;background:var(--neutralBg3);border-radius:3px;outline:2px solid var(--brandFg1);"></div>
+                  <div style="aspect-ratio:16/10;background:var(--neutralBg3);border-radius:3px;"></div>
+                  <div style="aspect-ratio:16/10;background:var(--neutralBg3);border-radius:3px;"></div>
+                </div>
+              </div>
+            </div>
+            <div class="panel" style="width:140px;">
+              <div class="sb-hdr" style="font-size:8px;">INFO</div>
+              <div style="font-size:7px;color:var(--neutralFg3);">EXIF · 直方图 · 评级</div>
+              <div class="p-bar" style="margin-top:4px;"></div>
+              <div class="p-bar" style="width:60%;"></div>
+              <div style="height:30px;background:var(--neutralBg3);border-radius:3px;margin-top:4px;"></div>
+              <div class="p-bar" style="width:40%;margin-top:4px;"></div>
+            </div>
+          </div>
+        </div>
+        <div class="spec-grid" style="margin-top:var(--spacingS);">
+          <div class="spec-card">
+            <div class="spec-card-title">Filmstrip</div>
+            <div class="spec-row"><span class="spec-lbl">宽度</span><span class="spec-val">272px（同 Develop）</span></div>
+            <div class="spec-row"><span class="spec-lbl">内容</span><span class="spec-val">缩略图 + 分组树 + 排序</span></div>
+          </div>
+          <div class="spec-card">
+            <div class="spec-card-title">Gallery 网格</div>
+            <div class="spec-row"><span class="spec-lbl">列数</span><span class="spec-val">自适应 (4~8列)</span></div>
+            <div class="spec-row"><span class="spec-lbl">缩略图</span><span class="spec-val">16:10 比例</span></div>
+          </div>
+          <div class="spec-card">
+            <div class="spec-card-title">Info 面板</div>
+            <div class="spec-row"><span class="spec-lbl">宽度</span><span class="spec-val">~320px（可调）</span></div>
+            <div class="spec-row"><span class="spec-lbl">内容</span><span class="spec-val">EXIF / 直方图 / 评级 / 元数据</span></div>
+          </div>
+          <div class="spec-card">
+            <div class="spec-card-title">交互</div>
+            <div class="spec-row"><span class="spec-lbl">选择</span><span class="spec-val">单点 / Ctrl+多选 / Shift 范围</span></div>
+            <div class="spec-row"><span class="spec-lbl">拖入</span><span class="spec-val">OS 文件拖放到 Filmstrip</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- BATCH -->
+      <div class="mockup-sm">
+        <div style="display:flex;align-items:center;gap:var(--spacingS);margin-bottom:var(--spacingS);margin-top:var(--spacingL);">
+          <span style="width:6px;height:6px;border-radius:50%;background:var(--warningFg);"></span>
+          <span style="font-weight:600;">Batch</span>
+          <span class="tag tag--dim">三栏: 队列 + 进度 + 过程参数</span>
+        </div>
+        <div class="app">
+          <div class="titlebar">
+            <span class="tb-logo">◆</span><span class="tb-title">PhotoPipeline</span>
+            <span class="tb-tab">Library</span><span class="tb-tab">Develop</span><span class="tb-tab act">Batch</span>
+          </div>
+          <div class="main-row">
+            <div class="sidebar" style="width:140px;">
+              <div class="sb-hdr" style="font-size:8px;">QUEUE · 6 files</div>
+              <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px;">
+                <div style="padding:1px 8px;background:var(--brandFg1);border-radius:2px;font-size:7px;color:var(--neutralBg1);">▶ Batch</div>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:2px;">
+                <div style="display:flex;align-items:center;gap:4px;padding:2px 4px;background:rgba(71,158,245,0.08);border-radius:2px;">
+                  <span style="width:5px;height:5px;border-radius:50%;background:var(--brandFg1);"></span>
+                  <span style="font-size:8px;flex:1;">DSC_0034.ARW</span>
+                  <div style="width:30px;height:3px;background:var(--neutralBg4);border-radius:2px;"><div style="width:55%;height:100%;background:var(--brandFg1);border-radius:2px;"></div></div>
+                </div>
+                <div style="display:flex;align-items:center;gap:4px;padding:2px 4px;">
+                  <span style="width:5px;height:5px;border-radius:50%;background:var(--successFg);"></span>
+                  <span style="font-size:8px;flex:1;">PANO_001.DNG</span><span style="font-size:7px;color:var(--successFg);">✓</span>
+                </div>
+                <div style="display:flex;align-items:center;gap:4px;padding:2px 4px;">
+                  <span style="width:5px;height:5px;border-radius:50%;background:var(--neutralFg4);"></span>
+                  <span style="font-size:8px;flex:1;">night_012.NEF</span>
+                </div>
+              </div>
+            </div>
+            <div class="content">
+              <div class="ct-canvas" style="min-height:0;flex-direction:column;align-items:stretch;padding:8px;gap:4px;">
+                <div class="progress-track"><div class="fill" style="width:30%;"></div></div>
+                <div style="display:flex;justify-content:space-between;font-size:8px;">
+                  <span style="color:var(--neutralFg2);">2 / 6 · 30%</span>
+                  <span style="color:var(--neutralFg3);">⏱ 00:01:23</span>
+                </div>
+                <div style="flex:1;background:var(--neutralBg2);border-radius:4px;padding:4px;font-size:7px;color:var(--neutralFg4);">
+                  <div>[12:01:23] DSC_0034 processing…</div>
+                  <div>[12:00:45] PANO_001 ✓</div>
+                </div>
+              </div>
+            </div>
+            <div class="panel" style="width:140px;">
+              <div class="sb-hdr" style="font-size:8px;">BATCH PARAMS</div>
+              <div style="font-size:7px;color:var(--neutralFg4);margin-bottom:4px;">过程参数</div>
+              <div class="param-row"><span class="lbl">Concurrency</span><div class="ctrl"></div></div>
+              <div class="param-row"><span class="lbl">Retry</span><div class="ctrl" style="width:60%;"></div></div>
+              <div class="param-row"><span class="lbl">On Error</span><div class="ctrl" style="width:80%;"></div></div>
+              <div style="border-top:1px solid var(--neutralStroke1);padding-top:4px;margin-top:4px;">
+                <div class="param-row"><span class="lbl">Preset</span><div class="ctrl" style="width:70%;"></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="spec-grid" style="margin-top:var(--spacingS);">
+          <div class="spec-card">
+            <div class="spec-card-title">队列 (左)</div>
+            <div class="spec-row"><span class="spec-lbl">内容</span><span class="spec-val">文件列表 + 状态指示 + 进度</span></div>
+            <div class="spec-row"><span class="spec-lbl">状态</span><span class="spec-val">等待 / 处理中 / 成功 / 失败</span></div>
+            <div class="spec-row"><span class="spec-lbl">控制</span><span class="spec-val">Start / Pause / Stop 按钮</span></div>
+          </div>
+          <div class="spec-card">
+            <div class="spec-card-title">进度 (中)</div>
+            <div class="spec-row"><span class="spec-lbl">进度条</span><span class="spec-val">总进度 + 百分比 + 计数</span></div>
+            <div class="spec-row"><span class="spec-lbl">计时</span><span class="spec-val">已用时间 + ETA 预估</span></div>
+            <div class="spec-row"><span class="spec-lbl">日志</span><span class="spec-val">时间戳流水线日志</span></div>
+          </div>
+          <div class="spec-card">
+            <div class="spec-card-title">参数 (右)</div>
+            <div class="spec-row"><span class="spec-lbl">并发数</span><span class="spec-val">同时处理文件数</span></div>
+            <div class="spec-row"><span class="spec-lbl">失败重试</span><span class="spec-val">重试次数 + 间隔</span></div>
+            <div class="spec-row"><span class="spec-lbl">错误处理</span><span class="spec-val">继续 / 暂停 / 跳过</span></div>
+          </div>
+          <div class="spec-card">
+            <div class="spec-card-title">状态指示</div>
+            <div class="spec-row"><span class="spec-lbl">处理中</span><span class="spec-val">蓝色旋转点 + 动画</span></div>
+            <div class="spec-row"><span class="spec-lbl">成功</span><span class="spec-val">绿色 ✓</span></div>
+            <div class="spec-row"><span class="spec-lbl">失败</span><span class="spec-val">红色 ✗ + 错误信息</span></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ===== 4. 面板尺寸速查 ===== -->
+  <div class="section">
+    <div class="section-hdr">4 · 面板尺寸一览</div>
+    <div style="background:var(--neutralBg1);border:var(--strokeThin) solid var(--neutralStroke1);border-radius:var(--radiusLarge);overflow:hidden;">
+      <table style="width:100%;border-collapse:collapse;font-size:var(--fontSizeBody1);">
+        <thead><tr style="background:var(--neutralBg3);">
+          <th style="padding:8px 12px;text-align:left;font-weight:600;color:var(--neutralFg2);">面板</th>
+          <th style="padding:8px 12px;text-align:left;font-weight:600;color:var(--neutralFg2);">Develop</th>
+          <th style="padding:8px 12px;text-align:left;font-weight:600;color:var(--neutralFg2);">Library</th>
+          <th style="padding:8px 12px;text-align:left;font-weight:600;color:var(--neutralFg2);">Batch</th>
+          <th style="padding:8px 12px;text-align:left;font-weight:600;color:var(--neutralFg2);">范围</th>
+        </tr></thead>
+        <tbody>
+          <tr style="border-top:1px solid var(--neutralStroke1);">
+            <td style="padding:6px 12px;color:var(--neutralFg1);">Filmstrip (左)</td>
+            <td style="padding:6px 12px;font-family:var(--fontFamilyMono);font-size:var(--fontSizeCaption1);">272px</td>
+            <td style="padding:6px 12px;font-family:var(--fontFamilyMono);font-size:var(--fontSizeCaption1);">272px</td>
+            <td style="padding:6px 12px;font-family:var(--fontFamilyMono);font-size:var(--fontSizeCaption1);">~35%</td>
+            <td style="padding:6px 12px;color:var(--neutralFg3);">180–400px</td>
+          </tr>
+          <tr style="border-top:1px solid var(--neutralStroke1);">
+            <td style="padding:6px 12px;color:var(--neutralFg1);">Content (中)</td>
+            <td style="padding:6px 12px;font-family:var(--fontFamilyMono);font-size:var(--fontSizeCaption1);">flex: 1</td>
+            <td style="padding:6px 12px;font-family:var(--fontFamilyMono);font-size:var(--fontSizeCaption1);">flex: 1</td>
+            <td style="padding:6px 12px;font-family:var(--fontFamilyMono);font-size:var(--fontSizeCaption1);">flex: 1</td>
+            <td style="padding:6px 12px;color:var(--neutralFg3);">min 480px</td>
+          </tr>
+          <tr style="border-top:1px solid var(--neutralStroke1);border-bottom:1px solid var(--neutralStroke1);">
+            <td style="padding:6px 12px;color:var(--neutralFg1);">Panel (右)</td>
+            <td style="padding:6px 12px;font-family:var(--fontFamilyMono);font-size:var(--fontSizeCaption1);">440px</td>
+            <td style="padding:6px 12px;font-family:var(--fontFamilyMono);font-size:var(--fontSizeCaption1);">~320px</td>
+            <td style="padding:6px 12px;font-family:var(--fontFamilyMono);font-size:var(--fontSizeCaption1);">~25%</td>
+            <td style="padding:6px 12px;color:var(--neutralFg3);">280–600px</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div style="padding:var(--spacingM) 0;border-top:var(--strokeThin) solid var(--neutralStroke1);text-align:center;color:var(--neutralFg4);font-size:var(--fontSizeBody1);">
+    PhotoPipeline 布局设计总览 · Rev 1.0 · Fluent 2 Dark Theme
+  </div>
+</div>
+</body></html>

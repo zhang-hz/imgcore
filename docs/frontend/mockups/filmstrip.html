@@ -1,0 +1,268 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>PhotoPipeline — Filmstrip 设计</title>
+<style>
+:root {
+  --neutralBg1: #141414; --neutralBg2: #1f1f1f; --neutralBg3: #292929; --neutralBg4: #333333;
+  --neutralStroke1: #383838; --neutralStroke2: #4a4a4a;
+  --neutralFg1: #f5f5f5; --neutralFg2: #adadad; --neutralFg3: #6e6e6e; --neutralFg4: #505050;
+  --brandFg1: #479ef5; --successFg: #54b054; --dangerFg: #d13447; --warningFg: #d59900;
+  --radiusSmall: 2px; --radiusMedium: 4px; --radiusLarge: 8px;
+  --strokeThin: 1px;
+  --spacingXS: 4px; --spacingS: 8px; --spacingM: 12px; --spacingL: 16px;
+  --fontFamily: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  --fontSizeCaption1: 10px; --fontSizeBody1: 12px; --fontSizeBody2: 13px;
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:var(--fontFamily);font-size:var(--fontSizeBody1);color:var(--neutralFg1);background:var(--neutralBg1);padding:var(--spacingXL); }
+.page { max-width:1000px;margin:0 auto; }
+.h1 { font-size:18px;font-weight:600;margin-bottom:4px; }
+.section { margin-bottom:var(--spacingXXL); }
+.section-hdr { font-size:var(--fontSizeCaption1);font-weight:600;color:var(--neutralFg3);text-transform:uppercase;letter-spacing:0.6px;margin-bottom:var(--spacingM);padding-bottom:var(--spacingS);border-bottom:var(--strokeThin) solid var(--neutralStroke1);display:flex;align-items:center;gap:var(--spacingS); }
+
+/* ── Sidebar mock ── */
+.sidebar-mock { width:272px;background:var(--neutralBg1);border:var(--strokeThin) solid var(--neutralStroke1);border-radius:var(--radiusLarge);overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,0.4);margin-bottom:var(--spacingM); }
+
+.sb-hdr { height:32px;display:flex;align-items:center;padding:0 var(--spacingL);font-size:var(--fontSizeCaption1);font-weight:600;color:var(--neutralFg3);text-transform:uppercase;letter-spacing:0.6px;border-bottom:var(--strokeThin) solid var(--neutralStroke1);background:var(--neutralBg2); }
+.sb-hdr .cnt { margin-left:auto;font-size:9px;color:var(--neutralFg4);font-weight:400;text-transform:none;letter-spacing:0; }
+
+.sb-bar { display:flex;gap:4px;padding:6px var(--spacingM);border-bottom:var(--strokeThin) solid var(--neutralStroke1);flex-wrap:wrap; }
+
+.btn { display:inline-flex;align-items:center;gap:4px;padding:4px 10px;height:28px;border:var(--strokeThin) solid var(--neutralStroke1);background:var(--neutralBg2);color:var(--neutralFg1);border-radius:var(--radiusMedium);font-family:var(--fontFamily);font-size:var(--fontSizeCaption1);cursor:pointer;white-space:nowrap; }
+.btn:hover { background:var(--neutralBg3); }
+.btn--p { background:var(--brandFg1);color:var(--neutralBg1);border-color:var(--brandFg1); }
+.btn--s { background:transparent;border-color:transparent;color:var(--neutralFg2); }
+.btn--s:hover { background:var(--neutralBg3);color:var(--neutralFg1); }
+.btn--xs { height:24px;padding:2px 8px;font-size:9px; }
+
+/* ── Filter bar ── */
+.fb { display:flex;gap:4px;padding:6px var(--spacingM);border-bottom:var(--strokeThin) solid var(--neutralStroke1); }
+.fb-input { flex:1;height:26px;padding:0 var(--spacingS);background:var(--neutralBg2);border:var(--strokeThin) solid var(--neutralStroke1);border-radius:var(--radiusMedium);color:var(--neutralFg1);font-family:var(--fontFamily);font-size:var(--fontSizeCaption1);outline:none; }
+.fb-input::placeholder { color:var(--neutralFg4); }
+.fb-select { width:80px;height:26px;padding:0 4px;background:var(--neutralBg2);border:var(--strokeThin) solid var(--neutralStroke1);border-radius:var(--radiusMedium);color:var(--neutralFg2);font-family:var(--fontFamily);font-size:var(--fontSizeCaption1);outline:none; }
+
+/* ── Multi-select bar ── */
+.msbar { display:none;align-items:center;gap:var(--spacingS);padding:6px var(--spacingM);border-bottom:var(--strokeThin) solid var(--neutralStroke1);background:rgba(213,153,0,0.06); }
+.msbar.show { display:flex; }
+.msbar-t { font-size:var(--fontSizeBody1);color:var(--warningFg);flex:1; }
+
+/* ── Image list ── */
+.il { padding:4px;overflow-y:auto;max-height:320px; }
+.ic { display:flex;gap:var(--spacingS);padding:6px var(--spacingS);margin:1px 0;border:1px solid transparent;border-radius:var(--radiusLarge);cursor:pointer;align-items:center;transition:0.1s;position:relative; }
+.ic:hover { background:var(--neutralBg3); }
+.ic--sel { border-color:var(--brandFg1);background:rgba(71,158,245,0.06); }
+.ic--multi { border-color:var(--brandFg1);border-style:dashed; }
+.ic-th { width:52px;height:36px;border-radius:var(--radiusMedium);background:var(--neutralBg3);flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:16px;overflow:hidden; }
+.ic-info { flex:1;min-width:0; }
+.ic-name { font-size:var(--fontSizeBody1);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
+.ic-meta { font-size:9px;color:var(--neutralFg4);display:flex;gap:6px;margin-top:1px; }
+.ic-tag { display:inline-block;padding:0 5px;border-radius:var(--radiusSmall);font-size:8px;font-weight:600;background:rgba(213,153,0,0.08);color:var(--warningFg);margin-top:2px; }
+.ic-size { font-size:9px;color:var(--neutralFg4);flex-shrink:0; }
+
+/* OverrideDot */
+.odot { width:8px;height:8px;border-radius:50%;flex-shrink:0;margin-right:2px; }
+.odot--inh { border:1.5px solid var(--neutralStroke2);background:transparent; }
+.odot--ovr { background:var(--warningFg); }
+
+/* Groups */
+.groups { border-top:var(--strokeThin) solid var(--neutralStroke1);padding:var(--spacingXS); }
+.grp-hdr { font-size:var(--fontSizeCaption1);color:var(--neutralFg4);padding:var(--spacingXS) var(--spacingM);text-transform:uppercase;letter-spacing:0.5px;font-weight:600; }
+.grp-item { display:flex;align-items:center;gap:var(--spacingS);padding:5px var(--spacingM);border-radius:var(--radiusMedium);cursor:pointer;font-size:var(--fontSizeBody1);color:var(--neutralFg2); }
+.grp-item:hover { background:var(--neutralBg3); }
+.grp-item .dot { width:6px;height:6px;border-radius:50%;flex-shrink:0; }
+.grp-item .cnt { margin-left:auto;font-size:var(--fontSizeCaption1);color:var(--neutralFg3);background:var(--neutralBg3);padding:1px 6px;border-radius:var(--radiusSmall); }
+.grp-add { display:flex;gap:var(--spacingXS);padding:var(--spacingXS) var(--spacingM); }
+.grp-add button { flex:1;font-size:var(--fontSizeBody1);color:var(--neutralFg3);background:transparent;border:var(--strokeThin) dashed var(--neutralStroke1);border-radius:var(--radiusMedium);padding:4px var(--spacingM);cursor:pointer;text-align:left; }
+.grp-add button:hover { color:var(--neutralFg1);border-color:var(--neutralStroke2); }
+
+/* ── Specs ── */
+.spec-grid { display:grid;grid-template-columns:1fr 1fr;gap:var(--spacingS); }
+.spec-card { background:var(--neutralBg1);border:var(--strokeThin) solid var(--neutralStroke1);border-radius:var(--radiusLarge);padding:var(--spacingM); }
+.spec-ttl { font-weight:600;color:var(--brandFg1);font-size:var(--fontSizeBody1);margin-bottom:var(--spacingS);padding-bottom:var(--spacingXS);border-bottom:1px solid var(--neutralStroke1); }
+.spec-row { display:flex;justify-content:space-between;padding:3px 0;font-size:var(--fontSizeBody1); }
+.spec-lbl { color:var(--neutralFg3); }
+.spec-val { color:var(--neutralFg1);font-family:'Cascadia Code','Consolas',monospace;font-size:var(--fontSizeCaption1); }
+
+.state-table { width:100%;border-collapse:collapse;font-size:var(--fontSizeBody1); }
+.state-table th { background:var(--neutralBg3);padding:6px 12px;text-align:left;font-weight:600;color:var(--neutralFg2); }
+.state-table td { padding:6px 12px;border-top:1px solid var(--neutralStroke1);color:var(--neutralFg2); }
+.state-table td:first-child { color:var(--neutralFg1);font-weight:500; }
+
+/* Stars */
+.star { color:var(--neutralFg4);font-size:8px; }
+.star.on { color:var(--warningFg); }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="h1">Filmstrip 视觉设计</div>
+  <p style="color:var(--neutralFg3);margin-bottom:var(--spacingXXL);font-size:var(--fontSizeBody1);">左侧面板 · 缩略图浏览 · 文件管理 · 分组</p>
+
+  <!-- ===== 完整渲染 ===== -->
+  <div class="section">
+    <div class="section-hdr">完整渲染 · 多选状态</div>
+    <div style="display:flex;gap:var(--spacingL);">
+      <div class="sidebar-mock" style="width:272px;">
+        <div class="sb-hdr">Library<span class="cnt">12 images</span></div>
+        <div class="sb-bar">
+          <button class="btn btn--p btn--xs">📂 Import</button>
+          <button class="btn btn--s btn--xs">Clear</button>
+          <button class="btn btn--s btn--xs" style="margin-left:auto;">☰ Sort</button>
+        </div>
+        <div class="fb">
+          <input class="fb-input" placeholder="Search...">
+          <select class="fb-select"><option>All</option></select>
+        </div>
+        <div class="msbar show">
+          <span class="msbar-t">3 images selected</span>
+          <button class="btn btn--s btn--xs">Group</button>
+          <button class="btn btn--s btn--xs">Batch</button>
+        </div>
+        <div class="il">
+          <div class="ic ic--sel">
+            <div class="ic-th" style="background:linear-gradient(135deg,#2a2a,#3a3a);">🌄</div>
+            <div class="ic-info"><div class="ic-name">DSC_0034.ARW</div><div class="ic-meta"><span>6000×4000</span><span>ARW</span></div><span class="ic-tag">High ISO</span></div>
+            <div class="ic-size">24 MB</div>
+            <span class="odot odot--ovr" style="margin-left:2px;"></span>
+          </div>
+          <div class="ic ic--multi">
+            <div class="ic-th" style="background:linear-gradient(135deg,#242,#353);">🏔</div>
+            <div class="ic-info"><div class="ic-name">PANO_001.DNG</div><div class="ic-meta"><span>8256×5504</span><span>DNG</span></div></div>
+            <div class="ic-size">45 MB</div>
+          </div>
+          <div class="ic ic--multi">
+            <div class="ic-th" style="background:linear-gradient(135deg,#432,#543);">🌆</div>
+            <div class="ic-info"><div class="ic-name">IMG_8821.CR3</div><div class="ic-meta"><span>6960×4640</span><span>CR3</span></div></div>
+            <div class="ic-size">32 MB</div>
+          </div>
+          <div class="ic">
+            <div class="ic-th" style="background:linear-gradient(135deg,#112,#223);">🎆</div>
+            <div class="ic-info"><div class="ic-name">night_012.NEF</div><div class="ic-meta"><span>6016×4016</span><span>NEF</span></div><span class="ic-tag">Night</span></div>
+            <div class="ic-size">29 MB</div>
+          </div>
+          <div class="ic">
+            <div class="ic-th" style="background:linear-gradient(135deg,#131,#242);">🌿</div>
+            <div class="ic-info"><div class="ic-name">macro_03.RAF</div><div class="ic-meta"><span>6240×4160</span><span>RAF</span></div></div>
+            <div class="ic-size">26 MB</div>
+          </div>
+          <div class="ic">
+            <div class="ic-th" style="background:linear-gradient(135deg,#321,#432);">🏙</div>
+            <div class="ic-info"><div class="ic-name">city_01.HIF</div><div class="ic-meta"><span>7680×4320</span><span>HIF</span></div></div>
+            <div class="ic-size">18 MB</div>
+          </div>
+        </div>
+        <div style="border-top:var(--strokeThin) solid var(--neutralStroke1);padding:4px 8px;">
+          <div style="display:flex;align-items:center;gap:6px;font-size:9px;color:var(--neutralFg4);margin-bottom:2px;">
+            <span style="text-transform:uppercase;letter-spacing:0.5px;font-weight:600;">Groups</span>
+            <span style="flex:1;"></span>
+            <button style="background:none;border:none;color:var(--neutralFg4);cursor:pointer;font-size:9px;padding:0 4px;">+</button>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;background:var(--neutralBg3);border-radius:10px;font-size:9px;color:var(--neutralFg2);cursor:pointer;">
+              <span style="width:5px;height:5px;border-radius:50%;background:var(--warningFg);flex-shrink:0;"></span>High ISO <span style="color:var(--neutralFg4);">4</span>
+            </span>
+            <span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;background:var(--neutralBg3);border-radius:10px;font-size:9px;color:var(--neutralFg2);cursor:pointer;">
+              <span style="width:5px;height:5px;border-radius:50%;background:#b084f4;flex-shrink:0;"></span>Night <span style="color:var(--neutralFg4);">3</span>
+            </span>
+            <span style="display:inline-flex;align-items:center;gap:4px;padding:2px 8px;background:var(--neutralBg3);border-radius:10px;font-size:9px;color:var(--neutralFg2);cursor:pointer;">
+              <span style="width:5px;height:5px;border-radius:50%;background:var(--successFg);flex-shrink:0;"></span>Chengdu <span style="color:var(--neutralFg4);">5</span>
+            </span>
+          </div>
+        </div>
+      </div>
+      <!-- 状态卡片 -->
+      <div style="flex:1;display:flex;flex-direction:column;gap:var(--spacingS);">
+        <div class="spec-card">
+          <div class="spec-ttl">ImageCard 状态</div>
+          <div class="spec-row"><span class="spec-lbl">默认</span><span class="spec-val">缩略图 + 文件名 + 元数据 + 文件大小</span></div>
+          <div class="spec-row"><span class="spec-lbl">选中 (sel)</span><span class="spec-val">1px var(--brandFg1) 实线边框</span></div>
+          <div class="spec-row"><span class="spec-lbl">多选 (multi)</span><span class="spec-val">1px var(--brandFg1) 虚线边框</span></div>
+          <div class="spec-row"><span class="spec-lbl">悬停</span><span class="spec-val">--neutralBg3 背景</span></div>
+          <div class="spec-row"><span class="spec-lbl">标签</span><span class="spec-val">黄色角标（条件显示）</span></div>
+          <div class="spec-row"><span class="spec-lbl">OverrideDot</span><span class="spec-val">右下角覆盖指示点</span></div>
+        </div>
+        <div class="spec-card">
+          <div class="spec-ttl">ImageCard 尺寸</div>
+          <div class="spec-row"><span class="spec-lbl">缩略图</span><span class="spec-val">52×36px</span></div>
+          <div class="spec-row"><span class="spec-lbl">卡片高度</span><span class="spec-val">~48px</span></div>
+          <div class="spec-row"><span class="spec-lbl">文件名</span><span class="spec-val">11px / font-weight 500</span></div>
+          <div class="spec-row"><span class="spec-lbl">元数据</span><span class="spec-val">9px / --neutralFg4</span></div>
+          <div class="spec-row"><span class="spec-lbl">标签</span><span class="spec-val">8px / --warningFg / 黄色背景</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 空态 ===== -->
+  <div class="section">
+    <div class="section-hdr">空态 · 无文件</div>
+    <div class="sidebar-mock" style="width:340px;">
+      <div class="sb-hdr">Library<span class="cnt">0 images</span></div>
+      <div class="il" style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:48px 24px;text-align:center;">
+        <div style="font-size:32px;margin-bottom:12px;opacity:0.3;">📂</div>
+        <div style="font-size:var(--fontSizeBody1);color:var(--neutralFg3);margin-bottom:4px;">Import images to get started</div>
+        <div style="font-size:9px;color:var(--neutralFg4);margin-bottom:16px;">Drag & drop files or click Import</div>
+        <button class="btn btn--p btn--xs">📂 Import Images</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 规格 ===== -->
+  <div class="section">
+    <div class="section-hdr">规格</div>
+    <div class="spec-grid">
+      <div class="spec-card">
+        <div class="spec-ttl">容器</div>
+        <div class="spec-row"><span class="spec-lbl">宽度</span><span class="spec-val">272px（默认，可调 180–400px）</span></div>
+        <div class="spec-row"><span class="spec-lbl">背景</span><span class="spec-val">--neutralBg1 (#141414)</span></div>
+        <div class="spec-row"><span class="spec-lbl">右侧</span><span class="spec-val">1px solid --neutralStroke1 分隔</span></div>
+      </div>
+      <div class="spec-card">
+        <div class="spec-ttl">分组 · 芯片式，与列表融合</div>
+        <div class="spec-row"><span class="spec-lbl">样式</span><span class="spec-val">芯片 (chip)，圆点 + 名称 + 计数</span></div>
+        <div class="spec-row"><span class="spec-lbl">背景</span><span class="spec-val">--neutralBg3, border-radius 10px</span></div>
+        <div class="spec-row"><span class="spec-lbl">布局</span><span class="spec-val">flex-wrap 水平排列，列表底部</span></div>
+        <div class="spec-row"><span class="spec-lbl">新建</span><span class="spec-val">+ 按钮，行内显示</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 组件层级 ===== -->
+  <div class="section">
+    <div class="section-hdr">组件层级</div>
+    <div style="background:var(--neutralBg1);border:var(--strokeThin) solid var(--neutralStroke1);border-radius:var(--radiusLarge);padding:var(--spacingM);font-size:var(--fontSizeBody1);color:var(--neutralFg2);line-height:1.8;">
+<pre style="font-family:var(--fontFamily);color:var(--neutralFg2);">
+&lt;Filmstrip&gt;
+├── 📁 &lt;SidebarHeader&gt;         "LIBRARY · 12 images"
+├── 📁 &lt;FilmstripToolbar&gt;      Import / Clear / Sort
+├── 📁 &lt;FilterBar&gt;             Search input + Type filter
+├── 📁 &lt;MultiSelectBar&gt;        "3 selected" + Group / Batch (visible when selected &gt; 0)
+├── 📁 &lt;ImageList&gt;             Virtual-scroll container (flex:1)
+│   ├── &lt;ImageCard&gt;            Selected (实线蓝框)
+│   ├── &lt;ImageCard&gt;            Multi-select (虚线蓝框)
+│   └── &lt;ImageCard&gt;            Default
+│   └── 📁 &lt;GroupChips&gt;        Compact chip-style, inline with list
+</pre>
+    </div>
+  </div>
+
+  <!-- ===== 状态矩阵 ===== -->
+  <div class="section">
+    <div class="section-hdr">状态矩阵</div>
+    <div style="background:var(--neutralBg1);border:var(--strokeThin) solid var(--neutralStroke1);border-radius:var(--radiusLarge);overflow:hidden;">
+      <table class="state-table">
+        <tr><th>状态</th><th>触发条件</th><th>UI 表现</th></tr>
+        <tr><td>空态</td><td>无文件</td><td>📂 图标 + "Import images to get started" + Import 按钮</td></tr>
+        <tr><td>加载中</td><td>扫描目录/读取缩略图</td><td>灰色脉冲占位块</td></tr>
+        <tr><td>单张选中</td><td>单击 ImageCard</td><td>1px --brandFg1 实线边框</td></tr>
+        <tr><td>多张选中</td><td>Ctrl+单击 / Shift+范围</td><td>1px --brandFg1 虚线边框 + MultiSelectBar 显示</td></tr>
+        <tr><td>覆盖标记</td><td>参数被覆盖</td><td>右下角黄色 OverrideDot</td></tr>
+        <tr><td>带标签</td><td>照片有标记</td><td>黄色文字角标</td></tr>
+        <tr><td>拖入文件</td><td>OS 文件拖入</td><td>边框高亮 + "Drop to import" 提示</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div style="padding:var(--spacingM) 0;border-top:var(--strokeThin) solid var(--neutralStroke1);text-align:center;color:var(--neutralFg4);font-size:var(--fontSizeBody1);">
+    Filmstrip 设计 Rev 1.0 · 请确认
+  </div>
+</div>
+</body></html>

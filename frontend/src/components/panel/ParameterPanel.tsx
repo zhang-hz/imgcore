@@ -57,6 +57,7 @@ export const ParameterPanel: FunctionComponent<ParameterPanelProps> = ({ onToggl
   const selectedNodeId = usePipelineStore((s) => s.selectedNodeId);
   const nodes = usePipelineStore((s) => s.nodes);
   const updateNodeParams = usePipelineStore((s) => s.updateNodeParams);
+  const toggleNode = usePipelineStore((s) => s.toggleNode);
   const setNodeParams = usePipelineStore((s) => s.setNodeParams);
 
   const overrideEnabled = useOverrideStore((s) => s.enabled);
@@ -118,7 +119,7 @@ export const ParameterPanel: FunctionComponent<ParameterPanelProps> = ({ onToggl
         category={selectedNode.data.enabled ? 'Active' : 'Disabled'}
         enabled={selectedNode.data.enabled}
         onToggleEnabled={(enabled) => {
-          updateNodeParams(selectedNode.id, { enabled });
+          toggleNode(selectedNode.id, enabled);
         }}
       />
       <div className={styles.scrollArea}>
