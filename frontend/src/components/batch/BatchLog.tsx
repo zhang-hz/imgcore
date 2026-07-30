@@ -1,6 +1,6 @@
 import { makeStyles, tokens, Text } from '@fluentui/react-components';
 import type { FunctionComponent } from 'react';
-import { useRef, useEffect } from 'react';
+import { useRef, useEffect, useState } from 'react';
 import { useBatchStore } from '../../stores/useBatchStore';
 
 const useStyles = makeStyles({
@@ -46,15 +46,6 @@ const useStyles = makeStyles({
     position: 'relative',
     zIndex: 1,
   },
-  dotInfo: {
-    backgroundColor: tokens.colorNeutralForeground3,
-  },
-  dotSuccess: {
-    backgroundColor: 'var(--successFg)',
-  },
-  dotError: {
-    backgroundColor: 'var(--dangerFg)',
-  },
   timestamp: {
     fontSize: '8px',
     fontFamily: 'monospace',
@@ -81,15 +72,11 @@ const useStyles = makeStyles({
   },
 });
 
-const LEVEL_DOT: Record<string, string> = {
-  info: 'dotInfo',
-  success: 'dotSuccess',
-  error: 'dotError',
-};
-
 export const BatchLog: FunctionComponent = () => {
   const styles = useStyles();
   const logs = useBatchStore((s) => s.logs);
+  const [logLevel, setLogLevel] = useState<'all' | 'info' | 'success' | 'error'>('all');
+  const filteredLogs = logLevel === 'all' ? logs : logs.filter(l => l.level === logLevel);
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -98,28 +85,43 @@ export const BatchLog: FunctionComponent = () => {
     }
   }, [logs.length]);
 
-  const formatTime = (ts: number): string => {
+  const fmtTime = (ts: number): string => {
     const d = new Date(ts);
-    return `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
+    const h = d.getHours().toString().padStart(2, '0');
+    const m = d.getMinutes().toString().padStart(2, '0');
+    const s = d.getSeconds().toString().padStart(2, '0');
+    return `${h}:${m}:${s}`;
   };
 
   return (
     <div className={styles.root} data-testid="batch-log">
-      <Text className={styles.header}>LOG</Text>
+      <Text className={styles.header}>
+        LOG
+        <select
+          value={logLevel}
+          onChange={(e) => setLogLevel(e.target.value as any)}
+          data-testid="log-level-filter"
+          style={{ fontSize: '10px', padding: '2px 4px', marginLeft: '8px' }}
+        >
+          <option value="all">All</option>
+          <option value="info">Info</option>
+          <option value="success">Success</option>
+          <option value="error">Error</option>
+        </select>
+      </Text>
       <div ref={listRef} className={styles.timeline}>
         <div className={styles.timelineLine} />
-        {logs.length === 0 ? (
+        {filteredLogs.length === 0 ? (
           <div className={styles.emptyState}>
             <Text>No log entries yet</Text>
           </div>
         ) : (
-          logs.map((entry, idx) => {
-                      const dotVariant = LEVEL_DOT[entry.level] ?? 'dotInfo';
-            const dotColor = dotVariant === 'dotSuccess' ? 'var(--successFg)' : dotVariant === 'dotError' ? 'var(--dangerFg)' : undefined;
+          filteredLogs.map((entry, idx) => {
+            const dotColor = entry.level === 'success' ? 'var(--successFg)' : entry.level === 'error' ? 'var(--dangerFg)' : undefined;
             return (
               <div key={idx} className={styles.entry}>
                 <span className={styles.dot} style={{ backgroundColor: dotColor }} />
-                <span className={styles.timestamp}>{formatTime(entry.timestamp)}</span>
+                <span className={styles.timestamp}>{fmtTime(entry.timestamp)}</span>
                 <span className={styles.message}>{entry.message}</span>
               </div>
             );
