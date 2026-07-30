@@ -6,6 +6,7 @@ import { NumberWidget } from '../widgets/NumberWidget';
 import { EnumWidget } from '../widgets/EnumWidget';
 import { BoolWidget } from '../widgets/BoolWidget';
 import { TextWidget } from '../widgets/TextWidget';
+import { ColorWidget } from '../widgets/ColorWidget';
 import { CurveWidget } from '../widgets/CurveWidget';
 import type { ParamSchema } from '../../types/schema';
 
@@ -159,6 +160,14 @@ export const ParamRow: FunctionComponent<ParamRowProps> = ({
           <TextWidget
             {...commonProps}
             value={(value as string) ?? (schema.default_value as string ?? '')}
+            onChange={(v) => onChange(v)}
+          />
+        );
+      case 'color':
+        return (
+          <ColorWidget
+            {...commonProps}
+            value={(value as string) ?? (schema.default_value as string ?? '#000000')}
             onChange={(v) => onChange(v)}
           />
         );

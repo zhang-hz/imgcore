@@ -6,6 +6,8 @@ import { BoolWidget } from '../components/widgets/BoolWidget';
 import { EnumWidget } from '../components/widgets/EnumWidget';
 import { NumberWidget } from '../components/widgets/NumberWidget';
 import { TextWidget } from '../components/widgets/TextWidget';
+import { ColorWidget } from '../components/widgets/ColorWidget';
+import { CurveWidget, CurvePoint } from '../components/widgets/CurveWidget';
 
 function withFluent(ui: React.ReactElement) {
   return render(<FluentProvider theme={webLightTheme}>{ui}</FluentProvider>);
@@ -105,5 +107,54 @@ describe('TextWidget', () => {
     const onChange = vi.fn();
     withFluent(<TextWidget label="Label" value="" placeholder="Enter text" onChange={onChange} />);
     expect(screen.getByPlaceholderText('Enter text')).toBeDefined();
+  });
+});
+
+describe('ColorWidget', () => {
+  it('renders swatch and input', () => {
+    const onChange = vi.fn();
+    withFluent(<ColorWidget label="Color" value="#ff0000" onChange={onChange} />);
+    expect(screen.getByText('Color')).toBeDefined();
+    expect(screen.getByTestId('color-widget')).toBeDefined();
+    expect(screen.getByTestId('color-swatch')).toBeDefined();
+    // Both the hidden color input and the text Input show the value
+    expect(screen.getAllByDisplayValue('#ff0000')).toHaveLength(2);
+  });
+
+  it('uses default black for empty value', () => {
+    const onChange = vi.fn();
+    withFluent(<ColorWidget label="Tint" value="" onChange={onChange} />);
+    expect(screen.getAllByDisplayValue('#000000')).toHaveLength(2);
+  });
+
+  it('applies disabled state', () => {
+    const onChange = vi.fn();
+    withFluent(<ColorWidget label="Tint" value="#ffffff" disabled onChange={onChange} />);
+    const swatch = screen.getByTestId('color-swatch');
+    expect(swatch).toBeDefined();
+    // The hidden color input should be disabled
+    const colorInput = document.querySelector('input[type="color"]');
+    expect(colorInput).toBeDefined();
+    expect(colorInput).toBeDisabled();
+  });
+});
+
+describe('CurveWidget', () => {
+  it('renders canvas element', () => {
+    const onChange = vi.fn();
+    withFluent(<CurveWidget label="Tone Curve" value={[]} onChange={onChange} />);
+    expect(screen.getByText('Tone Curve')).toBeDefined();
+    const canvas = document.querySelector('canvas');
+    expect(canvas).toBeDefined();
+  });
+
+  it('renders with default curve when empty', () => {
+    const onChange = vi.fn();
+    withFluent(<CurveWidget label="Curve" value={[]} onChange={onChange} />);
+    expect(screen.getByText('Curve')).toBeDefined();
+    const canvas = document.querySelector('canvas');
+    expect(canvas).toBeDefined();
+    // Widget should render (uses default curve internally)
+    expect(screen.getByTestId('curve-widget')).toBeDefined();
   });
 });

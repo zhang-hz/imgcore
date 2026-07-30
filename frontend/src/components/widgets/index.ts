@@ -12,3 +12,5 @@ export { FilePathWidget } from './FilePathWidget';
 export type { FilePathWidgetProps } from './FilePathWidget';
 export { CurveWidget } from './CurveWidget';
 export type { CurveWidgetProps, CurvePoint } from './CurveWidget';
+export { ColorWidget } from './ColorWidget';
+export type { ColorWidgetProps } from './ColorWidget';

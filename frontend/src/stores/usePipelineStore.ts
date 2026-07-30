@@ -28,8 +28,8 @@ export interface PipelineState {
   setPipelineId: (id: string | null) => void;
   setPipelineName: (name: string) => void;
   pushUndo: () => void;
-  undo: () => void;
-  redo: () => void;
+  undo: () => Promise<void>;
+  redo: () => Promise<void>;
 
   // --- V2 properties (API-backed) ---
   selectedEdgeId: string | null;
@@ -151,7 +151,7 @@ export const usePipelineStore = create<PipelineState>()(
           if (s.undoStack.length > 50) s.undoStack.shift();
           s.redoStack = [];
         }),
-      undo: () => {
+      undo: async () => {
         const prev = _get().undoStack.at(-1);
         if (!prev) return;
         set((s) => {
@@ -162,8 +162,18 @@ export const usePipelineStore = create<PipelineState>()(
           s.edges = prev.edges;
         });
         markDirty();
+        try {
+          const current = _get();
+          await pipelineApi.setGraph({
+            nodes: current.nodes,
+            edges: current.edges,
+            metadata: {},
+          });
+        } catch {
+          // ApiClient handles toast
+        }
       },
-      redo: () => {
+      redo: async () => {
         const next = _get().redoStack.at(-1);
         if (!next) return;
         set((s) => {
@@ -174,6 +184,16 @@ export const usePipelineStore = create<PipelineState>()(
           s.edges = next.edges;
         });
         markDirty();
+        try {
+          const current = _get();
+          await pipelineApi.setGraph({
+            nodes: current.nodes,
+            edges: current.edges,
+            metadata: {},
+          });
+        } catch {
+          // ApiClient handles toast
+        }
       },
 
       // --- V2 state ---
