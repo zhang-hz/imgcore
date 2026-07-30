@@ -127,46 +127,20 @@ export const BatchProgress: FunctionComponent = () => {
       .catch((err) => console.warn('[BatchProgress] start failed:', err));
   };
 
-  const renderPlayBtn = () => {
+  const renderControlButtons = () => {
     if (isRunning && !isPaused) {
       return (
-        <Button
-          icon={<Pause24Regular />}
-          appearance="subtle"
-          size="small"
-          onClick={pauseBatchV2}
-          aria-label="Pause"
-        >
-          Pause
-        </Button>
+        <Button icon={<Pause24Regular />} appearance="subtle" size="small"
+          onClick={pauseBatchV2} data-testid="batch-pause">Pause</Button>
       );
     }
     if (isPaused) {
       return (
-        <Button
-          icon={<Play24Regular />}
-          appearance="subtle"
-          size="small"
-          onClick={resumeBatch}
-          aria-label="Resume"
-        >
-          Resume
-        </Button>
+        <Button icon={<Play24Regular />} appearance="subtle" size="small"
+          onClick={resumeBatch} data-testid="batch-resume">Resume</Button>
       );
     }
-    return (
-      <Button
-        icon={<Play24Regular />}
-        appearance="subtle"
-        size="small"
-        onClick={handleStart}
-        disabled={total === 0}
-        aria-label="Start"
-        data-testid="batch-progress-start"
-      >
-        Start
-      </Button>
-    );
+    return null; // No Start button here
   };
 
   return (
@@ -174,7 +148,7 @@ export const BatchProgress: FunctionComponent = () => {
       <div className={styles.header}>
         <span>PROGRESS</span>
         <div className={styles.controls}>
-          {renderPlayBtn()}
+          {renderControlButtons()}
           <Button
             icon={<Square24Regular />}
             appearance="subtle"
@@ -182,6 +156,7 @@ export const BatchProgress: FunctionComponent = () => {
             onClick={cancelBatchV2}
             disabled={!isRunning && !isPaused}
             aria-label="Stop"
+            data-testid="batch-stop"
           >
             Stop
           </Button>
@@ -189,19 +164,19 @@ export const BatchProgress: FunctionComponent = () => {
       </div>
       <div className={styles.content}>
         <div className={styles.statGrid}>
-          <div className={styles.statCard}>
+          <div className={styles.statCard} data-testid="batch-stat-completed">
             <Text className={mergeClasses(styles.statCount, styles.statCompleted)}>{success}</Text>
             <Text className={mergeClasses(styles.statLabel, styles.statCompleted)}>Completed</Text>
           </div>
-          <div className={styles.statCard}>
+          <div className={styles.statCard} data-testid="batch-stat-processing">
             <Text className={mergeClasses(styles.statCount, styles.statProcessing)}>{processing}</Text>
             <Text className={mergeClasses(styles.statLabel, styles.statProcessing)}>Processing</Text>
           </div>
-          <div className={styles.statCard}>
+          <div className={styles.statCard} data-testid="batch-stat-failed">
             <Text className={mergeClasses(styles.statCount, styles.statFailed)}>{failed}</Text>
             <Text className={mergeClasses(styles.statLabel, styles.statFailed)}>Failed</Text>
           </div>
-          <div className={styles.statCard}>
+          <div className={styles.statCard} data-testid="batch-stat-pending">
             <Text className={mergeClasses(styles.statCount, styles.statPending)}>{pending}</Text>
             <Text className={mergeClasses(styles.statLabel, styles.statPending)}>Pending</Text>
           </div>

@@ -66,7 +66,7 @@ export const StageProgress: FunctionComponent<StageProgressProps> = ({ stages })
     <div className={styles.root} data-testid="stage-progress">
       <Text className={styles.header}>STAGES</Text>
       <div className={styles.bar}>
-        {stages.map((stage) => (
+        {stages.map((stage, index) => (
           <div
             key={stage.name}
             className={getSegmentClass(stage.state)}
@@ -76,9 +76,11 @@ export const StageProgress: FunctionComponent<StageProgressProps> = ({ stages })
         ))}
       </div>
       <div className={styles.labels}>
-        {stages.map((stage) => (
-          <span key={stage.name} style={{ color: stage.state === 'running' ? 'var(--brandFg1)' : undefined }}>
+        {stages.map((stage, index) => (
+          <span key={stage.name} style={{ color: stage.state === 'running' ? 'var(--brandFg1)' : undefined }}
+            data-testid={`stage-${index}`}>
             {stage.name}
+            {stage.state === 'running' && stage.progress > 0 ? ` (${Math.round(stage.progress)}%)` : ''}
           </span>
         ))}
       </div>
