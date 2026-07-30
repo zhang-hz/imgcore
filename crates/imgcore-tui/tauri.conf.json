@@ -11,13 +11,16 @@
   },
   "app": {
     "windows": [{ "title": "imgcore" }],
-    "security": { "csp": null }
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' asset: https://asset.localhost; style-src 'self' 'unsafe-inline'"
+    }
   },
   "bundle": {
     "active": true,
     "targets": "all",
+    "icon": ["icons/icon.png"],
     "category": "Photography",
     "shortDescription": "Professional photo processing",
-    "longDescription": "imgcore:Darktable/RAW Therapee class image processing"
+    "longDescription": "imgcore: Darktable/RAW Therapee class image processing platform"
   }
 }
