@@ -163,8 +163,7 @@ export function PipelineEditor() {
       onEdgesChange(changes);
       for (const change of changes) {
         if (change.type === 'remove') {
-          const state = usePipelineStore.getState();
-          state.setEdges(state.edges.filter((e) => e.id !== change.id));
+          usePipelineStore.getState().disconnectNodes(change.id);
         }
       }
     },

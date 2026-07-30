@@ -243,6 +243,35 @@ describe('usePipelineStore', () => {
     expect(usePipelineStore.getState().pipelineState).toBe('done');
     expect(usePipelineStore.getState().previewImageUrl).toBe('http://example.com/preview.png');
   });
+
+  it("disconnectNodes calls API and updates local state on success", async () => {
+    mockPipelineApi.disconnectNodes.mockResolvedValue(undefined);
+    usePipelineStore.setState({
+      edges: [
+        { id: "edge-1", source: "a", target: "b", sourceHandle: "out", targetHandle: "in" },
+      ],
+    });
+
+    await usePipelineStore.getState().disconnectNodes("edge-1");
+
+    expect(mockPipelineApi.disconnectNodes).toHaveBeenCalledWith("edge-1");
+    expect(usePipelineStore.getState().edges).toHaveLength(0);
+  });
+
+  it("disconnectNodes throws on API error and leaves state unchanged", async () => {
+    mockPipelineApi.disconnectNodes.mockRejectedValue(new Error("API error"));
+    usePipelineStore.setState({
+      edges: [
+        { id: "edge-1", source: "a", target: "b", sourceHandle: "out", targetHandle: "in" },
+      ],
+    });
+
+    await expect(usePipelineStore.getState().disconnectNodes("edge-1")).rejects.toThrow("API error");
+
+    // Edge should still be in local state
+    expect(usePipelineStore.getState().edges).toHaveLength(1);
+    expect(usePipelineStore.getState().edges[0].id).toBe("edge-1");
+  });
 });
 
 describe('useSettingsStore', () => {
