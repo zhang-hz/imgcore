@@ -1,5 +1,6 @@
 import { makeStyles } from '@fluentui/react-components';
 import { useAppStore } from '../../stores/useAppStore';
+import { useFilmstripStore } from '../../stores/useFilmstripStore';
 
 const useStyles = makeStyles({
   bar: {
@@ -37,7 +38,22 @@ export function MultiSelectBar() {
   return (
     <div className={styles.bar} data-testid="multi-select-bar">
       <span className={styles.count}>{selectedFileIds.size} images selected</span>
-      <button className={styles.actionBtn} onClick={() => { /* group action */ }}>
+      <button className={styles.actionBtn} onClick={() => {
+        const name = prompt(`Group for ${selectedFileIds.size} files:`);
+        if (name) {
+          const store = useFilmstripStore.getState();
+          const existing = store.groups.find(g => g.name === name);
+          const ids = Array.from(selectedFileIds);
+          if (existing) {
+            store.addFilesToGroup(existing.id, ids);
+          } else {
+            store.createGroup(name).then(() => {
+              const created = useFilmstripStore.getState().groups.find(g => g.name === name);
+              if (created) store.addFilesToGroup(created.id, ids);
+            });
+          }
+        }
+      }} data-testid="multi-select-group">
         Group
       </button>
       <button className={styles.actionBtn} onClick={sendToBatch} data-testid="send-to-batch">

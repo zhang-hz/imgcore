@@ -147,7 +147,7 @@ export function ImageList() {
 
   if (backendStatus === 'connecting' && files.length === 0) {
     return (
-      <div className={styles.container} data-testid=filmstrip-loading>
+      <div className={styles.container} data-testid="filmstrip-loading">
         <div className={styles.centerMessage}>
           <Spinner size={20} />
           <span>Connecting to backend...</span>
@@ -158,12 +158,12 @@ export function ImageList() {
 
   if (backendStatus === 'disconnected' && files.length === 0) {
     return (
-      <div className={styles.container} data-testid=filmstrip-error>
+      <div className={styles.container} data-testid="filmstrip-error">
         <div className={styles.centerMessage}>
           <span>Cannot connect to backend</span>
-          <Button size=small appearance=primary
+          <Button size="small" appearance="primary"
             onClick={() => pingBackend()}
-            data-testid=filmstrip-retry>
+            data-testid="filmstrip-retry">
             Retry
           </Button>
         </div>
@@ -186,7 +186,7 @@ export function ImageList() {
   }
 
   return (
-    <div className={styles.container} ref={containerRef} onScroll={handleScroll} data-testid=filmstrip-list>
+    <div className={styles.container} ref={containerRef} onScroll={handleScroll} data-testid="filmstrip-list">
       <div className={styles.list} style={{ height: totalHeight }}>
         <div style={{ transform: `translateY(${startOffset}px)` }}>
           {sortedFiles.slice(startIndex, startIndex + visibleCount).map((file) => {

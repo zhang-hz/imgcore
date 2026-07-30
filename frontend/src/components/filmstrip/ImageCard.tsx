@@ -164,9 +164,38 @@ export function ImageCard({ file, selected, multiSelected }: ImageCardProps) {
   const contextItems: ContextMenuItem[] = [
     { label: 'Remove from Library', icon: '🗑', action: () => useAppStore.getState().removeFiles([file.id]) },
     { type: 'separator' as const },
-    { label: 'Add to Group', icon: '📁', disabled: true },
+    {
+      label: 'Add to Group',
+      icon: '📁',
+      action: async () => {
+        const name = prompt('Group name:');
+        if (name) {
+          const store = useFilmstripStore.getState();
+          const existing = store.groups.find(g => g.name === name);
+          if (existing) {
+            await store.addFilesToGroup(existing.id, [file.id]);
+          } else {
+            await store.createGroup(name);
+            const created = useFilmstripStore.getState().groups.find(g => g.name === name);
+            if (created) await store.addFilesToGroup(created.id, [file.id]);
+          }
+        }
+      },
+    },
     { type: 'separator' as const },
-    { label: 'Set Rating ▸', icon: '⭐', disabled: true },
+    {
+      label: 'Set Rating',
+      icon: '⭐',
+      action: () => {
+        const rating = prompt('Rating (1-5):');
+        if (rating) {
+          const r = parseInt(rating);
+          if (r >= 1 && r <= 5) {
+            filesApi.setRating(file.id, r);
+          }
+        }
+      },
+    },
     { label: 'Set Tags', icon: '🏷', disabled: true },
   ];
 

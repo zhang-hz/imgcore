@@ -1,3 +1,4 @@
+import { useState, useEffect, useRef } from 'react';
 import { makeStyles } from '@fluentui/react-components';
 import { useFilmstripStore } from '../../stores/useFilmstripStore';
 
@@ -64,6 +65,24 @@ export function GroupChips() {
   const activeGroupId = useFilmstripStore((s) => s.activeGroupId);
   const createGroup = useFilmstripStore((s) => s.createGroup);
   const setActiveGroup = useFilmstripStore((s) => s.setActiveGroup);
+  const renameGroup = useFilmstripStore((s) => s.renameGroup);
+  const removeGroup = useFilmstripStore((s) => s.removeGroup);
+  const setGroupColor = useFilmstripStore((s) => s.setGroupColor);
+
+  const [menuPos, setMenuPos] = useState<{ x: number; y: number; groupId: string } | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  // Close menu on outside click
+  useEffect(() => {
+    if (!menuPos) return;
+    const handler = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuPos(null);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [menuPos]);
 
   const handleCreate = async () => {
     const name = prompt('Group name:');
@@ -79,13 +98,47 @@ export function GroupChips() {
           onClick={() => setActiveGroup(
             activeGroupId === group.id ? null : group.id,
           )}
+          onContextMenu={(e: React.MouseEvent) => {
+            e.preventDefault();
+            setMenuPos({ x: e.clientX, y: e.clientY, groupId: group.id });
+          }}
+          data-testid={`group-chip-${group.id}`}
         >
           {group.color && <div className={styles.colorDot} style={{ background: group.color }} />}
           <span>{group.name}</span>
           <span className={styles.count}>{group.file_ids.length}</span>
         </div>
       ))}
-      <button className={styles.addBtn} onClick={handleCreate} title="New group">+</button>
+      <button className={styles.addBtn} onClick={handleCreate} title="New group" data-testid="group-add">+</button>
+
+      {menuPos && (
+        <div ref={menuRef}
+          style={{ position: 'fixed', left: menuPos.x, top: menuPos.y,
+                   background: 'var(--neutralBg2)', border: '1px solid var(--neutralStroke2)',
+                   borderRadius: '4px', padding: '4px 0', zIndex: 1000,
+                   boxShadow: '0 4px 12px rgba(0,0,0,0.3)' }}>
+          <button onClick={async () => {
+            const name = prompt('New name:');
+            if (name) { await renameGroup(menuPos.groupId, name); }
+            setMenuPos(null);
+          }} data-testid="ctx-group-rename"
+          style={{ display: 'block', width: '100%', padding: '4px 16px', fontSize: '11px',
+                   background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left' }}>Rename</button>
+          <button onClick={async () => {
+            if (confirm('Delete this group?')) { await removeGroup(menuPos.groupId); }
+            setMenuPos(null);
+          }} data-testid="ctx-group-delete"
+          style={{ display: 'block', width: '100%', padding: '4px 16px', fontSize: '11px',
+                   background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left' }}>Delete</button>
+          <button onClick={async () => {
+            const color = prompt('Color hex (e.g. #ff0000):');
+            if (color) { await setGroupColor(menuPos.groupId, color); }
+            setMenuPos(null);
+          }} data-testid="ctx-group-color"
+          style={{ display: 'block', width: '100%', padding: '4px 16px', fontSize: '11px',
+                   background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left' }}>Color</button>
+        </div>
+      )}
     </div>
   );
 }
