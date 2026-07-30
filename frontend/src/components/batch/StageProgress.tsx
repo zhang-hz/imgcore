@@ -66,7 +66,7 @@ export const StageProgress: FunctionComponent<StageProgressProps> = ({ stages })
     <div className={styles.root} data-testid="stage-progress">
       <Text className={styles.header}>STAGES</Text>
       <div className={styles.bar}>
-        {stages.map((stage, _index) => (
+        {stages.map((stage, index) => (
           <div
             key={stage.name}
             className={getSegmentClass(stage.state)}

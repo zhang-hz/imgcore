@@ -61,7 +61,7 @@ export const BatchQueue: FunctionComponent = () => {
           </div>
         ) : isLoading && queue.length === 0 ? (
           <div className={styles.root} data-testid="batch-queue-loading">
-            <Spinner size="small" />
+            <Spinner size={20} />
             <span>Loading queue...</span>
           </div>
         ) : queue.length === 0 ? (

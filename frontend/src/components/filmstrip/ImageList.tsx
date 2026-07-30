@@ -163,7 +163,7 @@ export function ImageList() {
     return (
       <div className={styles.container} data-testid="filmstrip-loading">
         <div className={styles.centerMessage}>
-          <Spinner size="small" />
+          <Spinner size={20} />
           <span>Connecting to backend...</span>
         </div>
       </div>
