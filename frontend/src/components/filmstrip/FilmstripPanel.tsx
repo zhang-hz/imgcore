@@ -4,6 +4,8 @@ import { FilmstripToolbar } from './FilmstripToolbar';
 import { FilterBar } from './FilterBar';
 import { ImageList } from './ImageList';
 import { MultiSelectBar } from './MultiSelectBar';
+import { SortBar } from './SortBar';
+import { GroupChips } from './GroupChips';
 
 const useStyles = makeStyles({
   root: {
@@ -22,6 +24,8 @@ export const FilmstripPanel: FunctionComponent = () => {
     <div className={styles.root} data-testid="filmstrip-panel">
       <FilmstripToolbar />
       <FilterBar />
+      <SortBar />
+      <GroupChips />
       <MultiSelectBar />
       <ImageList />
     </div>

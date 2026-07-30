@@ -16,7 +16,7 @@ export function LibraryView() {
   const styles = useStyles();
 
   return (
-    <div className={styles.container}>
+    <div className={styles.container} data-testid="library-view">
       <ResizablePanel side="left" defaultSize={272} minSize={180} maxSize={400} storageKey="filmstrip-width">
         <FilmstripPanel />
       </ResizablePanel>
