@@ -139,7 +139,7 @@ export const PreviewView: FunctionComponent = () => {
   const [fitMode, setFitMode] = useState<FitMode>('fit');
   const [showBeforeAfter, setShowBeforeAfter] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
-  const [containerSize, setContainerSize] = useState({ w: 0, h: 0 });
+  const [_containerSize, setContainerSize] = useState({ w: 0, h: 0 });
 
   useEffect(() => {
     const container = containerRef.current;
