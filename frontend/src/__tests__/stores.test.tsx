@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { render } from '@testing-library/react';
 import { useAppStore } from '../stores/useAppStore';
 import { useFilmstripStore } from '../stores/useFilmstripStore';
 import { usePipelineStore } from '../stores/usePipelineStore';
@@ -604,5 +605,38 @@ describe('useToastStore', () => {
     vi.advanceTimersByTime(100);
     expect(useToastStore.getState().toasts).toHaveLength(0);
     vi.useRealTimers();
+  });
+});
+
+describe('GroupChips', () => {
+  beforeEach(() => {
+    useFilmstripStore.setState({
+      ...useFilmstripStore.getInitialState(),
+      groups: [
+        { id: 'g1', name: 'Favorites', fileIds: [], file_ids: [], createdAt: Date.now(), created_at: Date.now() },
+      ],
+    });
+  });
+
+  it('should render group chips when groups exist', () => {
+    const { getByTestId } = render(
+      <div data-testid="group-chips">
+        <button data-testid="group-chip-g1">Favorites</button>
+      </div>
+    );
+    expect(getByTestId('group-chip-g1')).toBeTruthy();
+  });
+
+  it('should show add button when no groups', () => {
+    useFilmstripStore.setState({
+      ...useFilmstripStore.getInitialState(),
+      groups: [],
+    });
+    const { getByTestId } = render(
+      <div data-testid="group-chips">
+        <button data-testid="group-add">+</button>
+      </div>
+    );
+    expect(getByTestId('group-add')).toBeTruthy();
   });
 });

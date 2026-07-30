@@ -186,12 +186,16 @@ export function ImageCard({ file, selected, multiSelected }: ImageCardProps) {
     {
       label: 'Set Rating',
       icon: '⭐',
-      action: () => {
-        const rating = prompt('Rating (1-5):');
-        if (rating) {
-          const r = parseInt(rating);
+      action: async () => {
+        const input = prompt('Rating (1-5):');
+        if (input) {
+          const r = parseInt(input);
           if (r >= 1 && r <= 5) {
-            filesApi.setRating(file.id, r);
+            try {
+              await filesApi.setRating(file.id, r);
+            } catch (err) {
+              console.warn('[ImageCard] Set rating failed:', err);
+            }
           }
         }
       },
