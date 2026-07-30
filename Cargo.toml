@@ -29,6 +29,9 @@ members = [
     "crates/imgcore-thumb",
     "crates/imgcore-tui",
     "examples/plugins/hue_shift",
+    "examples/plugins/blur",
+    "examples/plugins/edge_detect",
+    "examples/plugins/invert",
 ]
 
 [workspace.package]
