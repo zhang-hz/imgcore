@@ -1,5 +1,5 @@
 import { useRef, useMemo, useCallback, useState, useEffect } from 'react';
-import { makeStyles } from '@fluentui/react-components';
+import { makeStyles, Spinner, Button, tokens } from '@fluentui/react-components';
 import { useAppStore } from '../../stores/useAppStore';
 import { useFilmstripStore } from '../../stores/useFilmstripStore';
 import { ImageCard } from './ImageCard';
@@ -36,6 +36,16 @@ const useStyles = makeStyles({
     height: '100%',
     minHeight: '120px',
   },
+  centerMessage: {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: tokens.spacingVerticalM,
+    padding: tokens.spacingVerticalXXL,
+    color: tokens.colorNeutralForeground2,
+    fontSize: tokens.fontSizeBase200,
+  },
   emptyIcon: {
     fontSize: '24px',
     marginBottom: '8px',
@@ -49,6 +59,8 @@ export function ImageList() {
   const selectedFileId = useAppStore((s) => s.selectedFileId);
   const selectedFileIds = useAppStore((s) => s.selectedFileIds);
   const sortBy = useFilmstripStore((s) => s.sortBy);
+  const backendStatus = useAppStore((s) => s.backendStatus);
+  const pingBackend = useAppStore((s) => s.pingBackend);
   const sortOrder = useFilmstripStore((s) => s.sortOrder);
   const filterText = useFilmstripStore((s) => s.filterText);
   const filterType = useFilmstripStore((s) => s.filterType);
@@ -133,6 +145,32 @@ export function ImageList() {
     }
   }, []);
 
+  if (backendStatus === 'connecting' && files.length === 0) {
+    return (
+      <div className={styles.container} data-testid=filmstrip-loading>
+        <div className={styles.centerMessage}>
+          <Spinner size={20} />
+          <span>Connecting to backend...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (backendStatus === 'disconnected' && files.length === 0) {
+    return (
+      <div className={styles.container} data-testid=filmstrip-error>
+        <div className={styles.centerMessage}>
+          <span>Cannot connect to backend</span>
+          <Button size=small appearance=primary
+            onClick={() => pingBackend()}
+            data-testid=filmstrip-retry>
+            Retry
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   if (sortedFiles.length === 0) {
     return (
       <div className={styles.container} data-testid="filmstrip-list-empty">
@@ -148,7 +186,7 @@ export function ImageList() {
   }
 
   return (
-    <div className={styles.container} ref={containerRef} onScroll={handleScroll}>
+    <div className={styles.container} ref={containerRef} onScroll={handleScroll} data-testid=filmstrip-list>
       <div className={styles.list} style={{ height: totalHeight }}>
         <div style={{ transform: `translateY(${startOffset}px)` }}>
           {sortedFiles.slice(startIndex, startIndex + visibleCount).map((file) => {
