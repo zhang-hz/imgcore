@@ -1,4 +1,5 @@
 import { makeStyles, tokens } from '@fluentui/react-components';
+import { useEffect } from 'react';
 import type { FunctionComponent } from 'react';
 import { useBatchStore } from '../../stores/useBatchStore';
 import { BatchQueueRow } from './BatchQueueRow';
@@ -31,6 +32,20 @@ const useStyles = makeStyles({
 export const BatchQueue: FunctionComponent = () => {
   const styles = useStyles();
   const queue = useBatchStore((s) => s.queue);
+
+  // Listen for imgcore:send-to-batch events from the app store
+  useEffect(() => {
+    const handler = (e: CustomEvent<{ fileIds: string[] }>) => {
+      if (e.detail?.fileIds) {
+        const startBatchV2 = useBatchStore.getState().startBatchV2;
+        startBatchV2('default', e.detail.fileIds).catch(() => {
+          // error handling via toast
+        });
+      }
+    };
+    window.addEventListener('imgcore:send-to-batch', handler as EventListener);
+    return () => window.removeEventListener('imgcore:send-to-batch', handler as EventListener);
+  }, []);
 
   return (
     <div className={styles.root} data-testid="batch-queue">

@@ -189,6 +189,7 @@ export const useAppStore = create<AppState>()(
         window.dispatchEvent(new CustomEvent('imgcore:send-to-batch', {
           detail: { fileIds: Array.from(selectedFileIds) },
         }));
+        set({ mode: 'batch' });
       }
     },
 

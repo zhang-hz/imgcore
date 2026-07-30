@@ -1,4 +1,5 @@
 import { makeStyles, tokens, Button, Text, Input, Select, Label } from '@fluentui/react-components';
+import { Play24Regular } from '@fluentui/react-icons';
 import type { FunctionComponent } from 'react';
 import { useBatchStore } from '../../stores/useBatchStore';
 
@@ -68,9 +69,15 @@ export const BatchControls: FunctionComponent = () => {
   const params = useBatchStore((s) => s.params);
   const isRunning = useBatchStore((s) => s.isRunning);
   const isPaused = useBatchStore((s) => s.isPaused);
+  const queue = useBatchStore((s) => s.queue);
+  const startBatchV2 = useBatchStore((s) => s.startBatchV2);
   const updateParams = useBatchStore((s) => s.updateParams);
 
   const locked = isRunning || isPaused;
+
+  const handleStart = () => {
+    startBatchV2('default', queue.map((i) => i.file_id));
+  };
 
   return (
     <div className={styles.root} data-testid="batch-params">
@@ -166,6 +173,18 @@ export const BatchControls: FunctionComponent = () => {
           }}
         >
           Apply to All
+        </Button>
+
+        <Button
+          icon={<Play24Regular />}
+          appearance="primary"
+          size="small"
+          onClick={handleStart}
+          disabled={locked || queue.length === 0}
+          style={{ width: '100%', marginTop: '8px' }}
+          data-testid="batch-start"
+        >
+          Start
         </Button>
       </div>
     </div>

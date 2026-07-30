@@ -40,7 +40,7 @@ export function MultiSelectBar() {
       <button className={styles.actionBtn} onClick={() => { /* group action */ }}>
         Group
       </button>
-      <button className={styles.actionBtn} onClick={sendToBatch}>
+      <button className={styles.actionBtn} onClick={sendToBatch} data-testid="send-to-batch">
         Batch
       </button>
     </div>

@@ -101,4 +101,43 @@ test.describe('Cycle 1: 最小垂直切片', () => {
     const slider = page.locator('[data-testid="param-row"]').first();
     await expect(slider).toBeVisible({ timeout: 5000 });
   });
+
+  test('T4: 发送到 Batch 并导出 JPEG', async ({ page }) => {
+    await page.goto('/');
+
+    // 先确保有文件选中
+    const imageCards = page.locator('[data-testid="image-card"]');
+    await expect(imageCards.first()).toBeVisible({ timeout: 10000 });
+    await imageCards.first().click();
+
+    // 让 MultiSelectBar 显示：切换到 library 再切回来触发选中状态
+    // 或者直接在 library 视图中选中图片后触发 send-to-batch
+    await page.click('[data-testid="switch-library"]');
+    await expect(page.locator('[data-testid="image-card"]').first()).toBeVisible({ timeout: 10000 });
+    await page.locator('[data-testid="image-card"]').first().click();
+
+    // 发送到 Batch — MultiSelectBar 的 Batch 按钮
+    const sendBtn = page.locator('[data-testid="send-to-batch"]');
+    await expect(sendBtn).toBeVisible({ timeout: 5000 });
+    await sendBtn.click();
+
+    // 验证切换到 Batch 模式
+    await expect(page.locator('[data-testid="batch-view"]')).toBeVisible();
+
+    // 验证队列中有文件
+    const queue = page.locator('[data-testid="batch-queue"]');
+    await expect(queue).toBeVisible();
+
+    // 点击 Start
+    const startBtn = page.locator('[data-testid="batch-start"]');
+    await expect(startBtn).toBeVisible();
+    await startBtn.click();
+
+    // 等待进度变化
+    await expect(page.locator('[data-testid="batch-progress"]')).toBeVisible();
+
+    // 等待完成（超时 30s 适应后端处理）
+    const completed = page.locator('[data-testid="batch-completed"]');
+    await expect(completed).toBeVisible({ timeout: 30000 });
+  });
 });

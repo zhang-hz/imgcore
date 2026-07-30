@@ -64,7 +64,7 @@ export function BatchView() {
   }, [loadStatus]);
 
   return (
-    <div className={styles.container}>
+    <div className={styles.container} data-testid="batch-view">
       <div className={styles.leftPane}>
         <BatchQueue />
       </div>

@@ -161,6 +161,7 @@ export const BatchProgress: FunctionComponent = () => {
         onClick={handleStart}
         disabled={total === 0}
         aria-label="Start"
+        data-testid="batch-start"
       >
         Start
       </Button>
@@ -212,6 +213,7 @@ export const BatchProgress: FunctionComponent = () => {
             {done}/{total} files &middot; &#9201; {elapsedStr} &middot; ETA {etaStr}
           </Text>
         </div>
+        {progress >= 100 && <div data-testid="batch-completed" style={{ display: 'none' }} />}
       </div>
     </div>
   );
