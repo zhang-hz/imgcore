@@ -86,7 +86,7 @@ export const PreviewImage: FunctionComponent<PreviewImageProps> = ({
       <img
         src={imageUrl}
         style={imageStyle}
-        data-testid="preview-image"
+        data-testid="preview-img"
         alt={alt ?? 'Preview'}
       />
     );

@@ -1,6 +1,7 @@
-use crate::{FileLibrary, Preset, Settings};
+use crate::{FileEntry, FileLibrary, Preset, Settings};
 use imgcore_dag::PersistedGraph;
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 pub const STATE_VERSION: u32 = 1;
 
@@ -13,6 +14,10 @@ pub struct AppState {
     pub library: FileLibrary,
     pub settings: Settings,
     pub last_batch: Option<BatchSnapshot>,
+    /// 前端当前选中的文件（由 `files_select` 命令写入；pipeline_execute 的
+    /// 活动文件来源，未选中时为 None → no_active_file 错误）。
+    #[serde(default)]
+    pub active_file_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -33,11 +38,17 @@ impl AppState {
             settings: Settings::default(),
             last_batch: None,
             active_pipeline: None,
+            active_file_id: None,
         }
     }
 
     pub fn get_preset(&self, id: uuid::Uuid) -> Option<&Preset> {
         self.presets.iter().find(|p| p.id == id)
+    }
+
+    /// 当前活动文件（`active_file_id` 在 library 中对应的条目；未选中返回 None）。
+    pub fn active_file(&self) -> Option<&FileEntry> {
+        self.active_file_id.and_then(|id| self.library.file(id))
     }
 }
 

@@ -17,19 +17,6 @@ pub struct OpCategoryDef {
     pub count: usize,
 }
 
-/// 旧 id → 真实算子 id 的兼容映射（仅 4 个有真实对应的旧 id）。
-/// T2a 将收敛为 imgcore_tasks::execution::resolve_op_id，此处为内联临时版本。
-fn resolve_op_id_local(id: &str) -> Option<&str> {
-    match id {
-        "builtin:exposure" => Some("image.exposure"),
-        "builtin:tone_curve" => Some("image.tone_curve"),
-        "builtin:raw_input" => Some("image.input"),
-        "builtin:colorspace" => Some("image.color_space"),
-        other if other.starts_with("image.") => Some(other),
-        _ => None,
-    }
-}
-
 #[tauri::command]
 pub async fn operators_list(wrapper: State<'_, AppStateWrapper>) -> ApiResult<Vec<OpDescriptor>> {
     let registry = wrapper.0.op_registry.clone();
@@ -66,8 +53,8 @@ pub async fn operators_schema(
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<OperatorSchema> {
     let registry = wrapper.0.op_registry.clone();
-    // T2a 之前先内联旧别名映射（T2a 完成后替换为 imgcore_tasks::execution::resolve_op_id）
-    let resolved = resolve_op_id_local(&op_id);
+    // 旧 id 兼容映射收敛至 imgcore_tasks::execution::resolve_op_id（T2a）
+    let resolved = imgcore_tasks::execution::resolve_op_id(&op_id);
     let id = match resolved { Some(id) => id, None => &op_id };
     let (op, desc) = match registry.get(id) {
         Some(op) => (op, registry.list().into_iter().find(|d| d.id == *id)),

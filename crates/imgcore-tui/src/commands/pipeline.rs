@@ -1,12 +1,80 @@
 use crate::api_err;
 use crate::error::ApiResult;
 use crate::events::AppEvent;
-use crate::AppStateWrapper;
+use crate::{AppStateHandle, AppStateWrapper};
 use imgcore_dag::persistence::{PersistedGraph, PersistedNode, Position};
+use imgcore_tasks::execution::{build_graph_from_persisted, execute_built_graph};
+use imgcore_tasks::CancelToken;
 use serde::Serialize;
-use tauri::{Emitter, State};
+use std::path::PathBuf;
 use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
+use tauri::{Emitter, Manager, State};
 use uuid::Uuid;
+
+pub use crate::state::PipelineRunState;
+
+/// 当前时间（unix epoch 毫秒），pipeline 执行计时用。
+pub(crate) fn now_ms() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as i64
+}
+
+/// pipeline_execute / preview_request 共享的真实执行路径（替换 100ms/50ms sleep mock）：
+/// 解码（f32 域）→ 图恢复（T2a）→ 执行 → PNG 渲染缓存落盘。
+/// 返回 (execution_id, image_url 绝对路径)；前端 `convertFileSrc` 转换后显示。
+///
+/// 注：任务执行在 `spawn_blocking` 中完成（解码/图执行为 CPU 密集，rayon 内层并行）。
+pub(crate) async fn render_pipeline_for_file(
+    handle: Arc<AppStateHandle>,
+    app: tauri::AppHandle,
+    file_id: Uuid,
+    file_path: PathBuf,
+    execution_id: Uuid,
+) -> ApiResult<(Uuid, String)> {
+    let result = tokio::task::spawn_blocking(move || -> ApiResult<String> {
+        let registry = Arc::clone(&handle.registry);
+        let op_registry = Arc::clone(&handle.op_registry);
+
+        // 解码（f32 域，G6）
+        let rt = tokio::runtime::Handle::current();
+        let (image, _meta) = rt.block_on(registry.read(&file_path))
+            .map_err(|e| api_err!("decode_error", format!("decode failed: {e}")))?;
+
+        // 图恢复 + 执行
+        let persisted = {
+            let state = handle.state.read();
+            state.active_pipeline.clone()
+                .ok_or_else(|| api_err!("graph_empty", "no active pipeline"))?
+        };
+        let mut built = build_graph_from_persisted(&persisted, image, &op_registry)
+            .map_err(|e| api_err!("graph_build_error", e.to_string()))?;
+        let cancel = CancelToken::new();
+        let output = execute_built_graph(&mut built, &cancel)
+            .map_err(|e| api_err!("graph_build_error", format!("execute failed: {e}")))?;
+
+        // 渲染缓存输出（PNG）
+        let cache_dir = app.path().app_data_dir()
+            .map_err(|e| api_err!("internal_error", format!("app data dir: {e}")))?
+            .join("render_cache");
+        std::fs::create_dir_all(&cache_dir)
+            .map_err(|e| api_err!("save_error", format!("create cache dir: {e}")))?;
+        let out_path = cache_dir.join(format!("{execution_id}.png"));
+        let meta = imgcore_meta::MetaDataBag::new();
+        rt.block_on(registry.write(&out_path, &output, &meta))
+            .map_err(|e| api_err!("encode_error", format!("encode failed: {e}")))?;
+        tracing::info!(code = "write_done", execution_id = %execution_id,
+            path = %out_path.display(), bytes = out_path.metadata().map(|m| m.len()).unwrap_or(0),
+            "render cache written");
+        tracing::info!(code = "preview_rendered", execution_id = %execution_id,
+            image_url = %out_path.display(), "preview rendered");
+
+        Ok(out_path.display().to_string())
+    }).await
+    .map_err(|join_err| api_err!("internal_error", format!("task join failed: {join_err}")))?;
+    tracing::debug!(file_id = %file_id, execution_id = %execution_id, "pipeline render finished");
+    Ok((execution_id, result?))
+}
 
 // ===== get_graph / set_graph =====
 
@@ -349,29 +417,66 @@ pub async fn pipeline_execute(
     app: tauri::AppHandle,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<serde_json::Value> {
-    {
+    // 1. 校验
+    let (file_id, file_path) = {
         let state = wrapper.0.state.read();
-        state.active_pipeline.as_ref()
+        let pipeline = state.active_pipeline.as_ref()
             .ok_or_else(|| api_err!("graph_empty", "no active pipeline to execute"))?;
+        if pipeline.nodes.is_empty() {
+            return Err(api_err!("graph_empty", "pipeline graph is empty"));
+        }
+        // 活动文件：前端 files_select 写入 AppState.active_file_id
+        let file = state.active_file()
+            .ok_or_else(|| api_err!("no_active_file", "no active file to execute"))?;
+        (file.id, file.path.clone())
+    };
+
+    let execution_id = Uuid::new_v4();
+    {
+        let mut ps = wrapper.0.pipeline_state.write();
+        ps.state = "running".into();
+        ps.execution_id = Some(execution_id);
+        ps.started_at = Some(now_ms());
+        ps.error_summary = None;
     }
+
+    // 2. 事件：recomputing（T4 完成后事件体补 logs 增量字段——见 spec §16；
+    //    实现方式：与 batch_progress 相同，从 log_buffer.drain_since(last_seq) 取增量）
     let _ = app.emit("app_event", AppEvent::PreviewUpdated {
-        node_id: Uuid::nil(),
-        image_id: Uuid::nil(),
-        status: "recomputing".into(),
-        image_url: None,
+        node_id: Uuid::nil(), image_id: file_id,
+        status: "recomputing".into(), image_url: None,
     });
-    // keep mock execution
-    let app_clone = app.clone();
+
+    // 3. 后台执行（spawn_blocking + rayon 内层并行；真实状态机由执行结果驱动）
+    let handle = wrapper.0.clone();
     tokio::spawn(async move {
-        tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
-        let _ = app_clone.emit("app_event", AppEvent::PreviewUpdated {
-            node_id: Uuid::nil(),
-            image_id: Uuid::nil(),
-            status: "ok".into(),
-            image_url: None,
-        });
+        let result = render_pipeline_for_file(
+            handle.clone(), app.clone(), file_id, file_path, execution_id,
+        ).await;
+        match result {
+            Ok((_eid, path)) => {
+                let mut ps = handle.pipeline_state.write();
+                ps.state = "done".into();
+                ps.finished_at = Some(now_ms());
+                let _ = app.emit("app_event", AppEvent::PreviewUpdated {
+                    node_id: Uuid::nil(), image_id: file_id,
+                    status: "ok".into(), image_url: Some(path),
+                });
+            }
+            Err(e) => {
+                let mut ps = handle.pipeline_state.write();
+                ps.state = "error".into();
+                ps.finished_at = Some(now_ms());
+                ps.error_summary = Some(e.message.clone());
+                let _ = app.emit("app_event", AppEvent::PreviewUpdated {
+                    node_id: Uuid::nil(), image_id: file_id,
+                    status: "error".into(), image_url: None,
+                });
+            }
+        }
     });
-    Ok(serde_json::json!({"execution_id": Uuid::new_v4()}))
+
+    Ok(serde_json::json!({ "execution_id": execution_id }))
 }
 
 // ===== validate =====
@@ -467,28 +572,31 @@ pub async fn pipeline_status(
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<PipelineStatusResponse> {
     let state = wrapper.0.state.read();
-    match &state.active_pipeline {
-        Some(graph) => Ok(PipelineStatusResponse {
-            state: "idle".into(),
-            node_count: graph.nodes.len(),
-            edge_count: graph.edges.len(),
-            execution_time_ms: None,
-            error_summary: None,
-        }),
-        None => Ok(PipelineStatusResponse {
-            state: "idle".into(),
-            node_count: 0,
-            edge_count: 0,
-            execution_time_ms: None,
-            error_summary: None,
-        }),
-    }
+    let (node_count, edge_count) = match &state.active_pipeline {
+        Some(g) => (g.nodes.len(), g.edges.len()),
+        None => (0, 0),
+    };
+    let ps = wrapper.0.pipeline_state.read();
+    let execution_time_ms = match (ps.started_at, ps.finished_at) {
+        (Some(s), Some(f)) => Some((f - s) as u64),
+        (Some(s), None) if ps.state == "running" => Some((now_ms() - s) as u64),
+        _ => None,
+    };
+    Ok(PipelineStatusResponse {
+        state: ps.state.clone(),
+        node_count, edge_count,
+        execution_time_ms,
+        error_summary: ps.error_summary.clone(),
+    })
 }
 
 #[tauri::command]
 pub async fn pipeline_logs(
+    wrapper: State<'_, AppStateWrapper>,
     max_count: Option<u32>,
 ) -> ApiResult<Vec<serde_json::Value>> {
-    let _ = max_count;
+    let _ = (wrapper, max_count);
+    // T4 wires log_buffer：本任务实现读取路径（命令签名 + 占位空返回），
+    // Task 4（后端日志环）提供 log_buffer 后替换实现体为真实增量读取。
     Ok(vec![])
 }

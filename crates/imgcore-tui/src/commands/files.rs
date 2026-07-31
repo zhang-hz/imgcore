@@ -8,6 +8,7 @@ use imgcore_state::FileEntry;
 use imgcore_thumb::ThumbnailSize;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 use tauri::State;
 use uuid::Uuid;
 
@@ -15,6 +16,30 @@ use uuid::Uuid;
 pub async fn files_list(wrapper: State<'_, AppStateWrapper>) -> ApiResult<Vec<FileEntry>> {
     let state = wrapper.0.state.read();
     Ok(state.library.files().into_iter().cloned().collect())
+}
+
+/// 设置前端当前活动文件（写入 AppState.active_file_id；pipeline_execute 的
+/// no_active_file 错误路径来源）。`file_id = None` 清除选择。
+#[tauri::command]
+pub async fn files_select(
+    file_id: Option<Uuid>,
+    wrapper: State<'_, AppStateWrapper>,
+) -> ApiResult<()> {
+    {
+        let state = wrapper.0.state.read();
+        if let Some(id) = file_id {
+            if state.library.file(id).is_none() {
+                return Err(api_err!("file_not_found", format!("file {} not found", id)));
+            }
+        }
+    }
+    {
+        let mut state = wrapper.0.state.write();
+        state.active_file_id = file_id;
+    }
+    wrapper.0.dirty.store(true, Ordering::Release);
+    wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
+    Ok(())
 }
 
 #[tauri::command]

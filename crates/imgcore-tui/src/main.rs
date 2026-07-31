@@ -32,6 +32,7 @@ fn main() {
                     imgcore_tui::commands::files::files_set_rating,
                     imgcore_tui::commands::files::files_set_tags,
                     imgcore_tui::commands::files::files_open_dialog,
+                    imgcore_tui::commands::files::files_select,
 
                     // operators. (3)
                     imgcore_tui::commands::operators::operators_list,

@@ -9,6 +9,17 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tokio::time::{interval, Duration};
+use uuid::Uuid;
+
+/// pipeline 执行状态（真实来源，替换硬编码 idle）。
+#[derive(Debug, Clone, Default)]
+pub struct PipelineRunState {
+    pub state: String,                        // "idle" | "running" | "done" | "error"
+    pub execution_id: Option<Uuid>,
+    pub started_at: Option<i64>,
+    pub finished_at: Option<i64>,
+    pub error_summary: Option<String>,
+}
 
 /// Newtype wrapper so Tauri can manage the shared app handle.
 pub struct AppStateWrapper(pub Arc<AppStateHandle>);
@@ -26,6 +37,7 @@ pub struct AppStateHandle {
     pub state_path: PathBuf,
     pub dirty: Arc<AtomicBool>,
     pub op_registry: Arc<OpRegistry>,
+    pub pipeline_state: Arc<RwLock<PipelineRunState>>,
 }
 
 impl AppStateHandle {
@@ -68,6 +80,7 @@ impl AppStateHandle {
             state_path,
             dirty: Arc::new(AtomicBool::new(false)),
             op_registry,
+            pipeline_state: Arc::new(RwLock::new(PipelineRunState::default())),
         }
     }
 
@@ -111,6 +124,7 @@ impl Clone for AppStateHandle {
             state_path: self.state_path.clone(),
             dirty: self.dirty.clone(),
             op_registry: Arc::clone(&self.op_registry),
+            pipeline_state: Arc::clone(&self.pipeline_state),
         }
     }
 }

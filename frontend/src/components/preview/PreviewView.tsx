@@ -6,6 +6,7 @@ import {
   ImageMultiple24Regular,
   Eye24Regular,
 } from '@fluentui/react-icons';
+import { convertFileSrc } from '@tauri-apps/api/core';
 import type { FunctionComponent } from 'react';
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { useAppStore } from '../../stores/useAppStore';
@@ -184,6 +185,14 @@ export const PreviewView: FunctionComponent = () => {
 
   const originalImageUrl = activeFileId ? `/api/files/${activeFileId}/original` : null;
 
+  // 后端事件携带渲染缓存绝对路径（asset:// 或 http(s) 原样保留，其余转 convertFileSrc）
+  const previewSrc = useMemo(() => {
+    if (!previewImageUrl) return null;
+    return previewImageUrl.startsWith('asset:') || previewImageUrl.startsWith('http')
+      ? previewImageUrl
+      : convertFileSrc(previewImageUrl);
+  }, [previewImageUrl]);
+
   if (!activeFileId) {
     return (
       <div className={styles.root}>
@@ -244,12 +253,12 @@ export const PreviewView: FunctionComponent = () => {
             <div className={styles.splitDivider} />
             <div className={styles.afterPane}>
               <span className={styles.afterLabel}>After</span>
-              <PreviewImage state={previewState} imageUrl={previewImageUrl} zoom={zoom} fitMode={fitMode} />
+              <PreviewImage state={previewState} imageUrl={previewSrc} zoom={zoom} fitMode={fitMode} />
             </div>
           </div>
         ) : (
           <>
-            <PreviewImage state={previewState} imageUrl={previewImageUrl} zoom={zoom} fitMode={fitMode} />
+            <PreviewImage state={previewState} imageUrl={previewSrc} zoom={zoom} fitMode={fitMode} />
             <div className={styles.badge}>
               {Math.round(zoom * 100)}%
             </div>

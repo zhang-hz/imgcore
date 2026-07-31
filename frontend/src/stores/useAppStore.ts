@@ -157,15 +157,20 @@ export const useAppStore = create<AppState>()(
           return {
             selectedFileIds: next,
             selectedFileId: wasPresent ? (next.values().next().value ?? null) : id,
+            activeFileId: id,
             mode: 'develop',
           };
         }
         return {
           selectedFileId: id,
           selectedFileIds: new Set([id]),
+          activeFileId: id,
           mode: 'develop',
         };
       });
+      // 后端记录活动文件（pipeline_execute 的 no_active_file 错误路径来源）；
+      // fire-and-forget：失败由 ApiClient toast 提示，不影响本地选择状态
+      void filesApi.select(id).catch(() => {});
     },
 
     selectRange: (fromId, toId) => {

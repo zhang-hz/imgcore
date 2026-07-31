@@ -7,6 +7,9 @@ export const filesApi = {
   list: () =>
     api.invoke<FileEntry[]>('files.list'),
 
+  select: (fileId: string | null) =>
+    api.invoke<void>('files.select', { fileId }),
+
   add: (paths: string[]) =>
     api.invoke<FileEntry[]>('files.add', { paths }),
 
