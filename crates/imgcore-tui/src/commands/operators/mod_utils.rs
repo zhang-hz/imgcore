@@ -34,6 +34,7 @@ pub struct ParamGroupDef { pub name: String, pub collapsed: bool }
 /// JSON Schema properties → ParamDef（widget 推断规则）：
 ///   - boolean  → Bool
 ///   - string + enum → Enum（enum_values = enum；labels 缺省同值）
+///   - array → Curve（点数组，如 tone_curve 的 curve_r/curve_g/curve_b）
 ///   - number/integer + format=curve → Curve
 ///   - number/integer + min/max 均有 → Slider（step 缺省 0.01）
 ///   - number/integer 其他 → Number
@@ -67,7 +68,7 @@ fn parse_properties(schema: &Value) -> (Vec<ParamDef>, Vec<ParamGroupDef>) {
             let has_max = prop.get("maximum").is_some();
             let widget = if ptype == "boolean" { "Bool" }
                 else if has_enum { "Enum" }
-                else if format == "curve" { "Curve" }
+                else if ptype == "array" || format == "curve" { "Curve" }
                 else if has_min && has_max { "Slider" }
                 else if ptype == "number" || ptype == "integer" { "Number" }
                 else { "Text" };

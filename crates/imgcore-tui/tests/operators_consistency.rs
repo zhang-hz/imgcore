@@ -3,7 +3,7 @@
 #![cfg(feature = "tauri-backend")]
 use imgcore_ops_builtin::registry::register_all;
 use imgcore_ops_sdk::OpRegistry;
-use imgcore_tui::commands::operators::operators_data::{all_operators, OpDescriptor as TuiOp};
+use imgcore_tui::commands::operators::operators_data::all_operators;
 
 fn build_registry() -> OpRegistry {
     let mut r = OpRegistry::new();
@@ -46,6 +46,40 @@ fn every_op_has_schema() {
         assert!(!schema.outputs.is_empty() || desc.category == imgcore_ops_sdk::OpCategory::Output,
             "{} 必须有输出端口（output 除外）", desc.id);
     }
+}
+
+#[test]
+fn widgets_match_frontend_contract() {
+    // widget 推断必须锁定到前端控件契约（T0 决议 + F2）
+    let registry = build_registry();
+    let param_of = |op_id: &str, key: &str| {
+        let desc = registry.list().into_iter().find(|d| d.id == op_id).unwrap();
+        let schema = imgcore_tui::commands::operators::mod_utils::schema_to_operator_schema(
+            &desc.id, &desc.display_name, &desc.category, &desc.schema_json,
+        );
+        schema.parameters.into_iter().find(|p| p.key == key).unwrap()
+    };
+
+    // exposure.ev → Slider（min -10 / max 10 / step 0.01）
+    let ev = param_of("image.exposure", "ev");
+    assert_eq!(ev.widget, "Slider", "exposure.ev 必须是 Slider");
+    assert_eq!(ev.min, Some(-10.0));
+    assert_eq!(ev.max, Some(10.0));
+    assert_eq!(ev.step, Some(0.01));
+
+    // output.format → Enum
+    let format = param_of("image.output", "format");
+    assert_eq!(format.widget, "Enum", "output.format 必须是 Enum");
+    let evals = format.enum_values.as_ref().expect("enum 参数必须有 enum_values");
+    assert!(evals.iter().any(|v| v == "png"), "enum_values 必须含 png");
+
+    // tone_curve.curve_r → Curve（数组参数）
+    let curve_r = param_of("image.tone_curve", "curve_r");
+    assert_eq!(curve_r.widget, "Curve", "tone_curve.curve_r 必须是 Curve");
+
+    // crop_rotate_flip.flip_h → Bool
+    let flip_h = param_of("image.crop_rotate_flip", "flip_h");
+    assert_eq!(flip_h.widget, "Bool", "crop_rotate_flip.flip_h 必须是 Bool");
 }
 
 #[test]
