@@ -6,7 +6,7 @@
 
 本文档列出 imgcore 后端的全部 Tauri 命令（57 个）。每个命令包含：签名、参数、返回值、错误码、示例。
 
-> 当前部分覆盖 files / operators / system / pipeline 四个模块共 35 个命令，其余模块（groups / presets / batch / preview / settings）共 22 个命令在后续部分补充。
+> 全部 57 个命令已覆盖：files / operators / system / pipeline / groups / presets / batch / preview / settings 九个模块。
 
 ## 模块：files — 文件管理
 
@@ -1362,6 +1362,865 @@ pipelineApi.logs(maxCount?: number): Promise<LogEntry[]>
 ```typescript
 import { pipelineApi } from './api/pipeline';
 const logs = await pipelineApi.logs(100);
+```
+
+---
+
+## 模块：groups — 分组
+
+### groups_list
+
+列出文件库中的所有分组。
+
+**签名**
+
+```typescript
+groupsApi.list(): Promise<FileGroup[]>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| — | — | — | 无参数 |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `FileGroup[]` | 分组数组（id/name/file_ids/color/created_at） |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| 无 | 该命令不返回错误 |
+
+**示例**
+
+```typescript
+import { groupsApi } from './api/groups';
+const groups = await groupsApi.list();
+console.log(groups.map(g => `${g.name} (${g.file_ids.length} files)`));
+```
+
+---
+
+### groups_create
+
+创建新分组并返回新分组 ID。
+
+**签名**
+
+```typescript
+groupsApi.create(name: string, fileIds: string[], color?: string): Promise<string>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `name` | `string` | 是 | 分组名称 |
+| `fileIds` | `string[]` | 是 | 初始加入分组的文件 ID（UUID）列表 |
+| `color` | `string` | 否 | 分组颜色标签，可传 `undefined` |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `string` | 新创建的分组 ID（UUID） |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| `create_failed` | 分组创建失败（库状态不允许创建） |
+| `save_error` | 文件库状态保存失败 |
+
+**示例**
+
+```typescript
+import { groupsApi } from './api/groups';
+const groupId = await groupsApi.create('客户精选', ['b1f2...'], 'red');
+```
+
+---
+
+### groups_remove
+
+按 ID 删除分组（不影响组内文件本身）。
+
+**签名**
+
+```typescript
+groupsApi.remove(groupId: string): Promise<void>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `groupId` | `string` | 是 | 分组 ID（UUID） |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `void` | 无返回值 |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| `save_error` | 文件库状态保存失败 |
+
+> 注意：后端删除不存在的分组不报错（静默成功）。
+
+**示例**
+
+```typescript
+import { groupsApi } from './api/groups';
+await groupsApi.remove(groupId);
+```
+
+---
+
+### groups_rename
+
+重命名分组。
+
+**签名**
+
+```typescript
+groupsApi.rename(groupId: string, name: string): Promise<void>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `groupId` | `string` | 是 | 分组 ID（UUID） |
+| `name` | `string` | 是 | 新分组名称 |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `void` | 无返回值 |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| `group_not_found` | 分组不存在 |
+| `save_error` | 文件库状态保存失败 |
+
+**示例**
+
+```typescript
+import { groupsApi } from './api/groups';
+await groupsApi.rename(groupId, '婚礼精修');
+```
+
+---
+
+### groups_add_files
+
+向分组追加文件。
+
+**签名**
+
+```typescript
+groupsApi.addFiles(groupId: string, fileIds: string[]): Promise<void>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `groupId` | `string` | 是 | 分组 ID（UUID） |
+| `fileIds` | `string[]` | 是 | 要加入分组的文件 ID（UUID）列表 |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `void` | 无返回值 |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| `group_not_found` | 分组不存在 |
+| `save_error` | 文件库状态保存失败 |
+
+**示例**
+
+```typescript
+import { groupsApi } from './api/groups';
+await groupsApi.addFiles(groupId, ['c3d4...']);
+```
+
+---
+
+### groups_remove_files
+
+从分组移除文件。
+
+**签名**
+
+```typescript
+groupsApi.removeFiles(groupId: string, fileIds: string[]): Promise<void>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `groupId` | `string` | 是 | 分组 ID（UUID） |
+| `fileIds` | `string[]` | 是 | 要从分组移除的文件 ID（UUID）列表 |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `void` | 无返回值 |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| `group_not_found` | 分组不存在 |
+| `save_error` | 文件库状态保存失败 |
+
+**示例**
+
+```typescript
+import { groupsApi } from './api/groups';
+await groupsApi.removeFiles(groupId, ['b1f2...']);
+```
+
+---
+
+### groups_set_color
+
+设置分组的颜色标签。
+
+**签名**
+
+```typescript
+groupsApi.setColor(groupId: string, color: string): Promise<void>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `groupId` | `string` | 是 | 分组 ID（UUID） |
+| `color` | `string` | 是 | 颜色标签值 |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `void` | 无返回值 |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| `group_not_found` | 分组不存在 |
+| `save_error` | 文件库状态保存失败 |
+
+**示例**
+
+```typescript
+import { groupsApi } from './api/groups';
+await groupsApi.setColor(groupId, 'blue');
+```
+
+---
+
+## 模块：presets — 预设
+
+### presets_list
+
+列出全部预设的摘要信息（不含管线图内容）。
+
+**签名**
+
+```typescript
+presetsApi.list(): Promise<PresetSummary[]>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| — | — | — | 无参数 |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `PresetSummary[]` | 预设摘要数组（id/name/description/created_at/modified_at/node_count） |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| 无 | 该命令不返回错误 |
+
+**示例**
+
+```typescript
+import { presetsApi } from './api/presets';
+const list = await presetsApi.list();
+console.log(list.map(p => `${p.name} (${p.node_count} nodes)`));
+```
+
+---
+
+### presets_get
+
+按 ID 获取完整预设（含管线图）。
+
+**签名**
+
+```typescript
+presetsApi.get(presetId: string): Promise<Preset>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `presetId` | `string` | 是 | 预设 ID（UUID） |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `Preset` | 预设对象：id/name/description/graph（管线图）/created_at/modified_at |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| `preset_not_found` | 指定的预设不存在 |
+
+**示例**
+
+```typescript
+import { presetsApi } from './api/presets';
+const preset = await presetsApi.get(presetId);
+console.log(preset.graph);
+```
+
+---
+
+### presets_save
+
+按 ID 新增或覆盖保存预设（upsert）。
+
+**签名**
+
+```typescript
+presetsApi.save(preset: Partial<Preset>): Promise<void>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `preset` | `Partial<Preset>` | 是 | 预设对象；`id` 已存在则整体覆盖，否则追加为新预设 |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `void` | 无返回值 |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| 无 | 该命令不返回错误（后端仅更新内存状态，未主动落盘） |
+
+**示例**
+
+```typescript
+import { presetsApi } from './api/presets';
+await presetsApi.save({ id: presetId, name: '夜景人像 v2', graph });
+```
+
+---
+
+## 模块：batch — 批量处理
+
+### batch_start
+
+启动一个批量处理任务并返回批次 ID；任务进度通过 `app_event` 事件（kind=`batch_progress`）通知。
+
+**签名**
+
+```typescript
+batchApi.start(presetId: string, fileIds: string[], params: BatchParams): Promise<string>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `presetId` | `string` | 是 | 预设 ID（后端按 UUID 精确匹配预设；已知限制：前端当前固定传入字符串 `'default'`，不是合法 UUID，会因参数反序列化失败而报错） |
+| `fileIds` | `string[]` | 是 | 要处理的文件 ID（UUID）列表 |
+| `params` | `BatchParams` | 是 | 批处理参数：concurrency / retry_count / retry_delay_sec / on_error（`'pause'` / `'skip'` / `'continue'`）/ output_dir（缺省时后端使用当前目录 `.`） |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `string` | 批次 ID（UUID） |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| `preset_not_found` | 预设不存在（后端要求真实 UUID） |
+| `file_not_found` | 文件 ID 不在文件库中 |
+| `batch_error` | 批处理调度器启动失败 |
+
+**示例**
+
+```typescript
+import { batchApi } from './api/batch';
+const batchId = await batchApi.start(presetId, ['b1f2...', 'c3d4...'], {
+  concurrency: 4, retry_count: 3, retry_delay_sec: 5, on_error: 'pause',
+});
+```
+
+---
+
+### batch_cancel
+
+取消当前批量任务。
+
+**签名**
+
+```typescript
+batchApi.cancel(batchId?: string): Promise<void>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `batchId` | `string` | 否 | 批次 ID；后端当前忽略该参数，作用于全局调度器 |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `void` | 无返回值 |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| 无 | 该命令不返回错误 |
+
+**示例**
+
+```typescript
+import { batchApi } from './api/batch';
+await batchApi.cancel();
+```
+
+---
+
+### batch_pause
+
+暂停当前批量任务。
+
+**签名**
+
+```typescript
+batchApi.pause(batchId?: string): Promise<void>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `batchId` | `string` | 否 | 批次 ID；后端当前忽略该参数，作用于全局调度器 |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `void` | 无返回值 |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| 无 | 该命令不返回错误 |
+
+**示例**
+
+```typescript
+import { batchApi } from './api/batch';
+await batchApi.pause();
+```
+
+---
+
+### batch_resume
+
+恢复被暂停的批量任务。
+
+**签名**
+
+```typescript
+batchApi.resume(batchId?: string): Promise<void>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `batchId` | `string` | 否 | 批次 ID；后端当前忽略该参数，作用于全局调度器 |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `void` | 无返回值 |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| 无 | 该命令不返回错误 |
+
+**示例**
+
+```typescript
+import { batchApi } from './api/batch';
+await batchApi.resume();
+```
+
+---
+
+### batch_status
+
+获取批量任务状态。
+
+**签名**
+
+```typescript
+batchApi.status(batchId?: string): Promise<BatchFullStatus>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `batchId` | `string` | 否 | 批次 ID；后端当前忽略该参数，返回最近一次批次的快照 |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `BatchFullStatus` | `{ batch_id, state, items, total, done, success, failed, started_at?, elapsed_sec?, eta_sec?, stages }` |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| 无 | 该命令不返回错误 |
+
+> 已知限制：后端恒返回 `state: "idle"` 且 `items` / `stages` 恒为空数组；若存在最近批次则返回其 total/done/success/failed 统计，否则 batch_id 为 nil UUID 且统计为 0。
+
+**示例**
+
+```typescript
+import { batchApi } from './api/batch';
+const status = await batchApi.status();
+console.log(status.state, status.done, '/', status.total);
+```
+
+---
+
+### batch_retry
+
+重试批次中失败的文件。
+
+**签名**
+
+```typescript
+batchApi.retry(batchId: string, fileIds: string[]): Promise<void>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `batchId` | `string` | 是 | 批次 ID（UUID） |
+| `fileIds` | `string[]` | 是 | 要重试的文件 ID（UUID）列表 |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `void` | 无返回值 |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| 无 | 该命令不返回错误 |
+
+> 已知限制：后端当前为 no-op——直接返回成功，不执行任何实际重试。
+
+**示例**
+
+```typescript
+import { batchApi } from './api/batch';
+await batchApi.retry(batchId, ['b1f2...']);
+```
+
+---
+
+### batch_params
+
+获取批处理的默认参数。
+
+**签名**
+
+```typescript
+batchApi.params(): Promise<{ concurrency: number; retry_count: number; retry_delay_sec: number; on_error: string }>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| — | — | — | 无参数 |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| 对象 | 固定返回 `{ concurrency: 4, retry_count: 3, retry_delay_sec: 5, on_error: 'pause' }` |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| 无 | 该命令不返回错误 |
+
+**示例**
+
+```typescript
+import { batchApi } from './api/batch';
+const params = await batchApi.params();
+console.log(params.concurrency, params.on_error);
+```
+
+---
+
+## 模块：preview — 预览
+
+### preview_request
+
+请求渲染指定文件的预览图像，返回渲染 ID；渲染状态变化通过 `app_event` 事件（kind=`preview_updated`）通知。
+
+**签名**
+
+```typescript
+previewApi.request(fileId: string, pipelineId: string): Promise<string>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `fileId` | `string` | 是 | 文件 ID（UUID） |
+| `pipelineId` | `string` | 是 | 管线 ID；后端当前忽略该参数（映射到 `_pipeline_id`） |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `string` | 渲染 ID（UUID） |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| `file_not_found` | 文件 ID 不在文件库中 |
+
+> 注意：当前为模拟渲染——约 50ms 后通过事件报告完成，随后清除内部渲染状态，之后查询同一渲染 ID 会返回 `render_not_found`。
+
+**示例**
+
+```typescript
+import { previewApi } from './api/preview';
+const renderId = await previewApi.request('b1f2...', pipelineId);
+```
+
+---
+
+### preview_status
+
+查询渲染状态。
+
+**签名**
+
+```typescript
+previewApi.status(renderId: string): Promise<PreviewStatusResponse>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `renderId` | `string` | 是 | 渲染 ID（UUID） |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `PreviewStatusResponse` | `{ state: 'idle' / 'rendering' / 'done' / 'error', progress?, image_id?, error? }` |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| `render_not_found` | 渲染 ID 不存在（渲染完成或取消后状态已被清除） |
+
+**示例**
+
+```typescript
+import { previewApi } from './api/preview';
+const status = await previewApi.status(renderId);
+console.log(status.state, status.progress);
+```
+
+---
+
+### preview_cancel
+
+取消指定渲染任务。
+
+**签名**
+
+```typescript
+previewApi.cancel(renderId: string): Promise<void>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `renderId` | `string` | 是 | 渲染 ID（UUID） |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `void` | 无返回值 |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| `render_not_found` | 渲染 ID 不存在 |
+
+**示例**
+
+```typescript
+import { previewApi } from './api/preview';
+await previewApi.cancel(renderId);
+```
+
+---
+
+## 模块：settings — 设置
+
+### settings_get
+
+获取当前设置（后端 snake_case 原始格式；前端通过 `toFrontend()` 映射为驼峰 `AppSettings`）。
+
+**签名**
+
+```typescript
+settingsApi.get(): Promise<RawSettings>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| — | — | — | 无参数 |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `RawSettings` | 设置对象：gps_provider / gps_api_keys / smart_debounce_ms / thumbnail_cache_mb / raw_engine / default_output_format / default_output_dir / default_jxl_effort / default_jxl_distance / default_avif_quality / default_heif_quality / theme / language / preview_cache_mb / auto_clear_cache / worker_threads / gpu_acceleration / default_jpeg_quality / plugin_directory / log_level / max_log_size_mb |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| 无 | 该命令不返回错误 |
+
+**示例**
+
+```typescript
+import { settingsApi, toFrontend } from './api/settings';
+const raw = await settingsApi.get();
+const settings = toFrontend(raw);
+console.log(settings.rawEngine, settings.themeMode);
+```
+
+---
+
+### settings_set
+
+整体覆盖保存设置。
+
+**签名**
+
+```typescript
+settingsApi.set(value: RawSettings): Promise<void>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `value` | `RawSettings` | 是 | 完整设置对象（snake_case 字段；可先用 `toBackend()` 从前端 `AppSettings` 转换） |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `void` | 无返回值 |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| `save_error` | 设置保存失败 |
+
+**示例**
+
+```typescript
+import { settingsApi, toBackend } from './api/settings';
+await settingsApi.set(toBackend(settings));
 ```
 
 ---
