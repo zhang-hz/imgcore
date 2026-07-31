@@ -36,7 +36,7 @@ fn retry_limits_per_file() {
 
 #[test]
 fn retry_selects_failed_items() {
-    let items = vec![
+    let items = [
         ItemRecord { file_id: Uuid::new_v4(), file_name: "a.png".into(), status: "done".into(),
             error: None, output_path: None, retries: 0 },
         ItemRecord { file_id: Uuid::new_v4(), file_name: "b.png".into(), status: "failed".into(),
@@ -44,4 +44,20 @@ fn retry_selects_failed_items() {
     ];
     let failed: Vec<Uuid> = items.iter().filter(|i| i.status == "failed").map(|i| i.file_id).collect();
     assert_eq!(failed.len(), 1);
+}
+
+// F1 修复：ItemRecord.status → 前端 BatchItemStatus.status 联合映射
+// （frontend/src/types/api.ts：'pending'|'processing'|'success'|'error'）。
+// 锁定契约，防止回归到 queued/done/failed 直传。
+#[cfg(feature = "tauri-backend")]
+#[test]
+fn item_status_maps_to_frontend_union() {
+    use imgcore_tui::commands::batch::map_item_status;
+    assert_eq!(map_item_status("queued"), "pending");
+    assert_eq!(map_item_status("processing"), "processing");
+    assert_eq!(map_item_status("done"), "success");
+    assert_eq!(map_item_status("failed"), "error");
+    assert_eq!(map_item_status("cancelled"), "error");
+    // 未知值保守归入 pending
+    assert_eq!(map_item_status("unknown"), "pending");
 }

@@ -3,11 +3,13 @@ use crate::events::StageInfo;
 use crate::log_buffer::LogBuffer;
 use crate::state::batch::{cap_history, BatchProcessParams, BatchRecord, ItemRecord};
 use crate::{AppStateHandle, AppStateWrapper};
+use imgcore_tasks::BatchProgress;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use tauri::State;
+use tokio::sync::broadcast::error::TryRecvError;
 use uuid::Uuid;
 
 // ===== batch.start =====
@@ -250,6 +252,21 @@ pub struct BatchItemStatus {
     pub duration_ms: Option<u64>,
 }
 
+/// ItemRecord.status（queued/processing/done/failed/cancelled）→ 前端
+/// BatchItemStatus.status 联合（pending/processing/success/error，见
+/// frontend/src/types/api.ts）。cancelled 归并为 error，使取消项与失败项
+/// 一样渲染重试按钮（BatchQueueRow.tsx 仅识别 4 值联合）。ItemRecord 内部
+/// 保持原值（持久化真相），仅 API 响应做映射。
+pub fn map_item_status(status: &str) -> &'static str {
+    match status {
+        "processing" => "processing",
+        "done" => "success",
+        "failed" | "cancelled" => "error",
+        // queued 及未知值 → pending
+        _ => "pending",
+    }
+}
+
 fn idle_status() -> BatchFullStatus {
     BatchFullStatus {
         batch_id: Uuid::nil(),
@@ -343,31 +360,70 @@ pub async fn batch_status(
     record.state = state_str.to_string();
 
     let running = state_str == "running" || state_str == "paused";
-    let items: Vec<BatchItemStatus> = record
+
+    // F3：合并调度器实时进度。broadcast 新订阅者看不到订阅前消息（tokio
+    // 语义），故复用持久接收器并 drain 到最新快照；仅当该 batch 正在运行且
+    // 快照 batch_id 匹配时生效，否则保持 ItemRecord 推导值（batch 未运行）。
+    let live: Option<BatchProgress> = {
+        let mut guard = wrapper.0.progress_rx.lock();
+        let rx = guard.get_or_insert_with(|| wrapper.0.batch_scheduler.progress.subscribe());
+        let mut latest = None;
+        loop {
+            match rx.try_recv() {
+                Ok(p) => latest = Some(p),
+                // Lagged：接收器重置到最新，下一次 try_recv 即最新快照
+                Err(TryRecvError::Lagged(_)) => continue,
+                Err(TryRecvError::Empty | TryRecvError::Closed) => break,
+            }
+        }
+        latest.filter(|p| p.batch_id == record.batch_id && running)
+    };
+
+    let mut items: Vec<BatchItemStatus> = record
         .items
         .iter()
         .map(|i| BatchItemStatus {
             file_id: i.file_id,
             file_name: i.file_name.clone(),
-            status: i.status.clone(),
+            status: map_item_status(&i.status).to_string(),
             progress: if i.status == "done" { 1.0 } else { 0.0 },
             error: i.error.clone(),
             // ItemRecord 无逐文件时间戳，不虚构耗时
             duration_ms: None,
         })
         .collect();
+    // 实时快照逐项推导：前 done 项（原 queued/processing）→ success，当前
+    // 处理项 → processing，其余 → pending。运行中失败项身份不可知（快照仅
+    // 有计数），failed 计数走聚合字段。
+    if let Some(p) = &live {
+        for (idx, item) in items.iter_mut().enumerate() {
+            if Some(item.file_id) == p.current_file {
+                item.status = "processing".into();
+            } else if idx < p.done {
+                if item.status == "pending" || item.status == "processing" {
+                    item.status = "success".into();
+                    item.progress = 1.0;
+                }
+            } else {
+                item.status = "pending".into();
+            }
+        }
+    }
     let total = record.items.len() as u32;
-    let success = record
+    let base_success = record
         .items
         .iter()
         .filter(|i| i.status == "done")
         .count() as u32;
-    let failed = record
+    let base_failed = record
         .items
         .iter()
         .filter(|i| i.status == "failed")
         .count() as u32;
-    let done = success + failed;
+    let (done, success, failed) = match &live {
+        Some(p) => (p.done as u32, p.success as u32, p.failed as u32),
+        None => (base_success + base_failed, base_success, base_failed),
+    };
 
     Ok(BatchFullStatus {
         batch_id: record.batch_id,
@@ -460,6 +516,13 @@ pub async fn batch_retry(
             rec.retries = record.retries + 1;
         }
     }
+    // F2：重试计数必须持久化——否则重启后归零，batch_retry_limit 可被跨
+    // 重启绕过（与 pipeline 命令相同的 dirty+save 模式）。
+    wrapper.0.dirty.store(true, Ordering::Release);
+    wrapper.0
+        .save()
+        .await
+        .map_err(|e| crate::api_err!("save_error", e.to_string()))?;
     tracing::info!(
         code = "batch_retried",
         batch_id = %batch_id,

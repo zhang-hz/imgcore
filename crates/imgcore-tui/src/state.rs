@@ -3,9 +3,9 @@ use imgcore_io::CodecRegistry;
 use imgcore_ops_builtin::registry::register_all;
 use imgcore_ops_sdk::OpRegistry;
 use imgcore_state::{AppState, Persister};
-use imgcore_tasks::{BatchScheduler, CancelToken, ProgressChannel};
+use imgcore_tasks::{BatchProgress, BatchScheduler, CancelToken, ProgressChannel};
 use imgcore_thumb::{ThumbnailCache, ThumbnailGenerator};
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -39,6 +39,9 @@ pub struct AppStateHandle {
     pub thumb_cache: ThumbnailCache,
     pub thumb_gen: ThumbnailGenerator,
     pub batch_scheduler: BatchScheduler,
+    /// batch_status 轮询复用同一 broadcast 订阅者（新订阅者看不到订阅前的
+    /// 消息——tokio broadcast 语义），懒创建；drain 后取最新进度快照。
+    pub progress_rx: Mutex<Option<tokio::sync::broadcast::Receiver<BatchProgress>>>,
     pub progress: ProgressChannel,
     pub cancel: CancelToken,
     pub state_path: PathBuf,
@@ -85,6 +88,7 @@ impl AppStateHandle {
             thumb_cache,
             thumb_gen,
             batch_scheduler,
+            progress_rx: Mutex::new(None),
             progress: ProgressChannel::new(256),
             cancel: CancelToken::new(),
             state_path,
@@ -130,6 +134,8 @@ impl Clone for AppStateHandle {
             thumb_cache: self.thumb_cache.clone(),
             thumb_gen: ThumbnailGenerator::new(self.thumb_cache.clone()),
             batch_scheduler: BatchScheduler::new(Arc::clone(&self.registry)),
+            // 克隆会新建 scheduler（新 progress 通道），接收器懒重建
+            progress_rx: Mutex::new(None),
             progress: ProgressChannel::new(256),
             cancel: self.cancel.clone(),
             state_path: self.state_path.clone(),
