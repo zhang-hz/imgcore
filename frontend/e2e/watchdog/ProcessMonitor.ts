@@ -1,5 +1,5 @@
 import { Page } from '@playwright/test';
-import { BaseMonitor } from './Watchdog';
+import { BaseMonitor } from './base';
 
 export class ProcessMonitor extends BaseMonitor {
   private checkInterval: ReturnType<typeof setInterval> | null = null;

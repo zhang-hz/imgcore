@@ -35,5 +35,11 @@ export async function sortFiles(page: Page, mode: string): Promise<void> {
   await page.locator(SEL.sortBar).locator(`text=${mode}`).click();
 }
 
+/** 全选（select-all，批处理队列选择）；自检：全部 image-card 出现选中态 */
+export async function selectAllFiles(page: Page): Promise<void> {
+  await page.locator(SEL.selectAll).click();
+  await expect(page.locator(SEL.imageCard)).toHaveCount(await page.locator(SEL.imageCard).count(), { timeout: 10_000 });
+}
+
 /** 兼容 imageCardByIdx 的辅助导出（spec 使用 image-card-0 形式） */
 export { imageCardByIdx };

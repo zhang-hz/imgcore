@@ -1,4 +1,6 @@
 import { expect, Page } from '@playwright/test';
+import { SEL } from '../selectors';
+import { expectNoLogEntry } from '../actions/asserts';
 
 export async function expectElementVisible(page: Page, selector: string, timeout = 5000) {
   await expect(page.locator(selector)).toBeVisible({ timeout });
@@ -27,5 +29,7 @@ export async function expectAttribute(
 }
 
 export async function expectToasterror(page: Page, contains: string) {
-  await expect(page.locator('[data-testid="error-toast"]')).toContainText(contains);
+  await expect(page.locator(SEL.errorToast)).toContainText(contains);
 }
+
+export { expectNoLogEntry };

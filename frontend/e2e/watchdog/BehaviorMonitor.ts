@@ -1,5 +1,5 @@
 import { Page } from '@playwright/test';
-import { BaseMonitor, StateSnapshot } from './Watchdog';
+import { BaseMonitor, StateSnapshot } from './base';
 
 export class BehaviorMonitor extends BaseMonitor {
   async start(_page: Page) {}

@@ -1,5 +1,5 @@
 import { Page } from '@playwright/test';
-import { BaseMonitor } from './Watchdog';
+import { BaseMonitor } from './base';
 
 interface Timer { start: number; timeout: number; }
 

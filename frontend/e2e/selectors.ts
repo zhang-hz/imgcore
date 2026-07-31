@@ -138,6 +138,13 @@ export const SEL = {
   presetItem: '[data-testid="preset-item"]',
   // Dialog
   openFileDialog: '[data-testid="open-file-dialog"]',
+
+  // ===== T7b 迁移增补（现有 spec 引用的复合/形态选择器）=====
+  // 02：多选态（image-card + .selected 类）
+  imageCardSelected: '[data-testid="image-card"].selected',
+  // 03：节点输出/输入口（React Flow 结构，first-child/last-child 定位）
+  dagNodeFirstOutputHandle: '[data-testid="dag-node"]:first-child [data-testid="output-handle"]',
+  dagNodeLastInputHandle: '[data-testid="dag-node"]:last-child [data-testid="input-handle"]',
 } as const;
 
 /** 按索引定位 image-card（spec 使用 image-card-0 / image-card-1） */
@@ -150,3 +157,7 @@ export const imageCardByIdx = (idx: number): string => `[data-testid="image-card
  */
 export const pluginCardById = (opId: string): string =>
   `[data-testid="plugin-card"][data-op-id="${opId}"], [data-testid="plugin-card-${opId}"]`;
+
+/** 按第 n 个输出/输入口定位（08-errors 循环检测用例使用 :nth-child(n) 形态） */
+export const handleByNth = (kind: 'output-handle' | 'input-handle', nth: number): string =>
+  `[data-testid="${kind}"]:nth-child(${nth})`;

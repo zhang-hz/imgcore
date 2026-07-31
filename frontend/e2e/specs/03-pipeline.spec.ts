@@ -1,62 +1,53 @@
 import { test, expect } from '../helpers/app';
 import { expectCount } from '../helpers/assertions';
+import { importFiles, addNode, selectNode } from '../actions';
+import { SEL } from '../selectors';
 
 test.describe('A5: Pipeline Editor DAG', () => {
   test('drag plugin to DAG canvas creates node', async ({ page }) => {
     await page.goto('/');
-    await page.setInputFiles('[data-testid="file-input"]', 'e2e/fixtures/test-images/sample.jpg');
-    await page.click('[data-testid="open-plugin-browser"]');
-    await expect(page.locator('[data-testid="plugin-browser"]')).toBeVisible();
-    await page.dragAndDrop(
-      '[data-testid="plugin-card-exposure"]',
-      '[data-testid="dag-canvas"]'
-    );
-    await expectCount(page, '[data-testid="dag-node"]', 1);
+    await importFiles(page, ['gradient-1920x1080.jpg']);
+    await page.click(SEL.openPluginBrowser);
+    await expect(page.locator(SEL.pluginBrowser)).toBeVisible();
+    await addNode(page, 'exposure');
   });
 
   test('select node shows parameter panel', async ({ page }) => {
     await page.goto('/');
-    await page.click('[data-testid="open-plugin-browser"]');
-    await page.dragAndDrop(
-      '[data-testid="plugin-card-exposure"]',
-      '[data-testid="dag-canvas"]'
-    );
-    await page.click('[data-testid="dag-node"]');
-    await expect(page.locator('[data-testid="parameter-panel"]')).toBeVisible();
-    await expect(page.locator('[data-testid="plugin-header"]')).toContainText('Exposure');
+    await page.click(SEL.openPluginBrowser);
+    await addNode(page, 'exposure');
+    await selectNode(page, 0);
+    await expect(page.locator(SEL.pluginHeader)).toContainText('Exposure');
   });
 
   test('delete node removes it from canvas', async ({ page }) => {
     await page.goto('/');
-    await page.click('[data-testid="open-plugin-browser"]');
-    await page.dragAndDrop('[data-testid="plugin-card-exposure"]', '[data-testid="dag-canvas"]');
-    await expectCount(page, '[data-testid="dag-node"]', 1);
-    await page.click('[data-testid="dag-node"]');
+    await page.click(SEL.openPluginBrowser);
+    await addNode(page, 'exposure');
+    await expectCount(page, SEL.dagNode, 1);
+    await page.locator(SEL.dagNode).click();
     await page.keyboard.press('Delete');
-    await expectCount(page, '[data-testid="dag-node"]', 0);
+    await expectCount(page, SEL.dagNode, 0);
   });
 
   test('connect two nodes creates edge', async ({ page }) => {
     await page.goto('/');
-    await page.click('[data-testid="open-plugin-browser"]');
-    await page.dragAndDrop('[data-testid="plugin-card-exposure"]', '[data-testid="dag-canvas"]');
-    await page.dragAndDrop('[data-testid="plugin-card-tone-curve"]', '[data-testid="dag-canvas"]');
+    await page.click(SEL.openPluginBrowser);
+    await addNode(page, 'exposure');
+    await addNode(page, 'tone-curve');
     // 从节点0输出口拖到节点1输入口
-    await page.dragAndDrop(
-      '[data-testid="dag-node"]:first-child [data-testid="output-handle"]',
-      '[data-testid="dag-node"]:last-child [data-testid="input-handle"]'
-    );
-    await expectCount(page, '[data-testid="dag-edge"]', 1);
+    await page.dragAndDrop(SEL.dagNodeFirstOutputHandle, SEL.dagNodeLastInputHandle);
+    await expectCount(page, SEL.dagEdge, 1);
   });
 
   test('undo and redo pipeline operations', async ({ page }) => {
     await page.goto('/');
-    await page.click('[data-testid="open-plugin-browser"]');
-    await page.dragAndDrop('[data-testid="plugin-card-exposure"]', '[data-testid="dag-canvas"]');
-    await expectCount(page, '[data-testid="dag-node"]', 1);
-    await page.click('[data-testid="undo-button"]');
-    await expectCount(page, '[data-testid="dag-node"]', 0);
-    await page.click('[data-testid="redo-button"]');
-    await expectCount(page, '[data-testid="dag-node"]', 1);
+    await page.click(SEL.openPluginBrowser);
+    await addNode(page, 'exposure');
+    await expectCount(page, SEL.dagNode, 1);
+    await page.click(SEL.undoButton);
+    await expectCount(page, SEL.dagNode, 0);
+    await page.click(SEL.redoButton);
+    await expectCount(page, SEL.dagNode, 1);
   });
 });

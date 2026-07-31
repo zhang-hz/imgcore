@@ -12,3 +12,10 @@ export async function openFileDialog(page: Page): Promise<void> {
   // 自检：file-input 存在（隐藏 input 随视图渲染；原生对话框不可断言）
   await expect(page.locator(SEL.fileInput)).toBeAttached();
 }
+
+/** 打开文件夹对话框（open-folder 按钮，02 spec 多选流程使用） */
+export async function openFolderDialog(page: Page): Promise<void> {
+  await page.locator(SEL.openFolder).click();
+  // 自检：file-input 存在（隐藏 input 随视图渲染；原生对话框不可断言）
+  await expect(page.locator(SEL.fileInput)).toBeAttached();
+}

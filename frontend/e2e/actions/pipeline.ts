@@ -17,6 +17,12 @@ export async function addNode(page: Page, opId: string): Promise<void> {
   await expect(page.locator(SEL.dagNode)).toHaveCount(before + 1, { timeout: 10_000 });
 }
 
+/** 选中第 idx 个节点（parameter-panel 显示其参数）；自检：parameter-panel 可见 */
+export async function selectNode(page: Page, idx = 0): Promise<void> {
+  await page.locator(SEL.dagNode).nth(idx).click();
+  await expect(page.locator(SEL.parameterPanel)).toBeVisible({ timeout: 10_000 });
+}
+
 /** 设置当前选中节点的参数（parameter-panel 内 param-slider-{key}）；自检：值已写入 */
 export async function setParam(page: Page, opId: string, key: string, value: number): Promise<void> {
   // opId 仅作调用语义（当前实现按 parameter-panel 单例定位，T7b 核对多节点场景）

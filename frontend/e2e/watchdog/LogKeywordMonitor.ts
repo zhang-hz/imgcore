@@ -1,5 +1,5 @@
 import { Page } from '@playwright/test';
-import { BaseMonitor, TerminateReason } from './Watchdog';
+import { BaseMonitor, TerminateReason } from './base';
 
 interface KeywordRule {
   pattern: RegExp;

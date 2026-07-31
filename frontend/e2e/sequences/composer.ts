@@ -32,7 +32,10 @@ export async function runSequence(page: Page, steps: Step[], opts?: { label?: st
     try {
       await s.run(page);
     } catch (cause) {
-      const logTail = await page.evaluate(() => ((window as any).__E2E_LOG_STREAM ?? []).slice(-20));
+      // 页面死亡（框架必须捕获的场景）时 evaluate 可能抛错 → 回退空数组
+      const logTail = await page
+        .evaluate(() => ((window as any).__E2E_LOG_STREAM ?? []).slice(-20))
+        .catch(() => [] as unknown[]);
       throw new SequenceError({ stepIndex: i, stepName: s.name, cause: cause as Error,
         logTail, alerts: watchdog?.getDegradationAlerts?.() ?? [] });
     } finally {

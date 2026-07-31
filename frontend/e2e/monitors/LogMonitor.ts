@@ -17,9 +17,12 @@ export class LogMonitor extends BaseMonitor {
         for (let i = this.cursor; i < stream.length; i++) {
           const e = stream[i];
           this.counts.set(e.code, (this.counts.get(e.code) ?? 0) + 1);
-          if (e.level === 'error' && e.code !== 'invoke_error_expected') this.errorLevel = true;
+          const expected = e.code === 'invoke_error_expected';
+          if (e.level === 'error' && !expected) this.errorLevel = true;
           if (e.code === 'degraded') this.degraded = true;
-          if (e.level === 'error') {
+          // 预期错误（invoke_error_expected 约定）不触发强制终止；
+          // 与 hasErrorLevel() 的排除逻辑保持一致
+          if (e.level === 'error' && !expected) {
             this.trigger({ monitor: 'M7', level: 'ERROR', type: 'LOG', message: `error log: ${e.code} ${e.message}` });
           }
           if (e.code === 'degraded') {

@@ -1,5 +1,5 @@
 import { Page } from '@playwright/test';
-import { BaseMonitor } from './Watchdog';
+import { BaseMonitor } from './base';
 
 export class DOMMonitor extends BaseMonitor {
   async start(page: Page) {

@@ -5,21 +5,10 @@ import { TimeoutWatchdog } from './TimeoutWatchdog';
 import { DOMMonitor } from './DOMMonitor';
 import { LogKeywordMonitor } from './LogKeywordMonitor';
 import { BehaviorMonitor } from './BehaviorMonitor';
-
-export interface TerminateReason {
-  monitor: string;
-  level: 'CRITICAL' | 'ERROR' | 'TIMEOUT' | 'ANOMALY' | 'WARN';
-  type?: string;
-  message: string;
-  context?: Record<string, unknown>;
-}
-
-export interface StateSnapshot {
-  digest: string;
-  visibleCount: number;
-  interactiveCount: number;
-  mode: string | null;
-}
+// 基类与基础类型位于 base.ts（打破循环导入）；re-export 保持既有导入路径兼容。
+import type { BaseMonitor, TerminateReason, StateSnapshot } from './base';
+export { BaseMonitor } from './base';
+export type { TerminateReason, StateSnapshot } from './base';
 
 export class Watchdog {
   private monitors: BaseMonitor[] = [];
@@ -36,9 +25,9 @@ export class Watchdog {
 
   async arm() {
     this.monitors = [
-      new ConsoleMonitor(this.page),
-      new ProcessMonitor(this.page),
-      new TimeoutWatchdog(this.page),
+      new ConsoleMonitor(),
+      new ProcessMonitor(),
+      new TimeoutWatchdog(),
       new DOMMonitor(),
       new LogKeywordMonitor(),
       new BehaviorMonitor(),
@@ -81,6 +70,19 @@ export class Watchdog {
 
   forceTerminate(reason: TerminateReason) {
     this.terminate(reason);
+  }
+
+  // M3 步骤超时接线：委托给内部 TimeoutWatchdog 实例（arm() 时创建）。
+  // arm() 之前调用时静默忽略（守卫缺失实例），行为与 composer 的
+  // `watchdog?.startStep?.(name, timeout)` 可选调用语义一致。
+  startStep(name: string, timeoutMs = 15_000) {
+    const tw = this.monitors.find((m): m is TimeoutWatchdog => m instanceof TimeoutWatchdog);
+    tw?.startStep(name, timeoutMs);
+  }
+
+  endStep(name: string) {
+    const tw = this.monitors.find((m): m is TimeoutWatchdog => m instanceof TimeoutWatchdog);
+    tw?.endStep(name);
   }
 
   hasDegradationAlerts(): boolean {
@@ -136,24 +138,5 @@ export class Watchdog {
       });
       return false;
     }
-  }
-}
-
-export abstract class BaseMonitor {
-  protected triggered = false;
-  protected reason: TerminateReason | null = null;
-
-  abstract start(page: Page): Promise<void>;
-  abstract stop(): Promise<void>;
-
-  isTriggered(): boolean { return this.triggered; }
-  getReason(): TerminateReason {
-    if (!this.reason) throw new Error('Monitor triggered but no reason set');
-    return this.reason;
-  }
-
-  protected trigger(reason: TerminateReason) {
-    this.triggered = true;
-    this.reason = reason;
   }
 }

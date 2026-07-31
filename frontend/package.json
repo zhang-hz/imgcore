@@ -12,10 +12,10 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test --project=imgcore-e2e",
-    "test:e2e:ui": "playwright test --ui --project=imgcore-e2e",
-    "test:e2e:debug": "playwright test --debug --project=imgcore-e2e",
-    "test:e2e:ci": "playwright test --project=imgcore-e2e --reporter=json",
+    "test:e2e": "playwright test --config e2e/playwright.config.ts --project=imgcore-e2e",
+    "test:e2e:ui": "playwright test --config e2e/playwright.config.ts --ui --project=imgcore-e2e",
+    "test:e2e:debug": "playwright test --config e2e/playwright.config.ts --debug --project=imgcore-e2e",
+    "test:e2e:ci": "playwright test --config e2e/playwright.config.ts --project=imgcore-e2e --reporter=json",
     "test:e2e:report": "playwright show-report e2e-report/"
   },
   "dependencies": {

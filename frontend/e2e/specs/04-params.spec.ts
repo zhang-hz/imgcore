@@ -1,55 +1,57 @@
 import { test, expect } from '../helpers/app';
-import { expectCount, expectValue } from '../helpers/assertions';
+import { expectValue } from '../helpers/assertions';
+import { addNode, selectNode } from '../actions';
+import { SEL } from '../selectors';
 
 test.describe('A6+B1: Parameter panel and schema validation', () => {
   test('adjust slider and verify value', async ({ page, watchdog }) => {
     await page.goto('/');
-    await page.click('[data-testid="open-plugin-browser"]');
-    await page.dragAndDrop('[data-testid="plugin-card-exposure"]', '[data-testid="dag-canvas"]');
-    await page.click('[data-testid="dag-node"]');
-    const slider = page.locator('[data-testid="param-slider-exposure"]');
+    await page.click(SEL.openPluginBrowser);
+    await addNode(page, 'exposure');
+    await selectNode(page, 0);
+    const slider = page.locator(SEL.paramSliderExposure);
     await slider.fill('1.5');
     await expect(slider).toHaveValue('1.5');
     // 🛑 降级检测
     await watchdog.expectSliderUpdatesPreview(
-      '[data-testid="param-slider-exposure"]',
-      '[data-testid="preview-img"]',
+      SEL.paramSliderExposure,
+      SEL.previewImg,
       '1.5'
     );
   });
 
   test('slider out of range is clamped with indicator', async ({ page }) => {
     await page.goto('/');
-    await page.click('[data-testid="open-plugin-browser"]');
-    await page.dragAndDrop('[data-testid="plugin-card-exposure"]', '[data-testid="dag-canvas"]');
-    await page.click('[data-testid="dag-node"]');
-    await page.fill('[data-testid="param-slider-exposure"]', '999');
+    await page.click(SEL.openPluginBrowser);
+    await addNode(page, 'exposure');
+    await selectNode(page, 0);
+    await page.fill(SEL.paramSliderExposure, '999');
     // 🛑 降级检测: 必须有裁剪指示
-    await expect(page.locator('[data-testid="param-clamped-indicator"]')).toBeVisible();
-    const val = await page.inputValue('[data-testid="param-slider-exposure"]');
+    await expect(page.locator(SEL.paramClampedIndicator)).toBeVisible();
+    const val = await page.inputValue(SEL.paramSliderExposure);
     expect(Number(val)).toBeLessThanOrEqual(5.0);
   });
 
   test('enum dropdown selection', async ({ page }) => {
     await page.goto('/');
-    await page.click('[data-testid="open-plugin-browser"]');
-    await page.dragAndDrop('[data-testid="plugin-card-white-balance"]', '[data-testid="dag-canvas"]');
-    await page.click('[data-testid="dag-node"]');
-    await page.selectOption('[data-testid="param-enum-white-balance"]', 'daylight');
-    await expect(page.locator('[data-testid="param-enum-white-balance"]')).toHaveValue('daylight');
+    await page.click(SEL.openPluginBrowser);
+    await addNode(page, 'white-balance');
+    await selectNode(page, 0);
+    await page.selectOption(SEL.paramEnumWhiteBalance, 'daylight');
+    await expectValue(page, SEL.paramEnumWhiteBalance, 'daylight');
   });
 
   test('boolean toggle', async ({ page }) => {
     await page.goto('/');
-    await page.click('[data-testid="open-plugin-browser"]');
-    await page.dragAndDrop('[data-testid="plugin-card-contrast"]', '[data-testid="dag-canvas"]');
-    await page.click('[data-testid="dag-node"]');
-    await page.click('[data-testid="param-bool-enabled"]');
-    await expect(page.locator('[data-testid="param-bool-enabled"]')).toBeChecked();
+    await page.click(SEL.openPluginBrowser);
+    await addNode(page, 'contrast');
+    await selectNode(page, 0);
+    await page.click(SEL.paramBoolEnabled);
+    await expect(page.locator(SEL.paramBoolEnabled)).toBeChecked();
   });
 
   test('no node selected shows empty state', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('[data-testid="parameter-panel-empty"]')).toBeVisible();
+    await expect(page.locator(SEL.parameterPanelEmpty)).toBeVisible();
   });
 });

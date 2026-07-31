@@ -15,6 +15,9 @@ export const FIXTURES_DIR = resolve(HERE, '..', 'fixtures', 'real');
 export const OUTPUT_DIR = resolve(E2E_RUN_DIR, 'output');
 export const DATA_DIR = resolve(E2E_RUN_DIR, 'data');
 
+/** 打包文件名 fallback（T7b 约定）：实际版本由 global-setup 通过 cargo metadata 动态解析 */
+export const ZIP_NAME = 'imgcore-0.1.0-linux-x64.zip';
+
 /**
  * T3b `window.__E2E_LOG_STREAM` 中单条日志/事件的结构。
  * 前端 useLogStore 维护：append-only 数组（cap 2000），字段 code/level/message/source/timestamp，
