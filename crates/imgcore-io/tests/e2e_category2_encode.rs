@@ -38,7 +38,18 @@ async fn roundtrip_encode(
         }
     };
 
-    let tmp = std::env::temp_dir().join(format!("imgcore_rt_{}.{}", ext, ext));
+    // 每个测试独立临时文件：同 ext 的多个测试并行运行时会竞争同一路径
+    // （写→读→删交错导致间歇性 NotFound/decode 失败）。
+    let tmp = std::env::temp_dir().join(format!(
+        "imgcore_rt_{}_{:?}_{}.{}",
+        ext,
+        std::thread::current().id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos(),
+        ext
+    ));
     let write_result = writer.write(&tmp, &img, &meta, params).await;
     if write_result.is_err() {
         // Some encoders are stubs; accept graceful failure.

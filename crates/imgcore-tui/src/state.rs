@@ -34,7 +34,10 @@ impl AppStateHandle {
         let state = AppState::new();
         let thumb_cache = ThumbnailCache::new(100);
         let thumb_gen = ThumbnailGenerator::new(thumb_cache.clone());
-        let registry = Arc::new(CodecRegistry::new());
+        // G10：全量注册内置 codec（std/raw/jxl/avif/heif），否则 registry.read/write 全部 Unsupported
+        let mut codec_registry = CodecRegistry::new();
+        imgcore_io::registry::register_all_builtin(&mut codec_registry);
+        let registry = Arc::new(codec_registry);
         let batch_scheduler = BatchScheduler::new(Arc::clone(&registry));
         let mut op_registry = OpRegistry::new();
         register_all(&mut op_registry);

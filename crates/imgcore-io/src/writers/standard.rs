@@ -72,8 +72,14 @@ impl ImageWriter for StdImageWriter {
             .and_then(|v| v.as_bool())
             .unwrap_or(false);
 
-        // JPEG: 通过编码器直接写入（支持 quality 参数）
+        // JPEG: 通过编码器直接写入（支持 quality 参数）。
+        // image 0.25 的 JpegEncoder 不接受 Rgba8（仅 Rgb8），JPEG 本无 alpha，
+        // 先丢弃 A 通道再编码。
         if fmt == ImageFormat::Jpeg {
+            let rgb: Vec<u8> = rgba
+                .chunks_exact(4)
+                .flat_map(|p| p[..3].iter().copied())
+                .collect();
             let file = File::create(path).map_err(|e| {
                 let os_error = e.raw_os_error();
                 IoError::Io {
@@ -86,10 +92,10 @@ impl ImageWriter for StdImageWriter {
             let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(writer, quality);
             encoder
                 .encode(
-                    &rgba,
+                    &rgb,
                     image.width(),
                     image.height(),
-                    image::ExtendedColorType::Rgba8,
+                    image::ExtendedColorType::Rgb8,
                 )
                 .map_err(|e| IoError::Encode {
                     format: "standard",
