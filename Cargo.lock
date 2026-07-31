@@ -2247,10 +2247,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "imgcore-plugin-example-blur"
+version = "0.1.0"
+dependencies = [
+ "imgcore-plugin",
+ "serde_json",
+]
+
+[[package]]
+name = "imgcore-plugin-example-edge-detect"
+version = "0.1.0"
+dependencies = [
+ "imgcore-plugin",
+ "serde_json",
+]
+
+[[package]]
 name = "imgcore-plugin-example-hue-shift"
 version = "0.1.0"
 dependencies = [
  "imgcore-plugin",
+]
+
+[[package]]
+name = "imgcore-plugin-example-invert"
+version = "0.1.0"
+dependencies = [
+ "imgcore-plugin",
+ "serde_json",
 ]
 
 [[package]]
