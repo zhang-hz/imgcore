@@ -4,3 +4,4 @@ Cargo.lock.bak
 .DS_Store
 /vcpkg_installed/
 .superpowers/sdd/
+docs/.vitepress/dist/

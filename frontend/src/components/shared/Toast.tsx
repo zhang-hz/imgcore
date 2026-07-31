@@ -108,11 +108,16 @@ export function ToastContainer() {
   // Listen for API errors and show toasts automatically
   useEffect(() => {
     const handler = ((e: CustomEvent) => {
-      const { cmd, error } = e.detail;
+      const detail = e.detail;
+      // Prefer the parsed backend message; fall back to the raw error / code
+      const message =
+        detail.message && detail.message !== String(detail.error)
+          ? detail.message
+          : `Code: ${detail.code ?? 'unknown_error'}`;
       useToastStore.getState().showToast({
         type: 'error',
-        title: `Command failed: ${cmd}`,
-        message: error,
+        title: `Command failed: ${detail.cmd}`,
+        message,
       });
     }) as EventListener;
 

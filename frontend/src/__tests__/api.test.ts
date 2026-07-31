@@ -19,6 +19,36 @@ describe('api', () => {
 
     window.removeEventListener('imgcore:api-error', listener);
   });
+
+  it('parses ApiError JSON from Tauri invoke rejection', async () => {
+    vi.mocked(invoke).mockRejectedValue(
+      new Error('Error invoking RPC: files_list: {"code":"state_error","message":"failed to load state","details":{}}')
+    );
+
+    const listener = vi.fn();
+    window.addEventListener('imgcore:api-error', listener);
+
+    await expect(api.invoke('files_list')).rejects.toThrow();
+    const detail = listener.mock.calls[0][0].detail;
+    expect(detail.code).toBe('state_error');
+    expect(detail.message).toBe('failed to load state');
+
+    window.removeEventListener('imgcore:api-error', listener);
+  });
+
+  it('falls back to raw message when error is not JSON', async () => {
+    vi.mocked(invoke).mockRejectedValue(new Error('Network error'));
+
+    const listener = vi.fn();
+    window.addEventListener('imgcore:api-error', listener);
+
+    await expect(api.invoke('files_list')).rejects.toThrow();
+    const detail = listener.mock.calls[0][0].detail;
+    expect(detail.code).toBe('unknown_error');
+    expect(detail.message).toContain('Network error');
+
+    window.removeEventListener('imgcore:api-error', listener);
+  });
 });
 
 describe('previewApi', () => {
