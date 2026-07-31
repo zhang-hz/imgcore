@@ -25,6 +25,9 @@ impl ImageWriter for JpegXlWriter {
         _meta: &MetaDataBag,
         params: &Value,
     ) -> IoResult<()> {
+        let start = std::time::Instant::now();
+        tracing::info!(code = "encode_start", path = %path.display(), "encode started");
+
         let effort = params.get("effort").and_then(|v| v.as_i64()).unwrap_or(7);
         let distance = params
             .get("distance")
@@ -74,14 +77,20 @@ impl ImageWriter for JpegXlWriter {
             .quality(distance)
             .has_alpha(has_alpha)
             .build()
-            .map_err(|e| IoError::Encode {
-                format: "jxl",
-                reason: e.to_string(),
+            .map_err(|e| {
+                tracing::error!(code = "encode_error", error = %e, "encode failed");
+                IoError::Encode {
+                    format: "jxl",
+                    reason: e.to_string(),
+                }
             })?
             .encode_frame::<f32, f32>(&frame, image.width() as _, image.height() as _)
-            .map_err(|e| IoError::Encode {
-                format: "jxl",
-                reason: e.to_string(),
+            .map_err(|e| {
+                tracing::error!(code = "encode_error", error = %e, "encode failed");
+                IoError::Encode {
+                    format: "jxl",
+                    reason: e.to_string(),
+                }
             })?;
 
         // Pass metadata via JxlEncoderProperties
@@ -94,7 +103,17 @@ impl ImageWriter for JpegXlWriter {
             );
         }
 
+        let bytes = result.data.len() as u64;
         tokio::fs::write(path, result.data).await?;
+        let duration_ms = start.elapsed().as_millis() as u64;
+        tracing::info!(
+            code = "encode_done",
+            library = "jpegxl",
+            format = "jxl",
+            bytes = bytes,
+            duration_ms = duration_ms,
+            "encoded in {duration_ms}ms",
+        );
         Ok(())
     }
 }

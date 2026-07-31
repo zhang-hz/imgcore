@@ -9,10 +9,16 @@ use std::sync::Arc;
 fn main() {
     #[cfg(feature = "tauri-backend")]
     {
-        imgcore_tui::logging::init_logging("dev").expect("init logging");
+        use tracing_subscriber::util::SubscriberInitExt;
+
+        let (subscriber, log_buffer) =
+            imgcore_tui::logging::init_logging("dev").expect("init logging");
+        subscriber.init();
+        tracing::info!("Logging initialized (env: dev)");
 
         let rt = imgcore_tui::runtime::runtime();
-        rt.block_on(async {
+        let bridge_buffer = Arc::clone(&log_buffer);
+        rt.block_on(async move {
             let state_path = PathBuf::from("imgcore-state.json");
             let handle = Arc::new(imgcore_tui::AppStateHandle::new(state_path));
             let wrapper = imgcore_tui::AppStateWrapper(handle.clone());
@@ -20,6 +26,14 @@ fn main() {
 
             tauri::Builder::default()
                 .manage(wrapper)
+                .setup(move |app| {
+                    // 日志桥：日志环 -> `app_event`（log_entry）前端推送。
+                    imgcore_tui::log_buffer::spawn_log_bridge(
+                        app.handle().clone(),
+                        Arc::clone(&bridge_buffer),
+                    );
+                    Ok(())
+                })
                 .invoke_handler(tauri::generate_handler![
                     // files. (10)
                     imgcore_tui::commands::files::files_list,

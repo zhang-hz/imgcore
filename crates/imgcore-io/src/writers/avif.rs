@@ -18,11 +18,20 @@ impl ImageWriter for AvifWriter {
     }
     async fn write(
         &self,
-        _path: &Path,
+        path: &Path,
         _image: &SharedImage,
         _meta: &MetaDataBag,
         _params: &Value,
     ) -> IoResult<()> {
+        let start = std::time::Instant::now();
+        tracing::info!(code = "encode_start", path = %path.display(), "encode started");
+        let duration_ms = start.elapsed().as_millis() as u64;
+        tracing::error!(
+            code = "encode_error",
+            error = "AVIF encoder not available; use ravif if the avif feature is enabled",
+            duration_ms = duration_ms,
+            "encode failed",
+        );
         Err(IoError::Encode {
             format: "avif",
             reason: "AVIF encoder not available; use ravif if the avif feature is enabled".into(),

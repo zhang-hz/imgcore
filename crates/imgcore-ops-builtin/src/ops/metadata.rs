@@ -58,10 +58,19 @@ impl ImageOp for MetadataNode {
         _ctx: &mut OpContext,
         inputs: &[SharedImage],
     ) -> Result<Vec<SharedImage>, OpError> {
+        let start = std::time::Instant::now();
         // SP1: pass-through — metadata editing will be implemented in SP2.
-        inputs
+        let output = inputs
             .first()
             .map(|img| vec![SharedImage::clone(img)])
-            .ok_or_else(|| OpError::InvalidInput("no input".into()))
+            .ok_or_else(|| OpError::InvalidInput("no input".into()))?;
+        let duration_ms = start.elapsed().as_millis() as u64;
+        tracing::info!(
+            code = "op_process",
+            op_id = %self.id(),
+            duration_ms = duration_ms,
+            "operator process",
+        );
+        Ok(output)
     }
 }

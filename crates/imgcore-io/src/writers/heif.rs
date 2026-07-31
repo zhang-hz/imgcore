@@ -18,11 +18,20 @@ impl ImageWriter for HeifWriter {
     }
     async fn write(
         &self,
-        _path: &Path,
+        path: &Path,
         _image: &SharedImage,
         _meta: &MetaDataBag,
         _params: &Value,
     ) -> IoResult<()> {
+        let start = std::time::Instant::now();
+        tracing::info!(code = "encode_start", path = %path.display(), "encode started");
+        let duration_ms = start.elapsed().as_millis() as u64;
+        tracing::error!(
+            code = "encode_error",
+            error = "HEIF encoder not fully implemented yet (requires libheif encoder)",
+            duration_ms = duration_ms,
+            "encode failed",
+        );
         Err(IoError::Encode {
             format: "heif",
             reason: "HEIF encoder not fully implemented yet (requires libheif encoder)".into(),

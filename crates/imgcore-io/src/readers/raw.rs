@@ -48,27 +48,32 @@ impl ImageReader for LibRawReader {
     }
 
     async fn read(&self, path: &Path, _params: &Value) -> IoResult<(SharedImage, MetaDataBag)> {
-        let buf = tokio::fs::read(path).await.map_err(|e| match e.kind() {
-            std::io::ErrorKind::NotFound => IoError::NotFound {
-                path: path.to_string_lossy().to_string(),
-            },
-            _ => {
-                let os_error = e.raw_os_error();
-                IoError::Io {
-                    message: e.to_string(),
-                    kind: format!("{:?}", e.kind()),
-                    os_error,
+        let start = std::time::Instant::now();
+        tracing::info!(code = "decode_start", path = %path.display(), "decode started");
+        let buf = tokio::fs::read(path).await.map_err(|e| {
+            tracing::error!(code = "decode_error", error = %e, "decode failed");
+            match e.kind() {
+                std::io::ErrorKind::NotFound => IoError::NotFound {
+                    path: path.to_string_lossy().to_string(),
+                },
+                _ => {
+                    let os_error = e.raw_os_error();
+                    IoError::Io {
+                        message: e.to_string(),
+                        kind: format!("{:?}", e.kind()),
+                        os_error,
+                    }
                 }
             }
         })?;
 
-        let processed =
-            libraw::Processor::new()
-                .process_16bit(&buf)
-                .map_err(|e| IoError::Decode {
-                    format: "raw",
-                    reason: format!("process: {e}"),
-                })?;
+        let processed = libraw::Processor::new().process_16bit(&buf).map_err(|e| {
+            tracing::error!(code = "decode_error", error = %e, "decode failed");
+            IoError::Decode {
+                format: "raw",
+                reason: format!("process: {e}"),
+            }
+        })?;
 
         let width = processed.width();
         let height = processed.height();
@@ -78,6 +83,7 @@ impl ImageReader for LibRawReader {
 
         let mut f32_img =
             ImageF32::new(width, height, 4, ColorSpaceTag::LinearRgb).map_err(|e| {
+                tracing::error!(code = "decode_error", error = %e, "decode failed");
                 IoError::Decode {
                     format: "raw",
                     reason: e.to_string(),
@@ -121,6 +127,22 @@ impl ImageReader for LibRawReader {
                 }
             }
         }
+
+        let duration_ms = start.elapsed().as_millis() as u64;
+        let format = path
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("raw")
+            .to_lowercase();
+        tracing::info!(
+            code = "decode_done",
+            library = "libraw",
+            format = format,
+            width = width,
+            height = height,
+            duration_ms = duration_ms,
+            "decoded in {duration_ms}ms",
+        );
 
         Ok((Arc::new(f32_img), meta))
     }

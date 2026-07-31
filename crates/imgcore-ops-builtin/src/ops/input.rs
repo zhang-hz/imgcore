@@ -76,8 +76,18 @@ impl ImageOp for ImageInput {
         _ctx: &mut OpContext,
         _inputs: &[SharedImage],
     ) -> Result<Vec<SharedImage>, OpError> {
+        let start = std::time::Instant::now();
         match &self.memory_image {
-            Some(img) => Ok(vec![SharedImage::clone(img)]),
+            Some(img) => {
+                let duration_ms = start.elapsed().as_millis() as u64;
+                tracing::info!(
+                    code = "op_process",
+                    op_id = %self.id(),
+                    duration_ms = duration_ms,
+                    "operator process",
+                );
+                Ok(vec![SharedImage::clone(img)])
+            }
             None => Err(OpError::NotImplemented),
         }
     }

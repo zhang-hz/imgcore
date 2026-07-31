@@ -27,25 +27,34 @@ impl ImageReader for HeifReader {
     }
 
     async fn read(&self, path: &Path, _params: &Value) -> IoResult<(SharedImage, MetaDataBag)> {
+        let start = std::time::Instant::now();
+        tracing::info!(code = "decode_start", path = %path.display(), "decode started");
         let ctx =
             libheif_rs::HeifContext::read_from_file(path.to_str().unwrap_or("")).map_err(|e| {
+                tracing::error!(code = "decode_error", error = %e, "decode failed");
                 IoError::Decode {
                     format: "heif",
                     reason: format!("heif open: {e}"),
                 }
             })?;
 
-        let handle = ctx.primary_image_handle().map_err(|e| IoError::Decode {
-            format: "heif",
-            reason: format!("heif primary: {e}"),
+        let handle = ctx.primary_image_handle().map_err(|e| {
+            tracing::error!(code = "decode_error", error = %e, "decode failed");
+            IoError::Decode {
+                format: "heif",
+                reason: format!("heif primary: {e}"),
+            }
         })?;
 
         let libheif = libheif_rs::LibHeif::new();
         let image = libheif
             .decode(&handle, ColorSpace::Rgb(RgbChroma::Rgb), None)
-            .map_err(|e| IoError::Decode {
-                format: "heif",
-                reason: format!("heif decode: {e}"),
+            .map_err(|e| {
+                tracing::error!(code = "decode_error", error = %e, "decode failed");
+                IoError::Decode {
+                    format: "heif",
+                    reason: format!("heif decode: {e}"),
+                }
             })?;
 
         let width = image.width();
@@ -53,9 +62,16 @@ impl ImageReader for HeifReader {
         let planes = image.planes();
 
         // 获取 RGB interleaved 数据
-        let rgb = planes.interleaved.ok_or_else(|| IoError::Decode {
-            format: "heif",
-            reason: "decoder returned no interleaved RGB data".into(),
+        let rgb = planes.interleaved.ok_or_else(|| {
+            tracing::error!(
+                code = "decode_error",
+                error = "decoder returned no interleaved RGB data",
+                "decode failed",
+            );
+            IoError::Decode {
+                format: "heif",
+                reason: "decoder returned no interleaved RGB data".into(),
+            }
         })?;
         let stride = rgb.stride;
 
@@ -71,6 +87,22 @@ impl ImageReader for HeifReader {
                 px[3] = 1.0;
             }
         }
+
+        let duration_ms = start.elapsed().as_millis() as u64;
+        let format = path
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("heif")
+            .to_lowercase();
+        tracing::info!(
+            code = "decode_done",
+            library = "libheif",
+            format = format,
+            width = width,
+            height = height,
+            duration_ms = duration_ms,
+            "decoded in {duration_ms}ms",
+        );
 
         Ok((Arc::new(f32_img), MetaDataBag::new()))
     }

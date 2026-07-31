@@ -71,6 +71,7 @@ impl ImageOp for Exposure {
         _ctx: &mut OpContext,
         inputs: &[SharedImage],
     ) -> Result<Vec<SharedImage>, OpError> {
+        let start = std::time::Instant::now();
         let img = inputs
             .first()
             .ok_or_else(|| OpError::InvalidInput("exposure missing input".into()))?;
@@ -81,6 +82,13 @@ impl ImageOp for Exposure {
 
         apply_exposure_safe(&mut output, factor);
 
+        let duration_ms = start.elapsed().as_millis() as u64;
+        tracing::info!(
+            code = "op_process",
+            op_id = %self.id(),
+            duration_ms = duration_ms,
+            "operator process",
+        );
         Ok(vec![Arc::new(output)])
     }
 }

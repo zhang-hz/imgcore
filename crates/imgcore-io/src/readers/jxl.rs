@@ -26,18 +26,26 @@ impl ImageReader for JpegXlReader {
     }
 
     async fn read(&self, path: &Path, _params: &Value) -> IoResult<(SharedImage, MetaDataBag)> {
+        let start = std::time::Instant::now();
+        tracing::info!(code = "decode_start", path = %path.display(), "decode started");
         let data = tokio::fs::read(path).await?;
 
         let decoder = jpegxl_rs::decode::JxlDecoder::builder()
             .build()
-            .map_err(|e| IoError::Decode {
-                format: "jxl",
-                reason: e.to_string(),
+            .map_err(|e| {
+                tracing::error!(code = "decode_error", error = %e, "decode failed");
+                IoError::Decode {
+                    format: "jxl",
+                    reason: e.to_string(),
+                }
             })?;
 
-        let (metadata, pixels) = decoder.decode(&data).map_err(|e| IoError::Decode {
-            format: "jxl",
-            reason: e.to_string(),
+        let (metadata, pixels) = decoder.decode(&data).map_err(|e| {
+            tracing::error!(code = "decode_error", error = %e, "decode failed");
+            IoError::Decode {
+                format: "jxl",
+                reason: e.to_string(),
+            }
         })?;
 
         let width = metadata.width;
@@ -195,6 +203,17 @@ impl ImageReader for JpegXlReader {
                 }
             }
         }
+
+        let duration_ms = start.elapsed().as_millis() as u64;
+        tracing::info!(
+            code = "decode_done",
+            library = "jpegxl",
+            format = "jxl",
+            width = width,
+            height = height,
+            duration_ms = duration_ms,
+            "decoded in {duration_ms}ms",
+        );
 
         Ok((Arc::new(f32_img), MetaDataBag::new()))
     }

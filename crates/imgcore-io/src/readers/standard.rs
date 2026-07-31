@@ -52,11 +52,34 @@ impl ImageReader for StdImageReader {
     }
 
     async fn read(&self, path: &Path, _params: &Value) -> IoResult<(SharedImage, MetaDataBag)> {
-        let img = image::open(path).map_err(|e| IoError::Decode {
-            format: "standard",
-            reason: e.to_string(),
+        let start = std::time::Instant::now();
+        tracing::info!(code = "decode_start", path = %path.display(), "decode started");
+        let img = image::open(path).map_err(|e| {
+            tracing::error!(code = "decode_error", error = %e, "decode failed");
+            IoError::Decode {
+                format: "standard",
+                reason: e.to_string(),
+            }
         })?;
-        let f32_img = Self::dynamic_to_f32(&img)?;
+        let f32_img = Self::dynamic_to_f32(&img).map_err(|e| {
+            tracing::error!(code = "decode_error", error = %e, "decode failed");
+            e
+        })?;
+        let duration_ms = start.elapsed().as_millis() as u64;
+        let format = path
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("standard")
+            .to_lowercase();
+        tracing::info!(
+            code = "decode_done",
+            library = "image",
+            format = format,
+            width = img.width(),
+            height = img.height(),
+            duration_ms = duration_ms,
+            "decoded in {duration_ms}ms",
+        );
         Ok((Arc::new(f32_img), MetaDataBag::new()))
     }
 }

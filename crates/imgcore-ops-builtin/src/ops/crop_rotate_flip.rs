@@ -68,6 +68,7 @@ impl ImageOp for CropRotateFlip {
         _ctx: &mut OpContext,
         inputs: &[SharedImage],
     ) -> Result<Vec<SharedImage>, OpError> {
+        let start = std::time::Instant::now();
         let img = inputs
             .first()
             .ok_or_else(|| OpError::InvalidInput("no input".into()))?;
@@ -90,6 +91,13 @@ impl ImageOp for CropRotateFlip {
 
         // When crop dimensions match the input exactly and no flips, just clone.
         if crop_w == img.width() && crop_h == img.height() && !flip_h && !flip_v {
+            let duration_ms = start.elapsed().as_millis() as u64;
+            tracing::info!(
+                code = "op_process",
+                op_id = %self.id(),
+                duration_ms = duration_ms,
+                "operator process",
+            );
             return Ok(vec![SharedImage::clone(img)]);
         }
 
@@ -115,6 +123,13 @@ impl ImageOp for CropRotateFlip {
             }
         }
 
+        let duration_ms = start.elapsed().as_millis() as u64;
+        tracing::info!(
+            code = "op_process",
+            op_id = %self.id(),
+            duration_ms = duration_ms,
+            "operator process",
+        );
         Ok(vec![Arc::new(output)])
     }
 }
