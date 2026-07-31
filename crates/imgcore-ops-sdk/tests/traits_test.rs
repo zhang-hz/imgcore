@@ -22,8 +22,23 @@ fn memory_output_stores_last() {
     let _ = output
         .process(&mut ctx, std::slice::from_ref(&shared))
         .unwrap();
-    let last = output.last().unwrap().expect("output should remember");
+    let last = output.last().expect("output should remember");
     assert_eq!(last.image_id(), shared.image_id());
+}
+
+#[test]
+fn memory_output_clone_shares_state() {
+    // clone_box 副本与原始节点共享同一内部槽位（T2a 依赖此行为读取执行结果）。
+    let img = ImageF32::new(4, 4, 4, ColorSpaceTag::LinearRgb).unwrap();
+    let shared = Arc::new(img);
+    let output = MemoryOutput::new("test.output");
+    let mut ctx = OpContext::new().unwrap();
+    let _ = output
+        .process(&mut ctx, std::slice::from_ref(&shared))
+        .unwrap();
+    let clone = output.clone();
+    assert_eq!(clone.last().expect("clone shares state").image_id(), shared.image_id());
+    assert!(output.last().is_some());
 }
 
 #[test]

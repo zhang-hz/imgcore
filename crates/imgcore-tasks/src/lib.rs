@@ -4,6 +4,7 @@
 pub mod batch;
 pub mod cancel;
 pub mod errors;
+pub mod execution;
 pub mod group;
 pub mod parallel;
 pub mod progress;
