@@ -177,8 +177,8 @@ export const BatchControls: FunctionComponent = () => {
             const state = useBatchStore.getState();
             const count = state.queue.length;
             state.addLog({
-              timestamp: Date.now(),
               level: 'info',
+              code: 'settings_applied',
               message: `Settings applied to ${count} queued items`,
             });
           }}

@@ -1,10 +1,13 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { useLogStore } from '../stores/useLogStore';
 
 class ApiClient {
   async invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
     try {
-      return await invoke<T>(cmd, args);
+      const result = await invoke<T>(cmd, args);
+      useLogStore.getState().add({ code: 'invoke_ok', message: cmd, level: 'info' });
+      return result;
     } catch (err) {
       console.error(`[API] ${cmd} failed:`, err);
       // Parse ApiError JSON embedded in the Tauri invoke rejection message
@@ -27,6 +30,12 @@ class ApiClient {
           detail: { cmd, code, message, error: String(err) },
         })
       );
+      // 失败也写入日志体系（在 toast 派发之后，不干扰 toast 行为）
+      useLogStore.getState().add({
+        code: 'invoke_error',
+        message: `${cmd}: ${code}`,
+        level: 'error',
+      });
       throw err;
     }
   }

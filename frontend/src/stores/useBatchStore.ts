@@ -4,12 +4,11 @@ import { immer } from 'zustand/middleware/immer';
 import type { BatchJob, BatchItem, BatchItemState, BatchLogEntry, BatchId } from '../types/batch';
 import type { BatchParams, BatchFullStatus, BatchItemStatus } from '../types/api';
 import { batchApi } from '../api/batch';
+import { useLogStore } from './useLogStore';
+import type { LogEntry } from '../types/log';
 
-export interface TimelineEntry {
-  timestamp: number;
-  level: 'info' | 'success' | 'error';
-  message: string;
-}
+// V2 时间线条目已迁移到统一日志类型（types/log.ts）；保留别名以减少改动面
+type TimelineEntry = LogEntry;
 
 export interface BatchState {
   // --- V1 properties (kept for backward compatibility) ---
@@ -48,7 +47,7 @@ export interface BatchState {
   isPaused: boolean;
   isLoading: boolean;
   error: string | null;
-  logs: TimelineEntry[];
+  logs: LogEntry[];
 
   loadStatus: () => Promise<void>;
   startBatchV2: (presetId: string, fileIds: string[]) => Promise<void>;
@@ -64,7 +63,7 @@ export interface BatchState {
     elapsed_sec: number; eta_sec: number | null; batch_id?: string;
     stages: { name: string; state: string; progress: number }[];
   }) => void;
-  addLog: (entry: TimelineEntry) => void;
+  addLog: (entry: Omit<LogEntry, 'ts' | 'source'> & { source?: 'frontend' | 'backend' }) => void;
 }
 
 const emptyPreset = {
@@ -293,7 +292,8 @@ export const useBatchStore = create<BatchState>()(
         });
         try {
           await batchApi.start(presetId, fileIds, get().params);
-          const entry: TimelineEntry = { timestamp: Date.now(), level: 'info', message: `Batch started (${fileIds.length} files)` };
+          const entry: TimelineEntry = { ts: Date.now(), source: 'frontend', level: 'info', code: 'batch_started', message: `Batch started (${fileIds.length} files)` };
+          useLogStore.getState().add(entry);
           set((s) => { s.logs = [...s.logs.slice(-999), entry]; });
         } catch (e) {
           set((s) => { s.isRunning = false; });
@@ -305,7 +305,8 @@ export const useBatchStore = create<BatchState>()(
         try {
           await batchApi.pause();
           set((s) => { s.isPaused = true; });
-          const entry: TimelineEntry = { timestamp: Date.now(), level: 'info', message: 'Batch paused' };
+          const entry: TimelineEntry = { ts: Date.now(), source: 'frontend', level: 'info', code: 'batch_paused', message: 'Batch paused' };
+          useLogStore.getState().add(entry);
           set((s) => { s.logs = [...s.logs.slice(-999), entry]; });
         } catch (e) {
           console.error('pauseBatchV2 failed:', e);
@@ -317,7 +318,8 @@ export const useBatchStore = create<BatchState>()(
         try {
           await batchApi.resume();
           set((s) => { s.isPaused = false; });
-          const entry: TimelineEntry = { timestamp: Date.now(), level: 'info', message: 'Batch resumed' };
+          const entry: TimelineEntry = { ts: Date.now(), source: 'frontend', level: 'info', code: 'batch_resumed', message: 'Batch resumed' };
+          useLogStore.getState().add(entry);
           set((s) => { s.logs = [...s.logs.slice(-999), entry]; });
         } catch (e) {
           console.error('resumeBatch failed:', e);
@@ -334,7 +336,8 @@ export const useBatchStore = create<BatchState>()(
             s.queue = [];
             s.status = null;
           });
-          const entry: TimelineEntry = { timestamp: Date.now(), level: 'info', message: 'Batch cancelled' };
+          const entry: TimelineEntry = { ts: Date.now(), source: 'frontend', level: 'info', code: 'batch_cancelled', message: 'Batch cancelled' };
+          useLogStore.getState().add(entry);
           set((s) => { s.logs = [...s.logs.slice(-999), entry]; });
         } catch (e) {
           console.error('cancelBatchV2 failed:', e);
@@ -347,7 +350,8 @@ export const useBatchStore = create<BatchState>()(
           const st = get().status;
           if (!st) return;
           await batchApi.retry(st.batch_id, fileIds);
-          const entry: TimelineEntry = { timestamp: Date.now(), level: 'info', message: `Retrying ${fileIds.length} file(s)` };
+          const entry: TimelineEntry = { ts: Date.now(), source: 'frontend', level: 'info', code: 'batch_retry', message: `Retrying ${fileIds.length} file(s)` };
+          useLogStore.getState().add(entry);
           set((s) => { s.logs = [...s.logs.slice(-999), entry]; });
         } catch (e) {
           console.error('retryItems failed:', e);
@@ -425,9 +429,11 @@ export const useBatchStore = create<BatchState>()(
         });
       },
 
-      addLog: (entry) => set((s) => {
-        s.logs = [...s.logs.slice(-999), entry];
-      }),
+      addLog: (entry) => {
+        const full: TimelineEntry = { ...entry, ts: Date.now(), source: entry.source ?? 'frontend' };
+        useLogStore.getState().add(full);
+        set((s) => { s.logs = [...s.logs.slice(-999), full]; });
+      },
     })),
   ),
 );

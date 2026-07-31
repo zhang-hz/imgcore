@@ -37,6 +37,23 @@ export interface LogErrorPayload {
   timestamp: number;
 }
 
+// T3a/T3b 后端日志桥：`app_event`（`{ kind: "log_entry", entry }`）推送。
+// entry 字段名与后端 serde 序列化一致（snake_case）。
+export interface LogEntryPayload {
+  kind: 'log_entry';
+  entry: {
+    ts: number;
+    level: 'info' | 'success' | 'warn' | 'error';
+    code: string;
+    message: string;
+    batch_id?: string;
+    file_id?: string;
+    execution_id?: string;
+    node_id?: string;
+    duration_ms?: number;
+  };
+}
+
 export interface StateChangedPayload {
   kind: 'state_changed';
   state_kind: 'batch' | 'library' | 'pipeline';
@@ -51,5 +68,6 @@ export type AppEventPayload =
   | PreviewUpdatedPayload
   | ThumbnailReadyPayload
   | LogErrorPayload
+  | LogEntryPayload
   | StateChangedPayload
   | SettingsChangedPayload;

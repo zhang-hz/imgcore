@@ -11,6 +11,7 @@ import { useBatchStore } from './stores/useBatchStore';
 import { useSettingsStore } from './stores/useSettingsStore';
 import { usePluginStore } from './stores/usePluginStore';
 import { useToastStore } from './stores/useToastStore';
+import { useLogStore } from './stores/useLogStore';
 import { setupEventListeners, registerEventStores, teardownEventListeners } from './api/events';
 import { useKeyboard } from './hooks/useKeyboard';
 
@@ -66,8 +67,13 @@ export function App() {
       },
       onStateChanged: () => useAppStore.getState().onStateChanged(),
       onSettingsChanged: () => useSettingsStore.getState().onSettingsChanged(),
+      onLogEntry: (e) =>
+        useLogStore.getState().addMany([{ ...e.entry, source: 'backend' as const }]),
     });
     setupEventListeners();
+
+    // E2E 测试钩子：暴露 store 供 Playwright spec 访问
+    window.__stores = { useLogStore, useToastStore };
 
     return () => {
       teardownEventListeners();

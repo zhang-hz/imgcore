@@ -1,5 +1,7 @@
 import { api } from './client';
-import type { AppEventPayload } from '../types/events';
+import { useLogStore } from '../stores/useLogStore';
+import type { AppEventPayload, LogErrorPayload } from '../types/events';
+import type { LogEntry } from '../types/log';
 
 // Store references — set during setupEventListeners
 interface StoreActions {
@@ -8,6 +10,7 @@ interface StoreActions {
   onThumbnailReady: (p: AppEventPayload & { kind: 'thumbnail_ready' }) => void;
   onStateChanged: (p: AppEventPayload & { kind: 'state_changed' }) => void;
   onSettingsChanged: () => void;
+  onLogEntry: (p: { kind: 'log_entry'; entry: LogEntry }) => void;
 }
 
 type StoreRefs = Partial<StoreActions>;
@@ -33,8 +36,23 @@ export async function setupEventListeners() {
       case 'thumbnail_ready':
         stores.onThumbnailReady?.(payload);
         break;
+      case 'log_entry':
+        // 后端日志桥（T3a/T3b）：`{ kind: 'log_entry', entry: BackendLogEntry }`
+        stores.onLogEntry?.(payload as { kind: 'log_entry'; entry: LogEntry });
+        break;
       case 'log_error':
-        console.error('[Event] log_error:', payload);
+        {
+          const p = payload as LogErrorPayload;
+          useLogStore.getState().add({
+            source: 'backend',
+            level: p.severity === 'fatal' ? 'error' : 'warn',
+            code: 'log_error',
+            message: p.error,
+            fileId: p.file_id,
+          });
+          // 不再仅 console.error——同时保留 dev 可见性
+          console.warn('[Event] log_error:', payload);
+        }
         break;
       case 'state_changed':
         stores.onStateChanged?.(payload);
