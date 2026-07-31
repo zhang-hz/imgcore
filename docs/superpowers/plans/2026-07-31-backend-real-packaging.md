@@ -117,7 +117,7 @@ T7c ──→ T8(回归+文档)
 
 ---
 
-## 任务 T0: 算子目录统一
+## Task 0: 算子目录统一
 
 **Files:**
 - Modify: `crates/imgcore-tui/Cargo.toml`（+ imgcore-ops-builtin、imgcore-schema）
@@ -502,7 +502,7 @@ git add crates/imgcore-tui/ && git commit -m "feat(backend-real): T0 unify opera
 
 ---
 
-## 任务 T1: codec 全量注册
+## Task 1: codec 全量注册
 
 **Files:**
 - Modify: `crates/imgcore-io/src/registry.rs`（+ `register_all_builtin`）
@@ -650,7 +650,7 @@ git commit -m "feat(backend-real): T1 register all builtin codecs (G10)"
 
 ---
 
-## 任务 T2a: 图恢复（build_graph_from_persisted）
+## Task 2: 图恢复（build_graph_from_persisted）
 
 **Files:**
 - Create: `crates/imgcore-tasks/src/execution.rs`
@@ -972,7 +972,7 @@ git commit -m "feat(backend-real): T2a graph restoration from persisted graph"
 
 ---
 
-## 任务 T2b: pipeline_execute / pipeline_status / pipeline_logs / preview_request 真实化
+## Task 3: pipeline_execute / pipeline_status / pipeline_logs / preview_request 真实化
 
 **Files:**
 - Modify: `crates/imgcore-tui/src/state.rs`（+ `pipeline_state: Arc<RwLock<PipelineRunState>>`）
@@ -1266,7 +1266,7 @@ git commit -m "feat(backend-real): T2b real pipeline execution replacing sleep m
 
 ---
 
-## 任务 T3a: 后端日志环 + 库层 tracing 证据点
+## Task 4: 后端日志环 + 库层 tracing 证据点
 
 **Files:**
 - Create: `crates/imgcore-tui/src/log_buffer.rs`
@@ -1607,7 +1607,7 @@ git commit -m "feat(backend-real): T3a log ring buffer with tracing bridge and l
 
 ---
 
-## 任务 T3b: 前端日志体系（useLogStore + LogView + 事件接入）
+## Task 5: 前端日志体系（useLogStore + LogView + 事件接入）
 
 **Files:**
 - Create: `frontend/src/types/log.ts`
@@ -1859,7 +1859,7 @@ git commit -m "feat(backend-real): T3b frontend log store, LogView and event wir
 
 ---
 
-## 任务 T4a: batch 库层真实化（PauseToken + 进度 + 取消清理 + task 真实化）
+## Task 6: batch 库层真实化（PauseToken + 进度 + 取消清理 + task 真实化）
 
 **Files:**
 - Create: `crates/imgcore-tasks/src/pause.rs`
@@ -2167,7 +2167,7 @@ git commit -m "feat(backend-real): T4a real batch execution with progress, pause
 
 ---
 
-## 任务 T4b: batch 命令层真实化（status/retry/params + batch 历史 + 前端契约）
+## Task 7: batch 命令层真实化（status/retry/params + batch 历史 + 前端契约）
 
 **Files:**
 - Modify: `crates/imgcore-tui/src/state.rs`（AppState + `batch_history`）
@@ -2353,7 +2353,7 @@ git commit -m "feat(backend-real): T4b real batch commands with history, retry a
 
 ---
 
-## 任务 T5: 小型补全（presets_save / system_info / system_diagnostics / files_open_dialog）
+## Task 8: 小型补全（presets_save / system_info / system_diagnostics / files_open_dialog）
 
 **Files:**
 - Modify: `crates/imgcore-tui/src/commands/presets.rs`（save 持久化）
@@ -2550,7 +2550,7 @@ git commit -m "feat(backend-real): T5 misc command completion (presets persist, 
 
 ---
 
-## 任务 T6: zip 完整软件包
+## Task 9: zip 完整软件包
 
 **Files:**
 - Create: `scripts/package.sh`
@@ -2631,7 +2631,7 @@ git commit -m "feat(backend-real): T6 zip package script with integrity checks"
 
 ---
 
-## 任务 T7a: E2E 框架（selectors / actions / sequences / monitors / fixtures）
+## Task 10: E2E 框架（selectors / actions / sequences / monitors / fixtures）
 
 **Files:**
 - Create: `frontend/e2e/selectors.ts`
@@ -3122,7 +3122,7 @@ git commit -m "feat(e2e): T7a E2E framework - selectors, actions, sequences, mon
 
 ---
 
-## 任务 T7b: E2E 改造（global-setup 隔离 + 13 spec 迁移 + 空壳补齐 + fixture 三件套）
+## Task 11: E2E 改造（global-setup 隔离 + 13 spec 迁移 + 空壳补齐 + fixture 三件套）
 
 **Files:**
 - Modify: `frontend/e2e/global-setup.ts`（zip 解压启动 + 版本检查 + fixture 校验 + 数据隔离）
@@ -3316,7 +3316,7 @@ git commit -m "feat(e2e): T7b isolated setup from zip and migrate 13 specs to fr
 
 ---
 
-## 任务 T7c: E2E 新测试（10-backend-real / 11-sequence / 12-watchdog-self）
+## Task 12: E2E 新测试（10-backend-real / 11-sequence / 12-watchdog-self）
 
 **Files:**
 - Create: `frontend/e2e/specs/10-backend-real.spec.ts`
@@ -3537,7 +3537,7 @@ git commit -m "feat(e2e): T7c fingerprint, sequence and watchdog self-test suite
 
 ---
 
-## 任务 T8: 回归验证 + 文档
+## Task 13: 回归验证 + 文档
 
 **Files:**
 - Modify: `docs/api/commands.md`（op_id 变更 + log_entry 事件 + batch 真实行为 + 移除"后端限制"）
