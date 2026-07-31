@@ -37,7 +37,8 @@ pub async fn preview_request(
     }
 
     {
-        let mut states = render_states().lock().unwrap();
+        let mut states = render_states().lock()
+            .map_err(|e| api_err!("internal_error", format!("render states lock poisoned: {e}")))?;
         states.insert(render_id, PreviewStatus {
             state: "rendering".into(),
             progress: Some(0.0),
@@ -83,7 +84,8 @@ pub async fn preview_request(
 pub async fn preview_status(
     render_id: Uuid,
 ) -> ApiResult<PreviewStatus> {
-    let states = render_states().lock().unwrap();
+    let states = render_states().lock()
+        .map_err(|e| api_err!("internal_error", format!("render states lock poisoned: {e}")))?;
     states.get(&render_id)
         .cloned()
         .ok_or_else(|| api_err!("render_not_found", format!("render {} not found", render_id)))
@@ -93,7 +95,8 @@ pub async fn preview_status(
 pub async fn preview_cancel(
     render_id: Uuid,
 ) -> ApiResult<()> {
-    let mut states = render_states().lock().unwrap();
+    let mut states = render_states().lock()
+        .map_err(|e| api_err!("internal_error", format!("render states lock poisoned: {e}")))?;
     if let Some(_status) = states.get_mut(&render_id) {
         states.remove(&render_id);
         Ok(())

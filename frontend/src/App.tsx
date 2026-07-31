@@ -13,6 +13,7 @@ import { useFilmstripStore } from './stores/useFilmstripStore';
 import { useBatchStore } from './stores/useBatchStore';
 import { useSettingsStore } from './stores/useSettingsStore';
 import { usePluginStore } from './stores/usePluginStore';
+import { useToastStore } from './stores/useToastStore';
 import { setupEventListeners, registerEventStores, teardownEventListeners } from './api/events';
 import { useKeyboard } from './hooks/useKeyboard';
 
@@ -81,6 +82,11 @@ export function App() {
         useAppStore.getState().loadSystemInfo();
       } catch (e) {
         console.warn('Init warning (Tauri backend may not be available):', e);
+        useToastStore.getState().showToast({
+          type: 'warning',
+          title: 'Backend unavailable',
+          message: '无法连接后端，部分功能不可用',
+        });
       }
     };
     init();

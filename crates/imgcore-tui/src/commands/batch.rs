@@ -48,7 +48,7 @@ pub async fn batch_start(
             .presets
             .iter()
             .find(|p| p.id == req.preset_id)
-            .ok_or_else(|| crate::api_err!("preset_not_found", ""))?
+            .ok_or_else(|| crate::api_err!("preset_not_found", "preset not found"))?
             .clone();
         Arc::new(preset)
     };
