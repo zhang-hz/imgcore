@@ -161,6 +161,7 @@ export default defineConfig({
             { text: 'CI/CD 管道', link: '/dev/ci-cd' },
             { text: '日志系统', link: '/dev/logging' },
             { text: '代码规范', link: '/dev/conventions' },
+            { text: '性能基线', link: '/dev/benchmarks' },
           ],
         },
       ],

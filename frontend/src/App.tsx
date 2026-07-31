@@ -1,20 +1,24 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { makeStyles } from '@fluentui/react-components';
 import { TitleBar } from './components/layout/TitleBar';
 import { StatusBar } from './components/layout/StatusBar';
 import { ToastContainer } from './components/shared/Toast';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
-import { LibraryView } from './routes/LibraryView';
-import { DevelopView } from './routes/DevelopView';
-import { BatchView } from './routes/BatchView';
 import { useAppStore } from './stores/useAppStore';
 import { usePipelineStore } from './stores/usePipelineStore';
 import { useFilmstripStore } from './stores/useFilmstripStore';
 import { useBatchStore } from './stores/useBatchStore';
 import { useSettingsStore } from './stores/useSettingsStore';
 import { usePluginStore } from './stores/usePluginStore';
+import { useToastStore } from './stores/useToastStore';
 import { setupEventListeners, registerEventStores, teardownEventListeners } from './api/events';
 import { useKeyboard } from './hooks/useKeyboard';
+
+// Route-level code splitting: each view is loaded on demand, so the initial
+// bundle stays small and only the active route's chunk is fetched.
+const LibraryView = lazy(() => import('./routes/LibraryView').then((m) => ({ default: m.LibraryView })));
+const DevelopView = lazy(() => import('./routes/DevelopView').then((m) => ({ default: m.DevelopView })));
+const BatchView = lazy(() => import('./routes/BatchView').then((m) => ({ default: m.BatchView })));
 
 const useStyles = makeStyles({
   root: {
@@ -81,6 +85,11 @@ export function App() {
         useAppStore.getState().loadSystemInfo();
       } catch (e) {
         console.warn('Init warning (Tauri backend may not be available):', e);
+        useToastStore.getState().showToast({
+          type: 'warning',
+          title: 'Backend unavailable',
+          message: '无法连接后端，部分功能不可用',
+        });
       }
     };
     init();
@@ -133,27 +142,29 @@ export function App() {
     <div className={styles.root}>
       <TitleBar />
       <div className={styles.main}>
-        {mode === 'library' && (
-          <div key="library" className={styles.view}>
-            <ErrorBoundary>
-              <LibraryView />
-            </ErrorBoundary>
-          </div>
-        )}
-        {mode === 'develop' && (
-          <div key="develop" className={styles.view} data-testid="develop-view">
-            <ErrorBoundary>
-              <DevelopView />
-            </ErrorBoundary>
-          </div>
-        )}
-        {mode === 'batch' && (
-          <div key="batch" className={styles.view}>
-            <ErrorBoundary>
-              <BatchView />
-            </ErrorBoundary>
-          </div>
-        )}
+        <Suspense fallback={<div style={{ padding: 40, textAlign: 'center' }}>Loading...</div>}>
+          {mode === 'library' && (
+            <div key="library" className={styles.view}>
+              <ErrorBoundary>
+                <LibraryView />
+              </ErrorBoundary>
+            </div>
+          )}
+          {mode === 'develop' && (
+            <div key="develop" className={styles.view} data-testid="develop-view">
+              <ErrorBoundary>
+                <DevelopView />
+              </ErrorBoundary>
+            </div>
+          )}
+          {mode === 'batch' && (
+            <div key="batch" className={styles.view}>
+              <ErrorBoundary>
+                <BatchView />
+              </ErrorBoundary>
+            </div>
+          )}
+        </Suspense>
       </div>
       <StatusBar />
       <ToastContainer />
