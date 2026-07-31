@@ -28,7 +28,10 @@ impl ImageReader for JpegXlReader {
     async fn read(&self, path: &Path, _params: &Value) -> IoResult<(SharedImage, MetaDataBag)> {
         let start = std::time::Instant::now();
         tracing::info!(code = "decode_start", path = %path.display(), "decode started");
-        let data = tokio::fs::read(path).await?;
+        let data = tokio::fs::read(path).await.map_err(|e| {
+            tracing::error!(code = "decode_error", error = %e, "decode failed");
+            e
+        })?;
 
         let decoder = jpegxl_rs::decode::JxlDecoder::builder()
             .build()
@@ -54,7 +57,11 @@ impl ImageReader for JpegXlReader {
         let has_alpha = metadata.has_alpha_channel;
         let src_channels = (num_color + has_alpha as u32) as usize;
 
-        let mut f32_img = ImageF32::new(width, height, 4, ColorSpaceTag::LinearRgb)?;
+        let mut f32_img =
+            ImageF32::new(width, height, 4, ColorSpaceTag::LinearRgb).map_err(|e| {
+                tracing::error!(code = "decode_error", error = %e, "decode failed");
+                e
+            })?;
 
         // Helper closures for safe pixel value access
         let get_u8 = |data: &[u8], idx: usize| -> u8 { *data.get(idx).unwrap_or(&0) };

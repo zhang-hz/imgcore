@@ -27,7 +27,10 @@ impl ImageReader for AvifReader {
     async fn read(&self, path: &Path, _params: &Value) -> IoResult<(SharedImage, MetaDataBag)> {
         let start = std::time::Instant::now();
         tracing::info!(code = "decode_start", path = %path.display(), "decode started");
-        let _data = tokio::fs::read(path).await?;
+        let _data = tokio::fs::read(path).await.map_err(|e| {
+            tracing::error!(code = "decode_error", error = %e, "decode failed");
+            e
+        })?;
 
         // 使用 dav1d-rs 解码 AV1 帧数据，然后解释为 RGB。
         // 由于 dav1d-rs 可能具有复杂的 API，采用更简单的方法：

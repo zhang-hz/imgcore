@@ -104,7 +104,10 @@ impl ImageWriter for JpegXlWriter {
         }
 
         let bytes = result.data.len() as u64;
-        tokio::fs::write(path, result.data).await?;
+        tokio::fs::write(path, result.data).await.map_err(|e| {
+            tracing::error!(code = "encode_error", error = %e, "encode failed");
+            e
+        })?;
         let duration_ms = start.elapsed().as_millis() as u64;
         tracing::info!(
             code = "encode_done",

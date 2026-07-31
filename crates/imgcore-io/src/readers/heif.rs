@@ -75,7 +75,11 @@ impl ImageReader for HeifReader {
         })?;
         let stride = rgb.stride;
 
-        let mut f32_img = ImageF32::new(width, height, 4, ColorSpaceTag::LinearRgb)?;
+        let mut f32_img =
+            ImageF32::new(width, height, 4, ColorSpaceTag::LinearRgb).map_err(|e| {
+                tracing::error!(code = "decode_error", error = %e, "decode failed");
+                e
+            })?;
 
         for y in 0..height {
             for x in 0..width {

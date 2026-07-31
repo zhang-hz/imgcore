@@ -21,9 +21,12 @@ use crate::log_buffer::LogBuffer;
 ///
 /// 返回 `(subscriber, buffer)`：调用方（main）负责 `.init()` 安装 subscriber，
 /// 并将 `buffer` 移入 tauri setup 启动桥接任务。
-pub fn init_logging(
-    env: &str,
-) -> Result<(Box<dyn Subscriber + Send + Sync>, Arc<LogBuffer>), Box<dyn std::error::Error>> {
+type LogInitResult = Result<
+    (Box<dyn Subscriber + Send + Sync>, Arc<LogBuffer>),
+    Box<dyn std::error::Error>,
+>;
+
+pub fn init_logging(env: &str) -> LogInitResult {
     let buffer: Arc<LogBuffer> = Arc::new(LogBuffer::new(512));
     let filter = EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| EnvFilter::new("imgcore=info,warn"));
