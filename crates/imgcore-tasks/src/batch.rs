@@ -21,7 +21,6 @@ pub enum BatchState {
     Cancelled { done: usize, total: usize },
 }
 
-#[derive(Clone)]
 pub struct BatchScheduler {
     pub registry: Arc<CodecRegistry>,
     /// 共享 OpRegistry（BatchScheduler::new 内 register_all 构建一次）。
@@ -30,8 +29,31 @@ pub struct BatchScheduler {
     pub pause: PauseToken,
     pub progress: ProgressChannel,
     /// 日志回调：(code, fields_json)。tui 层转换 LogEntry 入环。
-    pub on_log: Option<Arc<dyn Fn(&str, serde_json::Value) + Send + Sync>>,
+    /// Mutex 包装以便 `&self` 设置（scheduler 常驻 Arc<AppStateHandle>）。
+    pub on_log: Mutex<Option<Arc<LogCallback>>>,
     written: Arc<Mutex<Vec<PathBuf>>>, // 已写输出路径（取消清理用）
+}
+
+/// 日志回调签名：(code, fields_json)。
+pub type LogCallback = dyn Fn(&str, serde_json::Value) + Send + Sync;
+
+impl Clone for BatchScheduler {
+    fn clone(&self) -> Self {
+        Self {
+            registry: Arc::clone(&self.registry),
+            op_registry: Arc::clone(&self.op_registry),
+            cancel: self.cancel.clone(),
+            pause: self.pause.clone(),
+            progress: self.progress.clone(),
+            on_log: Mutex::new(
+                self.on_log
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .clone(),
+            ),
+            written: Arc::clone(&self.written),
+        }
+    }
 }
 
 impl BatchScheduler {
@@ -44,17 +66,18 @@ impl BatchScheduler {
             cancel: CancelToken::new(),
             pause: PauseToken::new(),
             progress: ProgressChannel::new(256),
-            on_log: None,
+            on_log: Mutex::new(None),
             written: Arc::new(Mutex::new(Vec::new())),
         }
     }
 
-    pub fn set_on_log(&mut self, cb: impl Fn(&str, serde_json::Value) + Send + Sync + 'static) {
-        self.on_log = Some(Arc::new(cb));
+    pub fn set_on_log(&self, cb: impl Fn(&str, serde_json::Value) + Send + Sync + 'static) {
+        *self.on_log.lock().unwrap_or_else(|p| p.into_inner()) = Some(Arc::new(cb));
     }
 
     fn log(&self, code: &str, fields: serde_json::Value) {
-        if let Some(cb) = &self.on_log {
+        let guard = self.on_log.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(cb) = guard.as_ref() {
             cb(code, fields);
         }
     }

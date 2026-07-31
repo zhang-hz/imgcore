@@ -191,6 +191,55 @@ where
     LogBridgeLayer { buffer }
 }
 
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as i64
+}
+
+/// 从 `BatchScheduler.on_log` 的 `(code, fields_json)` 转换 LogEntry（T4b）。
+/// fields 为 JSON：code/level/message/batch_id/file_id/duration_ms 均可能带；
+/// ts=now；execution_id/node_id 无来源（batch 任务不携带）。
+pub fn log_entry_from_batch_log(code: &str, fields: serde_json::Value) -> LogEntry {
+    let level = fields
+        .get("level")
+        .and_then(|v| v.as_str())
+        .map(|s| match s {
+            "error" => LogLevel::Error,
+            "warn" => LogLevel::Warn,
+            "success" => LogLevel::Success,
+            _ => LogLevel::Info,
+        })
+        .unwrap_or(LogLevel::Info);
+    let parse_id = |k: &str| {
+        fields
+            .get(k)
+            .and_then(|v| v.as_str())
+            .and_then(|s| Uuid::parse_str(s).ok())
+    };
+    let entry_code = fields
+        .get("code")
+        .and_then(|v| v.as_str())
+        .unwrap_or(code)
+        .to_string();
+    LogEntry {
+        ts: now_ms(),
+        level,
+        code: entry_code.clone(),
+        message: fields
+            .get("message")
+            .and_then(|v| v.as_str())
+            .unwrap_or(&entry_code)
+            .to_string(),
+        batch_id: parse_id("batch_id"),
+        file_id: parse_id("file_id"),
+        execution_id: None,
+        node_id: None,
+        duration_ms: fields.get("duration_ms").and_then(|v| v.as_u64()),
+    }
+}
+
 /// 桥接任务：每 200ms 增量读取日志环，将新条目作为
 /// `app_event`（`{ kind: "log_entry", entry }`）推送到前端。
 ///

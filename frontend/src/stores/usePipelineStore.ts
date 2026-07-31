@@ -263,6 +263,9 @@ export const usePipelineStore = create<PipelineState>()(
             s.nodes = graph.nodes;
             s.edges = graph.edges;
             s.pipelineName = graph.metadata?.name ?? 'Untitled';
+            // T4b：记录当前 preset id——startBatchV2 的 preset_id 来源
+            // （无 preset 时为空串 → 后端 nil-UUID → active_pipeline 派生）
+            s.pipelineId = presetId;
           });
         } catch (e) {
           console.error('loadPipeline failed:', e);

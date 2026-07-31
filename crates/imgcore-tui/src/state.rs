@@ -1,3 +1,4 @@
+use crate::log_buffer::LogBuffer;
 use imgcore_io::CodecRegistry;
 use imgcore_ops_builtin::registry::register_all;
 use imgcore_ops_sdk::OpRegistry;
@@ -10,6 +11,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tokio::time::{interval, Duration};
 use uuid::Uuid;
+
+/// Batch 历史类型（定义在 imgcore-state 以便 AppState 持久化；此处重导出
+/// 保持测试与命令的 `imgcore_tui::state::batch` 路径）。
+pub mod batch {
+    pub use imgcore_state::batch::{cap_history, BatchProcessParams, BatchRecord, ItemRecord};
+}
 
 /// pipeline 执行状态（真实来源，替换硬编码 idle）。
 #[derive(Debug, Clone, Default)]
@@ -38,6 +45,9 @@ pub struct AppStateHandle {
     pub dirty: Arc<AtomicBool>,
     pub op_registry: Arc<OpRegistry>,
     pub pipeline_state: Arc<RwLock<PipelineRunState>>,
+    /// 日志环（T3a）。main.rs 在 setup 前用 `init_logging` 的 buffer 替换；
+    /// batch_status 据此推导 stages，进度事件据此附加 logs 增量。
+    pub log_buffer: Arc<LogBuffer>,
 }
 
 impl AppStateHandle {
@@ -81,6 +91,7 @@ impl AppStateHandle {
             dirty: Arc::new(AtomicBool::new(false)),
             op_registry,
             pipeline_state: Arc::new(RwLock::new(PipelineRunState::default())),
+            log_buffer: Arc::new(LogBuffer::new(512)),
         }
     }
 
@@ -125,6 +136,7 @@ impl Clone for AppStateHandle {
             dirty: self.dirty.clone(),
             op_registry: Arc::clone(&self.op_registry),
             pipeline_state: Arc::clone(&self.pipeline_state),
+            log_buffer: Arc::clone(&self.log_buffer),
         }
     }
 }

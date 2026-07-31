@@ -3,6 +3,7 @@ import { subscribeWithSelector } from 'zustand/middleware';
 import { immer } from 'zustand/middleware/immer';
 import type { BatchJob, BatchItem, BatchItemState, BatchLogEntry, BatchId } from '../types/batch';
 import type { BatchParams, BatchFullStatus, BatchItemStatus } from '../types/api';
+import type { BackendLogEntry } from '../types/events';
 import { batchApi } from '../api/batch';
 import { useLogStore } from './useLogStore';
 import type { LogEntry } from '../types/log';
@@ -62,9 +63,13 @@ export interface BatchState {
     success: number; failed: number; current_file: string | null;
     elapsed_sec: number; eta_sec: number | null; batch_id?: string;
     stages: { name: string; state: string; progress: number }[];
+    logs?: BackendLogEntry[];
   }) => void;
   addLog: (entry: Omit<LogEntry, 'ts' | 'source'> & { source?: 'frontend' | 'backend' }) => void;
 }
+
+// 空 preset → 后端 Uuid::nil() → 从 active_pipeline 派生（spec §9）
+const UuidNil = '00000000-0000-0000-0000-000000000000';
 
 const emptyPreset = {
   id: '',
@@ -291,7 +296,7 @@ export const useBatchStore = create<BatchState>()(
           s.isPaused = false;
         });
         try {
-          await batchApi.start(presetId, fileIds, get().params);
+          await batchApi.start(presetId || UuidNil, fileIds, get().params);
           const entry: TimelineEntry = { ts: Date.now(), source: 'frontend', level: 'info', code: 'batch_started', message: `Batch started (${fileIds.length} files)` };
           useLogStore.getState().add(entry);
           set((s) => { s.logs = [...s.logs.slice(-999), entry]; });
@@ -372,6 +377,16 @@ export const useBatchStore = create<BatchState>()(
       }),
 
       onBatchProgress: (payload) => {
+        // T4b（spec §16）：batch_progress.logs 增量 → 统一日志 store
+        // （snake_case → camelCase，source=backend，与 log_entry 事件同一映射）
+        const logs = payload.logs ?? [];
+        if (logs.length > 0) {
+          useLogStore.getState().addMany(logs.map((l) => ({
+            ts: l.ts, source: 'backend' as const, level: l.level, code: l.code, message: l.message,
+            batchId: l.batch_id, fileId: l.file_id, executionId: l.execution_id,
+            nodeId: l.node_id, durationMs: l.duration_ms,
+          })));
+        }
         set((s) => {
           const isRunning = payload.state === 'running' || payload.state === 'paused';
           const isPaused = payload.state === 'paused';

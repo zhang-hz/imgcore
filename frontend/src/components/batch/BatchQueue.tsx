@@ -1,6 +1,7 @@
 import { makeStyles, tokens, Spinner } from '@fluentui/react-components';
 import { useEffect } from 'react';
 import type { FunctionComponent } from 'react';
+import { usePipelineStore } from '../../stores/usePipelineStore';
 import { useBatchStore } from '../../stores/useBatchStore';
 import { BatchQueueRow } from './BatchQueueRow';
 import { EmptyState } from '../common/EmptyState';
@@ -40,7 +41,9 @@ export const BatchQueue: FunctionComponent = () => {
     const handler = (e: CustomEvent<{ fileIds: string[] }>) => {
       if (e.detail?.fileIds) {
         const startBatchV2 = useBatchStore.getState().startBatchV2;
-        startBatchV2('default', e.detail.fileIds).catch(() => {
+        // T4b：preset_id 契约修正（无 preset → 空串 → 后端 nil-UUID 派生）
+        const presetId = usePipelineStore.getState().pipelineId ?? '';
+        startBatchV2(presetId, e.detail.fileIds).catch(() => {
           // error handling via toast
         });
       }

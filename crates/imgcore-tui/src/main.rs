@@ -9,6 +9,7 @@ use std::sync::Arc;
 fn main() {
     #[cfg(feature = "tauri-backend")]
     {
+        use tauri::Manager;
         use tracing_subscriber::util::SubscriberInitExt;
 
         let (subscriber, log_buffer) =
@@ -20,7 +21,11 @@ fn main() {
         let bridge_buffer = Arc::clone(&log_buffer);
         rt.block_on(async move {
             let state_path = PathBuf::from("imgcore-state.json");
-            let handle = Arc::new(imgcore_tui::AppStateHandle::new(state_path));
+            let mut handle = imgcore_tui::AppStateHandle::new(state_path);
+            // 用 init_logging 的日志环替换默认空环：batch_status 阶段推导、
+            // batch_progress.logs 增量与日志桥共用同一 buffer。
+            handle.log_buffer = Arc::clone(&bridge_buffer);
+            let handle = Arc::new(handle);
             let wrapper = imgcore_tui::AppStateWrapper(handle.clone());
             handle.start_auto_save();
 
@@ -32,6 +37,53 @@ fn main() {
                         app.handle().clone(),
                         Arc::clone(&bridge_buffer),
                     );
+
+                    // 批处理进度 -> `app_event`（batch_progress）+ logs 增量（spec §16）：
+                    // 与日志桥相同的 drain_since 模式，进度事件间新落环的日志随事件送达。
+                    let wrapper = app.state::<imgcore_tui::AppStateWrapper>();
+                    let mut rx = wrapper.0.batch_scheduler.progress.subscribe();
+                    let app_handle = app.handle().clone();
+                    let log_buffer = Arc::clone(&wrapper.0.log_buffer);
+                    tokio::spawn(async move {
+                        use tauri::Emitter;
+                        let mut last_seq = log_buffer.last_seq();
+                        while let Ok(p) = rx.recv().await {
+                            let logs: Vec<_> = log_buffer
+                                .drain_since(last_seq)
+                                .into_iter()
+                                .map(|(s, e)| {
+                                    last_seq = s;
+                                    e
+                                })
+                                .collect();
+                            let _ = app_handle.emit(
+                                "app_event",
+                                serde_json::json!({
+                                    "kind": "batch_progress",
+                                    "batch_id": p.batch_id,
+                                    "state": "running",
+                                    "done": p.done,
+                                    "total": p.total,
+                                    "success": p.success,
+                                    "failed": p.failed,
+                                    "current_file": p.current_file.map(|u| u.to_string()),
+                                    "stages": [],
+                                    "elapsed_sec": 0,
+                                    "eta_sec": null,
+                                    "logs": logs,
+                                }),
+                            );
+                        }
+                    });
+
+                    // 批处理日志回调（code, fields_json）-> 日志环
+                    // （level/code/ids/duration 从 fields 提取，message = code）。
+                    let ring = Arc::clone(&wrapper.0.log_buffer);
+                    wrapper.0.batch_scheduler.set_on_log(move |code, fields| {
+                        ring.push(imgcore_tui::log_buffer::log_entry_from_batch_log(
+                            code, fields,
+                        ));
+                    });
                     Ok(())
                 })
                 .invoke_handler(tauri::generate_handler![

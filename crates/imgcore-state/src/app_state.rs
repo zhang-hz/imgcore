@@ -1,3 +1,4 @@
+use crate::batch::BatchRecord;
 use crate::{FileEntry, FileLibrary, Preset, Settings};
 use imgcore_dag::PersistedGraph;
 use serde::{Deserialize, Serialize};
@@ -18,6 +19,9 @@ pub struct AppState {
     /// 活动文件来源，未选中时为 None → no_active_file 错误）。
     #[serde(default)]
     pub active_file_id: Option<Uuid>,
+    /// Batch 历史（保留最近 10 条，T4b）。`#[serde(default)]` 兼容旧状态文件。
+    #[serde(default)]
+    pub batch_history: Vec<BatchRecord>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -39,6 +43,7 @@ impl AppState {
             last_batch: None,
             active_pipeline: None,
             active_file_id: None,
+            batch_history: Vec::new(),
         }
     }
 
