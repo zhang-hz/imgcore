@@ -27,7 +27,9 @@ imgcore-state = { path = "../imgcore-state" }
 imgcore-thumb = { path = "../imgcore-thumb" }
 imgcore-tasks = { path = "../imgcore-tasks" }
 imgcore-io = { path = "../imgcore-io" }
+imgcore-ops-builtin = { path = "../imgcore-ops-builtin" }
 imgcore-ops-sdk = { path = "../imgcore-ops-sdk" }
+imgcore-schema = { path = "../imgcore-schema" }
 imgcore-meta = { path = "../imgcore-meta" }
 imgcore-buffer = { path = "../imgcore-buffer" }
 imgcore-dag = { path = "../imgcore-dag" }

@@ -1,4 +1,6 @@
 use imgcore_io::CodecRegistry;
+use imgcore_ops_builtin::registry::register_all;
+use imgcore_ops_sdk::OpRegistry;
 use imgcore_state::{AppState, Persister};
 use imgcore_tasks::{BatchScheduler, CancelToken, ProgressChannel};
 use imgcore_thumb::{ThumbnailCache, ThumbnailGenerator};
@@ -23,6 +25,7 @@ pub struct AppStateHandle {
     pub cancel: CancelToken,
     pub state_path: PathBuf,
     pub dirty: Arc<AtomicBool>,
+    pub op_registry: Arc<OpRegistry>,
 }
 
 impl AppStateHandle {
@@ -33,6 +36,23 @@ impl AppStateHandle {
         let thumb_gen = ThumbnailGenerator::new(thumb_cache.clone());
         let registry = Arc::new(CodecRegistry::new());
         let batch_scheduler = BatchScheduler::new(Arc::clone(&registry));
+        let mut op_registry = OpRegistry::new();
+        register_all(&mut op_registry);
+        // 旧数据兼容别名（spec §17：仅 4 个有真实对应的旧 id）
+        for (alias, base_id) in [
+            ("builtin:exposure", "image.exposure"),
+            ("builtin:tone_curve", "image.tone_curve"),
+            ("builtin:raw_input", "image.input"),
+            ("builtin:colorspace", "image.color_space"),
+        ] {
+            if let Some(op) = op_registry.get(base_id) {
+                let clone = op.clone_box();
+                // clone_box 后 id 仍为 base_id（算子 id() 返回构造时字符串）——
+                // 别名通过包装层解析（见 T2a resolve_op_id），此处不注册重复 id
+                let _ = (alias, clone);
+            }
+        }
+        let op_registry = Arc::new(op_registry);
         Self {
             state: Arc::new(RwLock::new(state)),
             persister,
@@ -44,6 +64,7 @@ impl AppStateHandle {
             cancel: CancelToken::new(),
             state_path,
             dirty: Arc::new(AtomicBool::new(false)),
+            op_registry,
         }
     }
 
@@ -86,6 +107,7 @@ impl Clone for AppStateHandle {
             cancel: self.cancel.clone(),
             state_path: self.state_path.clone(),
             dirty: self.dirty.clone(),
+            op_registry: Arc::clone(&self.op_registry),
         }
     }
 }
