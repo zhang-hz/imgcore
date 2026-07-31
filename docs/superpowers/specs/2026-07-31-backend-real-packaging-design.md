@@ -306,7 +306,7 @@ pub struct LogEntry {
 1. `cargo build --release -p imgcore-tui --features tauri-backend`（前端资源嵌入二进制）
 2. 组装 `release/imgcore-<version>-linux-x64/`：`imgcore` 二进制 + `README.md` + `LICENSE` + `icons/icon.png`
 3. `zip -r -9 release/imgcore-<version>-linux-x64.zip`
-4. 完整性校验：`unzip -t` 全项通过 + 解压后 `./imgcore --version` 冒烟成功
+4. 完整性校验：`unzip -t` 全项通过 + 二进制存在且为 ELF 可执行（`file` 检查）——运行级冒烟由 E2E global-setup 承担（解压后启动 + tauri-driver 连接成功即冒烟通过，避免依赖应用实现 CLI 参数）
 5. Makefile.toml 新增 `package` 任务（依赖 `build-release`）；版本号取 Cargo.toml（单一来源）
 
 ## 11. 任务 T7：E2E 测试基础设施
