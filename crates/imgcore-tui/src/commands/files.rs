@@ -7,10 +7,28 @@ use imgcore_meta::MetaDataBag;
 use imgcore_state::FileEntry;
 use imgcore_thumb::ThumbnailSize;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use tauri::State;
+use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
+
+/// 单个路径加入图库（files_add 与 files_open_dialog 复用）。
+/// 只更新内存状态；持久化由调用方统一 `save()` 一次。
+fn add_path_to_library(wrapper: &AppStateWrapper, path: &Path) -> FileEntry {
+    let mut state = wrapper.0.state.write();
+    let entry = FileEntry {
+        id: Uuid::new_v4(),
+        path: path.to_path_buf(),
+        size: 0,
+        mtime: chrono::Utc::now().timestamp(),
+        rating: None,
+        color_label: None,
+        tags: Vec::new(),
+    };
+    state.library.add_file(entry.clone());
+    entry
+}
 
 #[tauri::command]
 pub async fn files_list(wrapper: State<'_, AppStateWrapper>) -> ApiResult<Vec<FileEntry>> {
@@ -47,24 +65,10 @@ pub async fn files_add(
     paths: Vec<String>,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<Vec<FileEntry>> {
-    let entries = {
-        let mut state = wrapper.0.state.write();
-        let mut entries = Vec::new();
-        for path in paths {
-            let entry = FileEntry {
-                id: Uuid::new_v4(),
-                path: PathBuf::from(&path),
-                size: 0,
-                mtime: chrono::Utc::now().timestamp(),
-                rating: None,
-                color_label: None,
-                tags: Vec::new(),
-            };
-            state.library.add_file(entry.clone());
-            entries.push(entry);
-        }
-        entries
-    };
+    let entries: Vec<FileEntry> = paths
+        .iter()
+        .map(|p| add_path_to_library(&wrapper, Path::new(p)))
+        .collect();
     wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
     Ok(entries)
 }
@@ -310,9 +314,22 @@ pub struct FileFilterDef {
 
 #[tauri::command]
 pub async fn files_open_dialog(
-    multiple: bool,
-    filters: Option<Vec<FileFilterDef>>,
-) -> ApiResult<Vec<String>> {
-    let _ = (multiple, filters);
-    Err(api_err!("not_implemented", "files.open_dialog requires tauri-plugin-dialog integration"))
+    app: tauri::AppHandle,
+    wrapper: State<'_, AppStateWrapper>,
+) -> ApiResult<Vec<Uuid>> {
+    let picked = app.dialog().file()
+        .add_filter("Images", &["png", "jpg", "jpeg", "tiff", "webp", "raw", "arw", "cr2", "dng", "jxl", "avif", "heif"])
+        .blocking_pick_files();
+    let Some(files) = picked else {
+        return Ok(vec![]);   // 用户取消 → 空列表（非错误）
+    };
+    let mut added = Vec::new();
+    for path in files {
+        let p = path.into_path()
+            .map_err(|e| api_err!("internal_error", format!("dialog path: {e}")))?;
+        added.push(add_path_to_library(&wrapper, &p).id);
+    }
+    wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
+    tracing::info!(code = "dialog_opened", file_count = added.len(), "file dialog opened");
+    Ok(added)
 }

@@ -30,6 +30,7 @@ fn main() {
             handle.start_auto_save();
 
             tauri::Builder::default()
+                .plugin(tauri_plugin_dialog::init())
                 .manage(wrapper)
                 .setup(move |app| {
                     // 日志桥：日志环 -> `app_event`（log_entry）前端推送。

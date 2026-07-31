@@ -22,18 +22,34 @@ pub async fn system_ping() -> ApiResult<serde_json::Value> {
     }))
 }
 
+/// 当前进程 RSS（/proc/self/status VmRSS，Linux）。非 Linux 或读取失败
+/// 返回 0（如实上报，不伪造）。
+fn process_mb() -> u64 {
+    let Ok(status) = std::fs::read_to_string("/proc/self/status") else {
+        return 0;
+    };
+    status
+        .lines()
+        .find(|l| l.starts_with("VmRSS:"))
+        .and_then(|l| l.split_whitespace().nth(1))
+        .and_then(|v| v.parse::<u64>().ok())
+        .map(|kb| kb / 1024)
+        .unwrap_or(0)
+}
+
 #[tauri::command]
 pub async fn system_info(wrapper: State<'_, AppStateWrapper>) -> ApiResult<serde_json::Value> {
     let state = wrapper.0.state.read();
+    let cache_count = wrapper.0.thumb_cache.len();
     Ok(json!({
         "memory": {
             "total_mb": 0,
             "used_mb": 0,
-            "process_mb": 0,
+            "process_mb": process_mb(),
         },
         "cache": {
             "thumbnail_cache_mb": state.settings.thumbnail_cache_mb,
-            "thumbnail_cache_count": 0,
+            "thumbnail_cache_count": cache_count,
             "preview_cache_mb": state.settings.preview_cache_mb,
         },
     }))
@@ -41,14 +57,21 @@ pub async fn system_info(wrapper: State<'_, AppStateWrapper>) -> ApiResult<serde
 
 #[tauri::command]
 pub async fn system_diagnostics(wrapper: State<'_, AppStateWrapper>) -> ApiResult<serde_json::Value> {
-    let _state = wrapper.0.state.read();
+    let state = wrapper.0.state.read();
+    let (dag_nodes, dag_edges) = match &state.active_pipeline {
+        Some(g) => (g.nodes.len(), g.edges.len()),
+        None => (0, 0),
+    };
+    let loaded_plugins: Vec<String> = wrapper.0.op_registry.list().into_iter().map(|d| d.id).collect();
+    let ps = wrapper.0.pipeline_state.read();
+    let active_tasks = if ps.state == "running" { 1 } else { 0 };
     Ok(json!({
-        "dag_nodes": 0,
-        "dag_edges": 0,
-        "loaded_plugins": [],
-        "cache_hit_ratio": 0.0,
-        "active_tasks": 0,
-        "recent_logs": [],
+        "dag_nodes": dag_nodes,
+        "dag_edges": dag_edges,
+        "loaded_plugins": loaded_plugins,
+        "cache_hit_ratio": 0.0,               // 无统计源，如实保持 0
+        "active_tasks": active_tasks,
+        "recent_logs": wrapper.0.log_buffer.recent(50),
     }))
 }
 
