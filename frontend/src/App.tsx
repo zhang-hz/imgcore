@@ -67,8 +67,15 @@ export function App() {
       },
       onStateChanged: () => useAppStore.getState().onStateChanged(),
       onSettingsChanged: () => useSettingsStore.getState().onSettingsChanged(),
-      onLogEntry: (e) =>
-        useLogStore.getState().addMany([{ ...e.entry, source: 'backend' as const }]),
+      // 后端 entry 为 snake_case（serde），显式映射为 LogEntry 的 camelCase 契约
+      onLogEntry: (p) => {
+        const e = p.entry;
+        useLogStore.getState().addMany([{
+          ts: e.ts, source: 'backend', level: e.level, code: e.code, message: e.message,
+          batchId: e.batch_id, fileId: e.file_id, executionId: e.execution_id,
+          nodeId: e.node_id, durationMs: e.duration_ms,
+        }]);
+      },
     });
     setupEventListeners();
 

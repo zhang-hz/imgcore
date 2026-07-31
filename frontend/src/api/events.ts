@@ -1,7 +1,6 @@
 import { api } from './client';
 import { useLogStore } from '../stores/useLogStore';
-import type { AppEventPayload, LogErrorPayload } from '../types/events';
-import type { LogEntry } from '../types/log';
+import type { AppEventPayload, LogEntryPayload, LogErrorPayload } from '../types/events';
 
 // Store references — set during setupEventListeners
 interface StoreActions {
@@ -10,7 +9,7 @@ interface StoreActions {
   onThumbnailReady: (p: AppEventPayload & { kind: 'thumbnail_ready' }) => void;
   onStateChanged: (p: AppEventPayload & { kind: 'state_changed' }) => void;
   onSettingsChanged: () => void;
-  onLogEntry: (p: { kind: 'log_entry'; entry: LogEntry }) => void;
+  onLogEntry: (p: LogEntryPayload) => void;
 }
 
 type StoreRefs = Partial<StoreActions>;
@@ -37,8 +36,9 @@ export async function setupEventListeners() {
         stores.onThumbnailReady?.(payload);
         break;
       case 'log_entry':
-        // 后端日志桥（T3a/T3b）：`{ kind: 'log_entry', entry: BackendLogEntry }`
-        stores.onLogEntry?.(payload as { kind: 'log_entry'; entry: LogEntry });
+        // 后端日志桥（T3a/T3b）：`{ kind: 'log_entry', entry: BackendLogEntry }`。
+        // 判别联合收窄为 LogEntryPayload，entry 字段为 snake_case（与后端 serde 一致）。
+        stores.onLogEntry?.(payload);
         break;
       case 'log_error':
         {
