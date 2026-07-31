@@ -66,18 +66,18 @@ describe('App', () => {
     expect(screen.getAllByText('Develop').length).toBeGreaterThanOrEqual(1);
   });
 
-  it('renders DevelopView by default', () => {
+  it('renders DevelopView by default', async () => {
     withFluent(<App />);
-    // PipelineEditor toolbar title
-    expect(screen.getByText('PIPELINE')).toBeDefined();
+    // PipelineEditor toolbar title (route is lazy-loaded, so await it)
+    expect(await screen.findByText('PIPELINE')).toBeDefined();
   });
 
-  it('renders LibraryView in library mode', () => {
+  it('renders LibraryView in library mode', async () => {
     withFluent(<App />);
     act(() => { useAppStore.getState().setMode('library'); });
     // FilmstripPanel and GalleryGrid both show this text in empty state
-    expect(screen.getAllByText('Import images to get started').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('Select an image to view details')).toBeDefined();
+    expect((await screen.findAllByText('Import images to get started')).length).toBeGreaterThanOrEqual(1);
+    expect(await screen.findByText('Select an image to view details')).toBeDefined();
   });
 
   it('renders BatchView in batch mode', async () => {
