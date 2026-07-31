@@ -6,7 +6,7 @@
 
 本文档列出 imgcore 后端的全部 Tauri 命令（57 个）。每个命令包含：签名、参数、返回值、错误码、示例。
 
-> 当前部分覆盖 files / operators / system 三个模块共 17 个命令，其余模块（pipeline / groups / presets / batch / preview / settings）在后续部分补充。
+> 当前部分覆盖 files / operators / system / pipeline 四个模块共 35 个命令，其余模块（groups / presets / batch / preview / settings）共 22 个命令在后续部分补充。
 
 ## 模块：files — 文件管理
 
@@ -664,6 +664,704 @@ systemApi.geocode(req: GeocodeRequest): Promise<unknown>
 import { systemApi } from './api/system';
 const result = await systemApi.geocode({ mode: 'coords', lat: 31.23, lon: 121.47 });
 console.log(result);
+```
+
+---
+
+## 模块：pipeline — 管线
+
+### pipeline_get_graph
+
+获取当前活动管线的完整图结构（节点、边与元数据）；若尚无活动管线则返回空图。
+
+**签名**
+
+```typescript
+pipelineApi.getGraph(pipelineId?: string): Promise<PipelineGraph>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `pipelineId` | `string` | 否 | 管线 ID，缺省时返回当前活动管线 |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `PipelineGraph` | 管线图（nodes/edges/metadata） |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| 无 | 该命令不返回错误（无活动管线时返回空图） |
+
+**示例**
+
+```typescript
+import { pipelineApi } from './api/pipeline';
+const graph = await pipelineApi.getGraph();
+console.log(graph.nodes.length, 'nodes');
+```
+
+---
+
+### pipeline_set_graph
+
+整体替换当前活动管线图，替换后立即持久化保存。
+
+**签名**
+
+```typescript
+pipelineApi.setGraph(graph: PipelineGraph): Promise<string>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `graph` | `PipelineGraph` | 是 | 要写入的完整管线图 |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `string` | 保存成功后返回新生成的管线 UUID |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| `save_error` | 管线状态保存失败 |
+
+**示例**
+
+```typescript
+import { pipelineApi } from './api/pipeline';
+const id = await pipelineApi.setGraph(graph);
+```
+
+---
+
+### pipeline_save
+
+将管线图保存为命名预设（preset），返回预设 ID。
+
+**签名**
+
+```typescript
+pipelineApi.save(name: string, description: string | undefined, graph: PipelineGraph): Promise<string>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `name` | `string` | 是 | 预设名称 |
+| `description` | `string` | 否 | 预设描述，可传 `undefined` |
+| `graph` | `PipelineGraph` | 是 | 要保存的管线图（nodes/edges） |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `string` | 新创建的预设 ID（UUID） |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| `save_error` | 预设状态保存失败 |
+
+**示例**
+
+```typescript
+import { pipelineApi } from './api/pipeline';
+const presetId = await pipelineApi.save('夜景人像', undefined, graph);
+```
+
+---
+
+### pipeline_load
+
+按预设 ID 加载已保存的管线图。
+
+**签名**
+
+```typescript
+pipelineApi.load(presetId: string): Promise<PipelineGraph>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `presetId` | `string` | 是 | 预设 ID（UUID） |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `PipelineGraph` | 预设中保存的管线图 |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| `preset_not_found` | 指定的预设不存在 |
+
+**示例**
+
+```typescript
+import { pipelineApi } from './api/pipeline';
+const graph = await pipelineApi.load(presetId);
+```
+
+---
+
+### pipeline_add_node
+
+向当前管线添加一个算子节点（参数初始为空，默认启用）。
+
+**签名**
+
+```typescript
+pipelineApi.addNode(opId: string, position: Position): Promise<PipelineNode>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `opId` | `string` | 是 | 算子 ID，如 `builtin:exposure`、`builtin:tone_curve` |
+| `position` | `Position` | 是 | 节点位置（`{ x, y }`） |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `PipelineNode` | 新创建的节点（含分配的 id） |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| `save_error` | 管线状态保存失败 |
+
+**示例**
+
+```typescript
+import { pipelineApi } from './api/pipeline';
+const node = await pipelineApi.addNode('builtin:exposure', { x: 120, y: 80 });
+```
+
+---
+
+### pipeline_remove_node
+
+按节点 ID 从当前管线移除节点，并自动清理关联的连线。
+
+**签名**
+
+```typescript
+pipelineApi.removeNode(nodeId: string): Promise<void>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `nodeId` | `string` | 是 | 节点 ID（UUID） |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `void` | 无返回值 |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| `no_active_pipeline` | 当前没有活动管线 |
+| `node_not_found` | 节点不在管线中 |
+| `save_error` | 管线状态保存失败 |
+
+**示例**
+
+```typescript
+import { pipelineApi } from './api/pipeline';
+await pipelineApi.removeNode(node.id);
+```
+
+---
+
+### pipeline_rename_node
+
+设置节点的自定义标签（label）。
+
+**签名**
+
+```typescript
+pipelineApi.renameNode(nodeId: string, label: string): Promise<void>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `nodeId` | `string` | 是 | 节点 ID（UUID） |
+| `label` | `string` | 是 | 新的节点标签 |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `void` | 无返回值 |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| `no_active_pipeline` | 当前没有活动管线 |
+| `node_not_found` | 节点不在管线中 |
+| `save_error` | 管线状态保存失败 |
+
+**示例**
+
+```typescript
+import { pipelineApi } from './api/pipeline';
+await pipelineApi.renameNode(node.id, '肤色统一');
+```
+
+---
+
+### pipeline_toggle_node
+
+启用或停用节点（停用的节点不参与管线执行）。
+
+**签名**
+
+```typescript
+pipelineApi.toggleNode(nodeId: string, enabled: boolean): Promise<void>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `nodeId` | `string` | 是 | 节点 ID（UUID） |
+| `enabled` | `boolean` | 是 | 是否启用 |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `void` | 无返回值 |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| `no_active_pipeline` | 当前没有活动管线 |
+| `node_not_found` | 节点不在管线中 |
+| `save_error` | 管线状态保存失败 |
+
+**示例**
+
+```typescript
+import { pipelineApi } from './api/pipeline';
+await pipelineApi.toggleNode(node.id, false);
+```
+
+---
+
+### pipeline_connect_nodes
+
+在源节点端口与目标节点端口之间创建一条连线（边）。
+
+**签名**
+
+```typescript
+pipelineApi.connectNodes(sourceNode: string, sourcePort: string, targetNode: string, targetPort: string): Promise<string>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `sourceNode` | `string` | 是 | 源节点 ID（UUID） |
+| `sourcePort` | `string` | 是 | 源端口名 |
+| `targetNode` | `string` | 是 | 目标节点 ID（UUID） |
+| `targetPort` | `string` | 是 | 目标端口名 |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `string` | 新创建的边 ID（UUID 字符串） |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| `no_active_pipeline` | 当前没有活动管线 |
+| `not_found` | 源节点或目标节点不存在 |
+| `duplicate_edge` | 相同源/目标端口的连线已存在 |
+| `save_error` | 管线状态保存失败 |
+
+**示例**
+
+```typescript
+import { pipelineApi } from './api/pipeline';
+const edgeId = await pipelineApi.connectNodes(src.id, 'out', dst.id, 'in');
+```
+
+---
+
+### pipeline_disconnect_nodes
+
+按边 ID 移除一条连线。
+
+**签名**
+
+```typescript
+pipelineApi.disconnectNodes(edgeId: string): Promise<void>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `edgeId` | `string` | 是 | 边 ID（UUID） |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `void` | 无返回值 |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| `no_active_pipeline` | 当前没有活动管线 |
+| `edge_not_found` | 边不在管线中 |
+| `save_error` | 管线状态保存失败 |
+
+**示例**
+
+```typescript
+import { pipelineApi } from './api/pipeline';
+await pipelineApi.disconnectNodes(edge.id);
+```
+
+---
+
+### pipeline_set_params
+
+增量合并更新节点的参数（仅写入传入的键，其余保留）。
+
+**签名**
+
+```typescript
+pipelineApi.setParams(nodeId: string, params: Record<string, unknown>): Promise<void>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `nodeId` | `string` | 是 | 节点 ID（UUID） |
+| `params` | `Record<string, unknown>` | 是 | 参数字典，合并写入节点参数 |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `void` | 无返回值 |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| `no_active_pipeline` | 当前没有活动管线 |
+| `node_not_found` | 节点不在管线中 |
+| `save_error` | 管线状态保存失败 |
+
+**示例**
+
+```typescript
+import { pipelineApi } from './api/pipeline';
+await pipelineApi.setParams(node.id, { exposure: 0.5 });
+```
+
+---
+
+### pipeline_get_params
+
+获取节点的全部参数。
+
+**签名**
+
+```typescript
+pipelineApi.getParams(nodeId: string): Promise<Record<string, unknown>>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `nodeId` | `string` | 是 | 节点 ID（UUID） |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `Record<string, unknown>` | 节点参数字典 |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| `no_active_pipeline` | 当前没有活动管线 |
+| `node_not_found` | 节点不在管线中 |
+
+**示例**
+
+```typescript
+import { pipelineApi } from './api/pipeline';
+const params = await pipelineApi.getParams(node.id);
+```
+
+---
+
+### pipeline_copy_node
+
+复制节点的定义数据（算子、参数、标签、启用状态与位置），供剪贴板使用；不修改管线。
+
+**签名**
+
+```typescript
+pipelineApi.copyNode(nodeId: string): Promise<PipelineNode>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `nodeId` | `string` | 是 | 节点 ID（UUID） |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `PipelineNode` | 节点定义（op_id/params/label/enabled/position，即后端的 CopiedNodeData） |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| `no_active_pipeline` | 当前没有活动管线 |
+| `node_not_found` | 节点不在管线中 |
+
+**示例**
+
+```typescript
+import { pipelineApi } from './api/pipeline';
+const data = await pipelineApi.copyNode(node.id);
+```
+
+---
+
+### pipeline_duplicate_node
+
+复制一个节点并插入当前管线，返回新节点。
+
+**签名**
+
+```typescript
+pipelineApi.duplicateNode(nodeId: string, offset: Position): Promise<PipelineNode>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `nodeId` | `string` | 是 | 源节点 ID（UUID） |
+| `offset` | `Position` | 是 | 新节点位置（`{ x, y }`）；前端参数名 offset，映射为后端的 position |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `PipelineNode` | 新创建的节点副本（含新分配的 id） |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| `no_active_pipeline` | 当前没有活动管线 |
+| `node_not_found` | 节点不在管线中 |
+| `save_error` | 管线状态保存失败 |
+
+**示例**
+
+```typescript
+import { pipelineApi } from './api/pipeline';
+const copy = await pipelineApi.duplicateNode(node.id, { x: 160, y: 120 });
+```
+
+---
+
+### pipeline_execute
+
+执行当前管线（当前为模拟执行），返回执行 ID；执行状态通过 `app_event` 事件通知。
+
+**签名**
+
+```typescript
+pipelineApi.execute(): Promise<string>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| — | — | — | 无参数 |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `string` | 执行 ID（后端返回 `{ execution_id }` 对象，前端当前以 string 接收） |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| `graph_empty` | 没有活动管线可执行 |
+
+**示例**
+
+```typescript
+import { pipelineApi } from './api/pipeline';
+const executionId = await pipelineApi.execute();
+```
+
+---
+
+### pipeline_validate
+
+校验管线图结构（空图、悬空边、节点存在性），返回校验结果与问题列表。
+
+**签名**
+
+```typescript
+pipelineApi.validate(nodeId?: string): Promise<ValidationResult>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `nodeId` | `string` | 否 | 指定时额外校验该节点是否存在 |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `ValidationResult` | `{ valid, issues }`；issue 含 severity/node_id/message/code，code 可能为 `empty_graph` / `invalid_edge_source` / `invalid_edge_target` / `node_not_found` |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| 无 | 该命令不返回错误（校验问题通过 issues 返回） |
+
+**示例**
+
+```typescript
+import { pipelineApi } from './api/pipeline';
+const result = await pipelineApi.validate();
+console.log(result.valid, result.issues.map(i => i.code));
+```
+
+---
+
+### pipeline_status
+
+获取当前管线的状态（空闲/计算中/完成/错误）与规模信息。
+
+**签名**
+
+```typescript
+pipelineApi.status(): Promise<PipelineStatus>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| — | — | — | 无参数 |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `PipelineStatus` | 后端返回 `{ state, node_count, edge_count, execution_time_ms, error_summary }` |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| 无 | 该命令不返回错误 |
+
+**示例**
+
+```typescript
+import { pipelineApi } from './api/pipeline';
+const status = await pipelineApi.status();
+console.log(status.state, status.node_count, status.edge_count);
+```
+
+---
+
+### pipeline_logs
+
+获取管线运行日志（当前返回空列表，等待接入真实日志系统）。
+
+**签名**
+
+```typescript
+pipelineApi.logs(maxCount?: number): Promise<LogEntry[]>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `maxCount` | `number` | 否 | 最大日志条数（后端当前忽略该参数） |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `LogEntry[]` | 日志条目数组（timestamp/level/node_id/message）；当前恒为空数组 |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| 无 | 该命令不返回错误 |
+
+**示例**
+
+```typescript
+import { pipelineApi } from './api/pipeline';
+const logs = await pipelineApi.logs(100);
 ```
 
 ---
