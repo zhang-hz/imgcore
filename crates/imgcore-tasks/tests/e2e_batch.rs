@@ -19,7 +19,7 @@ use imgcore_dag::persistence::PersistedGraph;
 use imgcore_io::{CodecRegistry, ImageReader, ImageWriter, IoResult};
 use imgcore_meta::MetaDataBag;
 use imgcore_state::Preset;
-use imgcore_tasks::BatchScheduler;
+use imgcore_tasks::{BatchError, BatchScheduler};
 
 // ---------------------------------------------------------------------------
 // Mock JPEG codec – no real I/O, returns a 2×2 synthetic image
@@ -294,7 +294,10 @@ async fn e2e_batch_cancel_before_run() {
     assert!(sched.cancel.is_cancelled());
 
     let result = sched.run(Uuid::new_v4(), default_preset(), files).await;
-    assert!(result.is_ok(), "cancelled batch should still return Ok");
+    assert!(
+        matches!(result, Err(BatchError::Cancelled)),
+        "cancelled batch should return Err(BatchError::Cancelled)"
+    );
     assert!(sched.cancel.is_cancelled(), "cancel flag should remain set");
 }
 
@@ -321,7 +324,10 @@ async fn e2e_batch_cancel_during_run() {
     cancel_token.cancel();
 
     let result = handle.await.unwrap();
-    assert!(result.is_ok(), "cancelled batch should still complete");
+    assert!(
+        matches!(result, Err(BatchError::Cancelled)),
+        "cancelled batch should return Err(BatchError::Cancelled)"
+    );
     assert!(
         cancel_token.is_cancelled(),
         "cancel flag should be set after cancel()"

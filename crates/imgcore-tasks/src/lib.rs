@@ -7,11 +7,13 @@ pub mod errors;
 pub mod execution;
 pub mod group;
 pub mod parallel;
+pub mod pause;
 pub mod progress;
 pub mod task;
 
 pub use batch::{BatchScheduler, BatchState};
 pub use cancel::CancelToken;
+pub use pause::PauseToken;
 pub use errors::{BatchError, BatchResult};
 pub use group::GroupManager;
 pub use imgcore_state::FileGroup;

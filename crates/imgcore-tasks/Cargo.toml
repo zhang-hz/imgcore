@@ -8,6 +8,7 @@ license.workspace = true
 imgcore-buffer = { path = "../imgcore-buffer" }
 imgcore-dag = { path = "../imgcore-dag" }
 imgcore-ops-sdk = { path = "../imgcore-ops-sdk" }
+imgcore-ops-builtin = { path = "../imgcore-ops-builtin" }
 imgcore-meta = { path = "../imgcore-meta" }
 imgcore-io = { path = "../imgcore-io" }
 imgcore-state = { path = "../imgcore-state" }
@@ -25,4 +26,3 @@ chrono = { workspace = true }
 async-trait = { workspace = true }
 tempfile = "3"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
-imgcore-ops-builtin = { path = "../imgcore-ops-builtin" }
