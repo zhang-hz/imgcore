@@ -72,6 +72,7 @@ export default defineConfig({
             { text: '批处理', link: '/guide/batch-processing' },
             { text: '四级覆盖系统', link: '/guide/override-system' },
             { text: '设置与快捷键', link: '/guide/settings' },
+            { text: '术语表', link: '/guide/glossary' },
           ],
         },
       ],
