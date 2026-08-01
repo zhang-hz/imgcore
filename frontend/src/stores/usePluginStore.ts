@@ -2,7 +2,6 @@ import { create } from 'zustand';
 import { subscribeWithSelector } from 'zustand/middleware';
 import type { OpSchema, OpCategory, ParamSchema, ParamType } from '../types/schema';
 import type { OperatorDescriptor, OpCategoryDef, OperatorSchema } from '../types/operator';
-import type { WidgetKind } from '../types/operator';
 import { operatorsApi } from '../api/operators';
 import { useToastStore } from './useToastStore';
 
@@ -152,8 +151,17 @@ function applyFilter(plugins: OperatorDescriptor[], query: string, category: str
   return result;
 }
 
-function widgetKindToParamType(widget: WidgetKind): ParamType {
-  switch (widget) {
+/**
+ * widget 名 → ParamType 映射。
+ *
+ * 契约修复（产品 bug B1）：后端 operators_schema 发送 PascalCase widget 名
+ * （"Slider"/"Number"/"Bool"/"Enum"/"Curve"/"Text"），而 WidgetKind 联合类型为
+ * 小写 —— 直接 switch 会全部落空导致所有参数渲染为文本输入。此处统一先
+ * 小写化再匹配；"Text" → 'string'（文本输入），未知值兜底 'string' 保持
+ * 文本输入行为不变。
+ */
+function widgetKindToParamType(widget: string): ParamType {
+  switch (widget.toLowerCase()) {
     case 'slider': return 'f32';
     case 'number': return 'f32';
     case 'enum': return 'enum';
@@ -161,6 +169,8 @@ function widgetKindToParamType(widget: WidgetKind): ParamType {
     case 'color': return 'color';
     case 'curve': return 'curve';
     case 'path': return 'string';
+    case 'text': return 'string';
+    default: return 'string';
   }
 }
 
