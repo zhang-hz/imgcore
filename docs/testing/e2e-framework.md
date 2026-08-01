@@ -1,6 +1,8 @@
 # E2E 测试框架
 
-> 本文档详细介绍 imgcore 的端到端（E2E）测试框架，基于 Playwright + tauri-driver 构建，覆盖 42 个测试用例和 308 个测试检测点。
+> ⚠️ **本文档已过时（Playwright 时代）**：描述的是基于 Playwright + tauri-driver 的旧架构。E2E 已于 2026-08（Task 7/11）迁移至 **vitest + selenium-webdriver + tauri-driver**（Playwright 无法对 Tauri WebView 说 WebDriver 协议），当前 17 个 spec / 74 用例全部基于 zip 包隔离运行。**请以 [E2E 维护手册](e2e-guide.md) 为准**；本文仅作历史架构参考。
+
+> 历史内容：本文档详细介绍 imgcore 的端到端（E2E）测试框架（旧 Playwright 架构），覆盖 42 个测试用例和 308 个测试检测点。
 
 ## 架构概览
 

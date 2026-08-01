@@ -1,12 +1,13 @@
 # Tauri 命令参考
 
-> 最后更新：2026-07-31
+> 最后更新：2026-08-01（T8 回归验证后如实修订）
 > 适用版本：0.1.0
-> 相关主题：[错误码参考](errors.md) · [事件参考](events.md) · [术语表](../guide/glossary.md)
+> 相关主题：[错误码参考](errors.md) · [事件参考](../frontend/events.md) · [路径指纹验收清单](../dev/verification.md) · [术语表](../guide/glossary.md)
 
-本文档列出 imgcore 后端的全部 Tauri 命令（57 个）。每个命令包含：签名、参数、返回值、错误码、示例。
+本文档列出 imgcore 后端的全部 Tauri 命令（58 个，以 `crates/imgcore-tui/src/main.rs` 的 `invoke_handler` 注册为准）。每个命令包含：签名、参数、返回值、错误码、示例。
 
-> 全部 57 个命令已覆盖：files / operators / system / pipeline / groups / presets / batch / preview / settings 九个模块。
+> 全部 58 个命令已覆盖：files（11）/ operators（3）/ pipeline（18）/ groups（7）/ presets（3）/ batch（7）/ preview（3）/ settings（2）/ system（4）九个模块。
+> IPC 命令名统一为 snake_case（如 `system_ping`、`batch_start`），由 `scripts/check-ipc-contract.sh` 门禁校验。
 
 ## 模块：files — 文件管理
 
@@ -362,7 +363,7 @@ await filesApi.setTags('b1f2...', ['portrait', 'client']);
 
 ### files_open_dialog
 
-打开系统文件选择对话框，返回选中的文件路径。
+打开系统（原生 GTK）文件选择对话框，将用户选中的文件直接加入文件库，返回新文件条目的 ID 列表。基于 `tauri-plugin-dialog` 的真实实现（非模拟）。
 
 **签名**
 
@@ -374,26 +375,67 @@ filesApi.openDialog(multiple: boolean): Promise<string[]>
 
 | 名称 | 类型 | 必填 | 描述 |
 |------|------|------|------|
-| `multiple` | `boolean` | 是 | 是否允许多选 |
+| `multiple` | `boolean` | 是 | 是否允许多选（后端 `blocking_pick_files`） |
 
 **返回值**
 
 | 类型 | 描述 |
 |------|------|
-| `string[]` | 用户选择的文件路径列表 |
+| `string[]` | 新加入文件库的文件条目 ID 列表（UUID）；用户取消对话框时返回空数组（非错误） |
 
 **错误码**
 
 | 代码 | 描述 |
 |------|------|
-| `not_implemented` | 需要集成 tauri-plugin-dialog 后可用 |
+| `internal_error` | 对话框路径转换失败 |
+| `save_error` | 文件库状态保存失败 |
+
+> 注意：该命令打开原生系统对话框并阻塞直至用户交互——WebDriver 无法驱动原生窗口，E2E 仅断言 `dialog_opened` 日志（CP11 文档化差距，见 [verification.md](../dev/verification.md)）。成功打开对话框会写入日志码 `dialog_opened`。
 
 **示例**
 
 ```typescript
 import { filesApi } from './api/files';
-const paths = await filesApi.openDialog(true);
-await filesApi.add(paths);
+const ids = await filesApi.openDialog(true);
+console.log(ids.length, 'files added');
+```
+
+---
+
+### files_select
+
+设置或清除前端当前活动文件（写入后端 `active_file_id`；`pipeline_execute` / `preview_request` 的 `no_active_file` 错误路径来源）。传 `null` 清除选择。
+
+**签名**
+
+```typescript
+filesApi.select(fileId: string | null): Promise<void>
+```
+
+**参数**
+
+| 名称 | 类型 | 必填 | 描述 |
+|------|------|------|------|
+| `fileId` | `string \| null` | 是 | 文件 ID（UUID）；`null` 清除当前选择 |
+
+**返回值**
+
+| 类型 | 描述 |
+|------|------|
+| `void` | 无返回值 |
+
+**错误码**
+
+| 代码 | 描述 |
+|------|------|
+| `file_not_found` | 指定的文件 ID 不在文件库中 |
+| `save_error` | 文件库状态保存失败 |
+
+**示例**
+
+```typescript
+import { filesApi } from './api/files';
+await filesApi.select('b1f2...');
 ```
 
 ---
@@ -402,7 +444,7 @@ await filesApi.add(paths);
 
 ### operators_list
 
-列出全部已注册的算子描述（内置 14 个）。
+列出全部已注册的算子描述（真实注册 10 个 `image.*` 内置算子，来源于 `OpRegistry`）。
 
 **签名**
 
@@ -428,19 +470,34 @@ operatorsApi.list(): Promise<OperatorDescriptor[]>
 |------|------|
 | 无 | 该命令不返回错误 |
 
+> 当前 10 个真实算子（`is_builtin` 均为 `true`）：
+
+| id | display_name | category |
+|----|--------------|----------|
+| `image.input` | Image Input | Input |
+| `image.output` | File Output | Output |
+| `image.exposure` | Exposure | Filter |
+| `image.tone_curve` | Tone Curve | Transform |
+| `image.levels` | Levels | Transform |
+| `image.white_balance` | White Balance | Color |
+| `image.contrast` | Contrast | Filter |
+| `image.crop_rotate_flip` | Crop / Rotate / Flip | Geometry |
+| `image.metadata` | Metadata | Metadata |
+| `image.color_space` | Color Space | Color |
+
 **示例**
 
 ```typescript
 import { operatorsApi } from './api/operators';
 const ops = await operatorsApi.list();
-console.log(ops.filter(op => op.is_builtin).length, 'builtin operators');
+console.log(ops.map(op => op.id));
 ```
 
 ---
 
 ### operators_categories
 
-列出算子的类别定义及每类算子数量。
+列出算子的类别定义及每类算子数量（按真实注册算子聚合）。
 
 **签名**
 
@@ -458,7 +515,7 @@ operatorsApi.categories(): Promise<OpCategoryDef[]>
 
 | 类型 | 描述 |
 |------|------|
-| `OpCategoryDef[]` | 类别定义数组（id/name/color/count），共 7 类：Input/Transform/Color/Correct/Enhance/Metadata/Export |
+| `OpCategoryDef[]` | 类别定义数组（id/name/color/count），固定 7 类：Input/Output/Filter/Transform/Geometry/Color/Metadata（count 按真实注册算子聚合，空类别 count 为 0） |
 
 **错误码**
 
@@ -478,7 +535,7 @@ cats.forEach(c => console.log(c.name, c.count));
 
 ### operators_schema
 
-获取指定算子的完整参数 Schema（输入输出端口、参数定义、分组）。
+获取指定算子的完整参数 Schema（输入输出端口、参数定义、分组）。支持全部 10 个 `image.*` 算子。
 
 **签名**
 
@@ -490,7 +547,7 @@ operatorsApi.schema(opId: string): Promise<OperatorSchema>
 
 | 名称 | 类型 | 必填 | 描述 |
 |------|------|------|------|
-| `opId` | `string` | 是 | 算子 ID，如 `builtin:exposure`、`builtin:tone_curve` |
+| `opId` | `string` | 是 | 算子 ID，如 `image.exposure`、`image.tone_curve` |
 
 **返回值**
 
@@ -502,13 +559,15 @@ operatorsApi.schema(opId: string): Promise<OperatorSchema>
 
 | 代码 | 描述 |
 |------|------|
-| `operator_not_found` | 算子不存在（当前仅支持 `builtin:exposure` 与 `builtin:tone_curve`） |
+| `operator_not_found` | 算子不存在（未知 op_id） |
+
+> 兼容：旧版 `builtin:*` 算子 ID 经 `resolve_op_id` 映射到 `image.*`（4 个别名：`builtin:exposure` → `image.exposure`、`builtin:tone_curve` → `image.tone_curve`、`builtin:raw_input` → `image.input`、`builtin:colorspace` → `image.color_space`）；其余旧 ID 返回 `operator_not_found`（明确报错，不静默跳过）。
 
 **示例**
 
 ```typescript
 import { operatorsApi } from './api/operators';
-const schema = await operatorsApi.schema('builtin:exposure');
+const schema = await operatorsApi.schema('image.exposure');
 console.log(schema.parameters[0].label, schema.parameters[0].min, schema.parameters[0].max);
 ```
 
@@ -594,7 +653,7 @@ console.log(info.cache.thumbnail_cache_mb, 'MB thumbnail cache');
 
 ### system_diagnostics
 
-获取运行时诊断信息（DAG 规模、插件、缓存命中率、活动任务与近期日志）。
+获取运行时诊断信息（DAG 规模、已加载算子、缓存命中率、活动任务与近期日志）。
 
 **签名**
 
@@ -620,12 +679,15 @@ systemApi.diagnostics(): Promise<DiagnosticsInfo>
 |------|------|
 | 无 | 该命令不返回错误 |
 
+> 真实实现说明：`recent_logs` 为日志环（容量 512）最近 50 条（时间倒序）；`loaded_plugins` 为 `OpRegistry` 中已注册算子 ID 列表（即 10 个 `image.*`）；`cache_hit_ratio` 无统计源，恒为 0（如实上报）。`recent_logs` 与 `batch_status.logs` 是后端日志的真实读取路径（`pipeline_logs` 为占位，见下）。
+
 **示例**
 
 ```typescript
 import { systemApi } from './api/system';
 const diag = await systemApi.diagnostics();
 console.log(diag.dag_nodes, 'nodes,', diag.dag_edges, 'edges');
+console.log(diag.recent_logs.map(e => e.code));
 ```
 
 ---
@@ -835,7 +897,7 @@ pipelineApi.addNode(opId: string, position: Position): Promise<PipelineNode>
 
 | 名称 | 类型 | 必填 | 描述 |
 |------|------|------|------|
-| `opId` | `string` | 是 | 算子 ID，如 `builtin:exposure`、`builtin:tone_curve` |
+| `opId` | `string` | 是 | 算子 ID，如 `image.exposure`、`image.tone_curve`（旧 `builtin:*` ID 经 `resolve_op_id` 兼容映射，仅 4 个别名） |
 | `position` | `Position` | 是 | 节点位置（`{ x, y }`） |
 
 **返回值**
@@ -854,7 +916,7 @@ pipelineApi.addNode(opId: string, position: Position): Promise<PipelineNode>
 
 ```typescript
 import { pipelineApi } from './api/pipeline';
-const node = await pipelineApi.addNode('builtin:exposure', { x: 120, y: 80 });
+const node = await pipelineApi.addNode('image.exposure', { x: 120, y: 80 });
 ```
 
 ---
@@ -1010,6 +1072,7 @@ pipelineApi.connectNodes(sourceNode: string, sourcePort: string, targetNode: str
 | `no_active_pipeline` | 当前没有活动管线 |
 | `not_found` | 源节点或目标节点不存在 |
 | `duplicate_edge` | 相同源/目标端口的连线已存在 |
+| `cycle_detected` | 落边前 Kahn 环检测发现成环，拒绝连接 |
 | `save_error` | 管线状态保存失败 |
 
 **示例**
@@ -1218,7 +1281,7 @@ const copy = await pipelineApi.duplicateNode(node.id, { x: 160, y: 120 });
 
 ### pipeline_execute
 
-执行当前管线（当前为模拟执行），返回执行 ID；执行状态通过 `app_event` 事件通知。
+执行当前管线（真实执行），返回执行 ID；执行状态通过 `app_event` 事件（`preview_updated`）通知。
 
 **签名**
 
@@ -1242,7 +1305,10 @@ pipelineApi.execute(): Promise<string>
 
 | 代码 | 描述 |
 |------|------|
-| `graph_empty` | 没有活动管线可执行 |
+| `graph_empty` | 没有活动管线或管线图为空 |
+| `no_active_file` | 没有活动文件（先经 `files_select` 选择文件） |
+
+> 真实执行路径（与 `preview_request` 共享 `render_pipeline_for_file`）：解码（f32 域）→ `build_graph_from_persisted` 图恢复 → `execute_built_graph` 求值（`CancelToken`）→ PNG 渲染缓存写盘（`{app_data_dir}/render_cache/{execution_id}.png`）。执行异步进行：先发 `preview_updated{status: "recomputing"}`，成功后发 `preview_updated{status: "ok", image_url}`（真实非空路径），失败发 `status: "error"`（`pipeline_status` 同步报告 `done`/`error` 与 `error_summary`）。执行期间日志码：`decode_done` → `op_process`×N → `evaluate_done` → `encode_done` → `write_done` → `preview_rendered`；失败路径：`decode_error` / `graph_build_error` / `encode_error`。
 
 **示例**
 
@@ -1331,7 +1397,7 @@ console.log(status.state, status.node_count, status.edge_count);
 
 ### pipeline_logs
 
-获取管线运行日志（当前返回空列表，等待接入真实日志系统）。
+获取管线运行日志（当前仍为占位实现，恒返回空数组）。
 
 **签名**
 
@@ -1349,13 +1415,15 @@ pipelineApi.logs(maxCount?: number): Promise<LogEntry[]>
 
 | 类型 | 描述 |
 |------|------|
-| `LogEntry[]` | 日志条目数组（timestamp/level/node_id/message）；当前恒为空数组 |
+| `LogEntry[]` | 日志条目数组（ts/level/code/message/ids/duration_ms）；当前恒为空数组 |
 
 **错误码**
 
 | 代码 | 描述 |
 |------|------|
 | 无 | 该命令不返回错误 |
+
+> 诚实说明：后端日志环（`log_buffer`，容量 512）已为真实实现，但本命令尚未接线，仍返回空数组（占位）。真实日志读取路径为 `system_diagnostics.recent_logs`（最近 50 条）与 `batch_status.logs`（`log_entry` 事件增量）；前端实时日志经 `app_event` 的 `log_entry` 事件推送（每 200ms 增量桥接）。
 
 **示例**
 
@@ -1721,7 +1789,7 @@ console.log(preset.graph);
 
 ### presets_save
 
-按 ID 新增或覆盖保存预设（upsert）。
+按 ID 新增或覆盖保存预设（upsert），立即持久化到 `imgcore-state.json`。
 
 **签名**
 
@@ -1745,7 +1813,9 @@ presetsApi.save(preset: Partial<Preset>): Promise<void>
 
 | 代码 | 描述 |
 |------|------|
-| 无 | 该命令不返回错误（后端仅更新内存状态，未主动落盘） |
+| `save_error` | 状态持久化失败 |
+
+> 保存成功写入日志码 `preset_saved`（含 preset_id/name）；重启后经 `presets_list` 可见（CP10 持久化证据，见 [verification.md](../dev/verification.md)）。
 
 **示例**
 
@@ -1760,7 +1830,7 @@ await presetsApi.save({ id: presetId, name: '夜景人像 v2', graph });
 
 ### batch_start
 
-启动一个批量处理任务并返回批次 ID；任务进度通过 `app_event` 事件（kind=`batch_progress`）通知。
+启动一个批量处理任务并返回批次 ID；任务进度通过 `app_event` 事件（kind=`batch_progress`）与 `batch_status` 轮询通知。真实执行：逐文件解码 → 图恢复 → 求值 → 编码 → 写盘。
 
 **签名**
 
@@ -1772,9 +1842,9 @@ batchApi.start(presetId: string, fileIds: string[], params: BatchParams): Promis
 
 | 名称 | 类型 | 必填 | 描述 |
 |------|------|------|------|
-| `presetId` | `string` | 是 | 预设 ID（后端按 UUID 精确匹配预设；已知限制：前端当前固定传入字符串 `'default'`，不是合法 UUID，会因参数反序列化失败而报错） |
+| `presetId` | `string` | 是 | 预设 ID（UUID）；`Uuid::nil()` 时从 `active_pipeline` 派生（写入日志码 `preset_derived`）；无活动管线则 `no_active_pipeline` |
 | `fileIds` | `string[]` | 是 | 要处理的文件 ID（UUID）列表 |
-| `params` | `BatchParams` | 是 | 批处理参数：concurrency / retry_count / retry_delay_sec / on_error（`'pause'` / `'skip'` / `'continue'`）/ output_dir（缺省时后端使用当前目录 `.`） |
+| `params` | `BatchParams` | 是 | 批处理参数：concurrency / retry_count / retry_delay_sec / on_error（`'pause'` / `'skip'` / `'continue'`）/ output_dir（缺省时使用当前目录 `.`） |
 
 **返回值**
 
@@ -1786,9 +1856,12 @@ batchApi.start(presetId: string, fileIds: string[], params: BatchParams): Promis
 
 | 代码 | 描述 |
 |------|------|
-| `preset_not_found` | 预设不存在（后端要求真实 UUID） |
+| `preset_not_found` | 指定预设 ID 不在预设列表中 |
+| `no_active_pipeline` | `preset_id` 为 nil 且无活动管线可派生 |
 | `file_not_found` | 文件 ID 不在文件库中 |
-| `batch_error` | 批处理调度器启动失败 |
+| `batch_error` | 调度器运行失败（取消视为错误路径） |
+
+> 真实行为：批次历史（`batch_history`，容量上限内保留）与逐项状态（queued/processing/done/failed/cancelled）持久化到 `imgcore-state.json`；`run()` 阻塞至批处理结束（前端轮询 `batch_status` 获取终态）。成功日志码：`batch_started` → 每文件 `decode_done`/`op_process`/`encode_done`/`write_done` → `batch_completed`。
 
 **示例**
 
@@ -1914,7 +1987,7 @@ await batchApi.resume();
 
 ### batch_status
 
-获取批量任务状态。
+获取批量任务状态（真实：批次历史 + 调度器实时进度合并）。
 
 **签名**
 
@@ -1926,7 +1999,7 @@ batchApi.status(batchId?: string): Promise<BatchFullStatus>
 
 | 名称 | 类型 | 必填 | 描述 |
 |------|------|------|------|
-| `batchId` | `string` | 否 | 批次 ID；后端当前忽略该参数，返回最近一次批次的快照 |
+| `batchId` | `string` | 否 | 批次 ID；缺省时返回最近一次批次的状态 |
 
 **返回值**
 
@@ -1938,9 +2011,9 @@ batchApi.status(batchId?: string): Promise<BatchFullStatus>
 
 | 代码 | 描述 |
 |------|------|
-| 无 | 该命令不返回错误 |
+| 无 | 该命令不返回错误（无任何批次历史时返回 idle 快照：batch_id 为 nil、统计为 0） |
 
-> 已知限制：后端恒返回 `state: "idle"` 且 `items` / `stages` 恒为空数组；若存在最近批次则返回其 total/done/success/failed 统计，否则 batch_id 为 nil UUID 且统计为 0。
+> 真实行为：`state` 由历史逐项状态推导（全终态 → `completed`；任一 `cancelled` → `cancelled`；调度器暂停 → `paused`；其余 `running`）；运行中批次合并调度器实时进度（broadcast 快照，逐项映射 pending/processing/success/error 四值联合）；`stages` 由日志环最近 64 条按 `decode_done`/`op_process`/`encode_done`/`write_done` 推导 4 阶段。
 
 **示例**
 
@@ -1954,47 +2027,50 @@ console.log(status.state, status.done, '/', status.total);
 
 ### batch_retry
 
-重试批次中失败的文件。
+重试批次中失败的文件（真实重调度）。
 
 **签名**
 
 ```typescript
-batchApi.retry(batchId: string, fileIds: string[]): Promise<void>
+batchApi.retry(batchId: string, fileIds: string[]): Promise<void>  // 后端返回新批次 ID，前端当前以 void 接收
 ```
 
 **参数**
 
 | 名称 | 类型 | 必填 | 描述 |
 |------|------|------|------|
-| `batchId` | `string` | 是 | 批次 ID（UUID） |
-| `fileIds` | `string[]` | 是 | 要重试的文件 ID（UUID）列表 |
+| `batchId` | `string` | 是 | 批次 ID（UUID，须在批次历史中） |
+| `fileIds` | `string[]` | 是 | 要重试的文件 ID（UUID）列表；空列表 = 全部失败项 |
 
 **返回值**
 
 | 类型 | 描述 |
 |------|------|
-| `void` | 无返回值 |
+| `string` | 新批次 ID（UUID）（后端契约；前端 wrapper 当前声明为 `void` 并丢弃返回值） |
 
 **错误码**
 
 | 代码 | 描述 |
 |------|------|
-| 无 | 该命令不返回错误 |
+| `batch_not_found` | batch_id 不在批次历史中 |
+| `batch_retry_empty` | 无失败项可重试（file_ids 为空且无失败项） |
+| `batch_retry_limit` | 任一文件重试次数已达上限 3 次 |
+| `save_error` | 重试计数持久化失败 |
 
-> 已知限制：后端当前为 no-op——直接返回成功，不执行任何实际重试。
+> 真实行为：以原批次的 preset_id / output_dir / params 重调度；文件级与批级重试计数 +1 并持久化（重启后计数不归零）；成功写入日志码 `batch_retried`（含原批次与新建批次 ID）。
 
 **示例**
 
 ```typescript
 import { batchApi } from './api/batch';
-await batchApi.retry(batchId, ['b1f2...']);
+const newBatchId = await batchApi.retry(batchId, ['b1f2...']);
 ```
 
 ---
 
 ### batch_params
 
-获取批处理的默认参数。
+获取批处理参数（最近一次批次记录，无历史时返回默认值）。
 
 **签名**
 
@@ -2012,7 +2088,7 @@ batchApi.params(): Promise<{ concurrency: number; retry_count: number; retry_del
 
 | 类型 | 描述 |
 |------|------|
-| 对象 | 固定返回 `{ concurrency: 4, retry_count: 3, retry_delay_sec: 5, on_error: 'pause' }` |
+| 对象 | 最近一次批次的 `{ concurrency, retry_count, retry_delay_sec, on_error }`；无批次历史时返回默认值 `{ concurrency: 4, retry_count: 3, retry_delay_sec: 5, on_error: 'pause' }` |
 
 **错误码**
 
@@ -2034,7 +2110,7 @@ console.log(params.concurrency, params.on_error);
 
 ### preview_request
 
-请求渲染指定文件的预览图像，返回渲染 ID；渲染状态变化通过 `app_event` 事件（kind=`preview_updated`）通知。
+请求渲染指定文件的预览图像，返回渲染 ID；渲染状态变化通过 `app_event` 事件（kind=`preview_updated`）通知。真实执行（与 `pipeline_execute` 共享 `render_pipeline_for_file`）。
 
 **签名**
 
@@ -2047,7 +2123,7 @@ previewApi.request(fileId: string, pipelineId: string): Promise<string>
 | 名称 | 类型 | 必填 | 描述 |
 |------|------|------|------|
 | `fileId` | `string` | 是 | 文件 ID（UUID） |
-| `pipelineId` | `string` | 是 | 管线 ID；后端当前忽略该参数（映射到 `_pipeline_id`） |
+| `pipelineId` | `string` | 是 | 管线 ID；后端当前忽略该参数（映射到 `_pipeline_id`，始终执行活动管线） |
 
 **返回值**
 
@@ -2060,8 +2136,9 @@ previewApi.request(fileId: string, pipelineId: string): Promise<string>
 | 代码 | 描述 |
 |------|------|
 | `file_not_found` | 文件 ID 不在文件库中 |
+| `graph_empty` | 无活动管线或管线图为空 |
 
-> 注意：当前为模拟渲染——约 50ms 后通过事件报告完成，随后清除内部渲染状态，之后查询同一渲染 ID 会返回 `render_not_found`。
+> 真实行为：异步执行解码 → 图恢复 → 求值 → PNG 渲染缓存写盘；成功发 `preview_updated{status: "ok", image_url}` 并将 `preview_status` 置为 `done`（随后清除状态记录——再查询同一渲染 ID 返回 `render_not_found`，与既有契约一致）；失败发 `status: "error"` 并置 `error` 字段。`pipeline_status` 同步反映真实执行状态。
 
 **示例**
 
@@ -2222,5 +2299,23 @@ settingsApi.set(value: RawSettings): Promise<void>
 import { settingsApi, toBackend } from './api/settings';
 await settingsApi.set(toBackend(settings));
 ```
+
+---
+
+## 附录：事件契约（app_event）
+
+> 事件全部经 Tauri `app_event` 通道（`kind` 判别联合）推送。完整定义见 [事件参考](../frontend/events.md)。
+
+| kind | 方向 | 说明 |
+|------|------|------|
+| `log_entry` | 后端 → 前端（新增） | 日志环每 200ms 增量桥接推送：`{ kind: 'log_entry', entry: BackendLogEntry }`；`BackendLogEntry = { ts, level, code, message, batch_id?, file_id?, execution_id?, node_id?, duration_ms? }`（source 恒为 `backend`）。前端 `api/events.ts` 分发到 `useLogStore` |
+| `batch_progress` | 后端 → 前端 | 调度器进度桥接推送：`{ kind, batch_id, state, done, total, success, failed, current_file, stages, elapsed_sec, eta_sec, logs }`；`logs` 为自上次事件以来的日志环增量（真实字段）。注意：桥接事件中 `state` 恒为 `"running"`，终态（completed/cancelled）经 `batch_status` 轮询获得 |
+| `preview_updated` | 后端 → 前端 | `{ kind, node_id, image_id, status: 'recomputing' \| 'ok' \| 'error', image_url? }`；`image_url` 为真实渲染缓存路径（`render_cache/{execution_id}.png`） |
+| `thumbnail_ready` | 后端 → 前端 | 缩略图生成完成 |
+| `log_error` | 后端 → 前端 | 后端错误通知 `{ file_id?, error, severity, timestamp }`；前端接入 `useLogStore`（码 `log_error`，severity `fatal` → error 级，其余 warn） |
+| `state_changed` | 后端 → 前端 | 应用状态（文件库/管线等）变化通知 |
+| `settings_changed` | 后端 → 前端 | 设置变更通知 |
+
+> 前端分发实现：`frontend/src/api/events.ts` 的 `setupEventListeners()`（`log_entry` / `log_error` 分支接入 `useLogStore`；`batch_progress` / `preview_updated` 走 store 回调）。E2E 证据通道：页面内 `window.__E2E_LOG_STREAM`（前端日志 store 快照，与 `system_diagnostics.recent_logs` 同为路径指纹证据源，见 [verification.md](../dev/verification.md)）。
 
 ---
