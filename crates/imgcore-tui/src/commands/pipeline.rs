@@ -17,10 +17,13 @@ pub use crate::state::PipelineRunState;
 
 /// 当前时间（unix epoch 毫秒），pipeline 执行计时用。
 pub(crate) fn now_ms() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as i64
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as i64
 }
 
-/// pipeline_execute / preview_request 共享的真实执行路径（替换 100ms/50ms sleep mock）：
+/// pipeline_execute / preview_request 共享的真实执行路径：
 /// 解码（f32 域）→ 图恢复（T2a）→ 执行 → PNG 渲染缓存落盘。
 /// 返回 (execution_id, image_url 绝对路径)；前端 `convertFileSrc` 转换后显示。
 ///
@@ -38,13 +41,16 @@ pub(crate) async fn render_pipeline_for_file(
 
         // 解码（f32 域，G6）
         let rt = tokio::runtime::Handle::current();
-        let (image, _meta) = rt.block_on(registry.read(&file_path))
+        let (image, _meta) = rt
+            .block_on(registry.read(&file_path))
             .map_err(|e| api_err!("decode_error", format!("decode failed: {e}")))?;
 
         // 图恢复 + 执行
         let persisted = {
             let state = handle.state.read();
-            state.active_pipeline.clone()
+            state
+                .active_pipeline
+                .clone()
                 .ok_or_else(|| api_err!("graph_empty", "no active pipeline"))?
         };
         let mut built = build_graph_from_persisted(&persisted, image, &op_registry)
@@ -54,7 +60,9 @@ pub(crate) async fn render_pipeline_for_file(
             .map_err(|e| api_err!("graph_build_error", format!("execute failed: {e}")))?;
 
         // 渲染缓存输出（PNG）
-        let cache_dir = app.path().app_data_dir()
+        let cache_dir = app
+            .path()
+            .app_data_dir()
             .map_err(|e| api_err!("internal_error", format!("app data dir: {e}")))?
             .join("render_cache");
         std::fs::create_dir_all(&cache_dir)
@@ -70,7 +78,8 @@ pub(crate) async fn render_pipeline_for_file(
             image_url = %out_path.display(), "preview rendered");
 
         Ok(out_path.display().to_string())
-    }).await
+    })
+    .await
     .map_err(|join_err| api_err!("internal_error", format!("task join failed: {join_err}")))?;
     tracing::debug!(file_id = %file_id, execution_id = %execution_id, "pipeline render finished");
     Ok((execution_id, result?))
@@ -100,7 +109,11 @@ pub async fn pipeline_set_graph(
         state.active_pipeline = Some(graph);
     }
     wrapper.0.dirty.store(true, Ordering::Release);
-    wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
+    wrapper
+        .0
+        .save()
+        .await
+        .map_err(|e| api_err!("save_error", e.to_string()))?;
     Ok(Uuid::new_v4())
 }
 
@@ -134,7 +147,11 @@ pub async fn pipeline_save(
         let mut state = wrapper.0.state.write();
         state.presets.push(preset);
     }
-    wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
+    wrapper
+        .0
+        .save()
+        .await
+        .map_err(|e| api_err!("save_error", e.to_string()))?;
     Ok(id)
 }
 
@@ -148,7 +165,12 @@ pub async fn pipeline_load(
         .presets
         .iter()
         .find(|p| p.id == preset_id)
-        .ok_or_else(|| api_err!("preset_not_found", format!("preset {} not found", preset_id)))?;
+        .ok_or_else(|| {
+            api_err!(
+                "preset_not_found",
+                format!("preset {} not found", preset_id)
+            )
+        })?;
     Ok(preset.graph.clone())
 }
 
@@ -178,7 +200,11 @@ pub async fn pipeline_add_node(
         node
     };
     wrapper.0.dirty.store(true, Ordering::Release);
-    wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
+    wrapper
+        .0
+        .save()
+        .await
+        .map_err(|e| api_err!("save_error", e.to_string()))?;
     Ok(node)
 }
 
@@ -189,18 +215,29 @@ pub async fn pipeline_remove_node(
 ) -> ApiResult<()> {
     {
         let mut state = wrapper.0.state.write();
-        let pipeline = state.active_pipeline.as_mut()
+        let pipeline = state
+            .active_pipeline
+            .as_mut()
             .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
 
         let before = pipeline.nodes.len();
         pipeline.nodes.retain(|n| n.id != node_id);
         if pipeline.nodes.len() == before {
-            return Err(api_err!("node_not_found", format!("node {} not found", node_id)));
+            return Err(api_err!(
+                "node_not_found",
+                format!("node {} not found", node_id)
+            ));
         }
-        pipeline.edges.retain(|e| e.src != node_id && e.dst != node_id);
+        pipeline
+            .edges
+            .retain(|e| e.src != node_id && e.dst != node_id);
     }
     wrapper.0.dirty.store(true, Ordering::Release);
-    wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
+    wrapper
+        .0
+        .save()
+        .await
+        .map_err(|e| api_err!("save_error", e.to_string()))?;
     Ok(())
 }
 
@@ -212,15 +249,23 @@ pub async fn pipeline_rename_node(
 ) -> ApiResult<()> {
     {
         let mut state = wrapper.0.state.write();
-        let pipeline = state.active_pipeline.as_mut()
+        let pipeline = state
+            .active_pipeline
+            .as_mut()
             .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
-        let node = pipeline.nodes.iter_mut()
+        let node = pipeline
+            .nodes
+            .iter_mut()
             .find(|n| n.id == node_id)
             .ok_or_else(|| api_err!("node_not_found", format!("node {} not found", node_id)))?;
         node.label = Some(label);
     }
     wrapper.0.dirty.store(true, Ordering::Release);
-    wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
+    wrapper
+        .0
+        .save()
+        .await
+        .map_err(|e| api_err!("save_error", e.to_string()))?;
     Ok(())
 }
 
@@ -232,15 +277,23 @@ pub async fn pipeline_toggle_node(
 ) -> ApiResult<()> {
     {
         let mut state = wrapper.0.state.write();
-        let pipeline = state.active_pipeline.as_mut()
+        let pipeline = state
+            .active_pipeline
+            .as_mut()
             .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
-        let node = pipeline.nodes.iter_mut()
+        let node = pipeline
+            .nodes
+            .iter_mut()
             .find(|n| n.id == node_id)
             .ok_or_else(|| api_err!("node_not_found", format!("node {} not found", node_id)))?;
         node.enabled = enabled;
     }
     wrapper.0.dirty.store(true, Ordering::Release);
-    wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
+    wrapper
+        .0
+        .save()
+        .await
+        .map_err(|e| api_err!("save_error", e.to_string()))?;
     Ok(())
 }
 
@@ -256,39 +309,61 @@ pub async fn pipeline_connect_nodes(
 ) -> ApiResult<String> {
     let edge_id = {
         let mut state = wrapper.0.state.write();
-        let pipeline = state.active_pipeline.as_mut()
+        let pipeline = state
+            .active_pipeline
+            .as_mut()
             .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
 
         if !pipeline.nodes.iter().any(|n| n.id == source_node) {
-            return Err(api_err!("not_found", format!("source node {} not found", source_node)));
+            return Err(api_err!(
+                "not_found",
+                format!("source node {} not found", source_node)
+            ));
         }
         if !pipeline.nodes.iter().any(|n| n.id == target_node) {
-            return Err(api_err!("not_found", format!("target node {} not found", target_node)));
+            return Err(api_err!(
+                "not_found",
+                format!("target node {} not found", target_node)
+            ));
         }
-        if pipeline.edges.iter().any(|e| e.src == source_node && e.dst == target_node && e.src_port == source_port && e.dst_port == target_port) {
+        if pipeline.edges.iter().any(|e| {
+            e.src == source_node
+                && e.dst == target_node
+                && e.src_port == source_port
+                && e.dst_port == target_port
+        }) {
             return Err(api_err!("duplicate_edge", "edge already exists"));
         }
         // B4：落边前做 DAG 环检测（Kahn）；成环则拒绝并返回 cycle_detected。
         if pipeline.would_create_cycle(source_node, target_node) {
             return Err(api_err!(
                 "cycle_detected",
-                format!("edge {} -> {} would create a cycle", source_node, target_node)
+                format!(
+                    "edge {} -> {} would create a cycle",
+                    source_node, target_node
+                )
             ));
         }
 
         let edge_id = Uuid::new_v4();
-        pipeline.edges.push(imgcore_dag::persistence::PersistedEdge {
-            id: edge_id,
-            src: source_node,
-            src_port: source_port,
-            dst: target_node,
-            dst_port: target_port,
-        });
+        pipeline
+            .edges
+            .push(imgcore_dag::persistence::PersistedEdge {
+                id: edge_id,
+                src: source_node,
+                src_port: source_port,
+                dst: target_node,
+                dst_port: target_port,
+            });
 
         edge_id
     };
     wrapper.0.dirty.store(true, Ordering::Release);
-    wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
+    wrapper
+        .0
+        .save()
+        .await
+        .map_err(|e| api_err!("save_error", e.to_string()))?;
     Ok(edge_id.to_string())
 }
 
@@ -299,14 +374,23 @@ pub async fn pipeline_disconnect_nodes(
 ) -> ApiResult<()> {
     {
         let mut state = wrapper.0.state.write();
-        let pipeline = state.active_pipeline.as_mut()
+        let pipeline = state
+            .active_pipeline
+            .as_mut()
             .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
-        let pos = pipeline.edges.iter().position(|e| e.id == edge_id)
+        let pos = pipeline
+            .edges
+            .iter()
+            .position(|e| e.id == edge_id)
             .ok_or_else(|| api_err!("edge_not_found", format!("edge {} not found", edge_id)))?;
         pipeline.edges.remove(pos);
     }
     wrapper.0.dirty.store(true, Ordering::Release);
-    wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
+    wrapper
+        .0
+        .save()
+        .await
+        .map_err(|e| api_err!("save_error", e.to_string()))?;
     Ok(())
 }
 
@@ -320,9 +404,13 @@ pub async fn pipeline_set_params(
 ) -> ApiResult<()> {
     {
         let mut state = wrapper.0.state.write();
-        let pipeline = state.active_pipeline.as_mut()
+        let pipeline = state
+            .active_pipeline
+            .as_mut()
             .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
-        let node = pipeline.nodes.iter_mut()
+        let node = pipeline
+            .nodes
+            .iter_mut()
             .find(|n| n.id == node_id)
             .ok_or_else(|| api_err!("node_not_found", format!("node {} not found", node_id)))?;
         if let Some(obj) = node.params.as_object_mut() {
@@ -332,7 +420,11 @@ pub async fn pipeline_set_params(
         }
     }
     wrapper.0.dirty.store(true, Ordering::Release);
-    wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
+    wrapper
+        .0
+        .save()
+        .await
+        .map_err(|e| api_err!("save_error", e.to_string()))?;
     Ok(())
 }
 
@@ -342,9 +434,13 @@ pub async fn pipeline_get_params(
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<std::collections::HashMap<String, serde_json::Value>> {
     let state = wrapper.0.state.read();
-    let pipeline = state.active_pipeline.as_ref()
+    let pipeline = state
+        .active_pipeline
+        .as_ref()
         .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
-    let node = pipeline.nodes.iter()
+    let node = pipeline
+        .nodes
+        .iter()
         .find(|n| n.id == node_id)
         .ok_or_else(|| api_err!("node_not_found", format!("node {} not found", node_id)))?;
     let mut result = std::collections::HashMap::new();
@@ -373,9 +469,13 @@ pub async fn pipeline_copy_node(
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<CopiedNodeData> {
     let state = wrapper.0.state.read();
-    let pipeline = state.active_pipeline.as_ref()
+    let pipeline = state
+        .active_pipeline
+        .as_ref()
         .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
-    let node = pipeline.nodes.iter()
+    let node = pipeline
+        .nodes
+        .iter()
         .find(|n| n.id == node_id)
         .ok_or_else(|| api_err!("node_not_found", format!("node {} not found", node_id)))?;
     Ok(CopiedNodeData {
@@ -395,9 +495,13 @@ pub async fn pipeline_duplicate_node(
 ) -> ApiResult<PersistedNode> {
     let new_node = {
         let mut state = wrapper.0.state.write();
-        let pipeline = state.active_pipeline.as_mut()
+        let pipeline = state
+            .active_pipeline
+            .as_mut()
             .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
-        let source = pipeline.nodes.iter()
+        let source = pipeline
+            .nodes
+            .iter()
             .find(|n| n.id == node_id)
             .ok_or_else(|| api_err!("node_not_found", format!("node {} not found", node_id)))?;
 
@@ -413,7 +517,11 @@ pub async fn pipeline_duplicate_node(
         new_node
     };
     wrapper.0.dirty.store(true, Ordering::Release);
-    wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
+    wrapper
+        .0
+        .save()
+        .await
+        .map_err(|e| api_err!("save_error", e.to_string()))?;
     Ok(new_node)
 }
 
@@ -427,13 +535,16 @@ pub async fn pipeline_execute(
     // 1. 校验
     let (file_id, file_path) = {
         let state = wrapper.0.state.read();
-        let pipeline = state.active_pipeline.as_ref()
+        let pipeline = state
+            .active_pipeline
+            .as_ref()
             .ok_or_else(|| api_err!("graph_empty", "no active pipeline to execute"))?;
         if pipeline.nodes.is_empty() {
             return Err(api_err!("graph_empty", "pipeline graph is empty"));
         }
         // 活动文件：前端 files_select 写入 AppState.active_file_id
-        let file = state.active_file()
+        let file = state
+            .active_file()
             .ok_or_else(|| api_err!("no_active_file", "no active file to execute"))?;
         (file.id, file.path.clone())
     };
@@ -449,36 +560,56 @@ pub async fn pipeline_execute(
 
     // 2. 事件：recomputing（T4 完成后事件体补 logs 增量字段——见 spec §16；
     //    实现方式：与 batch_progress 相同，从 log_buffer.drain_since(last_seq) 取增量）
-    let _ = app.emit("app_event", AppEvent::PreviewUpdated {
-        node_id: Uuid::nil(), image_id: file_id,
-        status: "recomputing".into(), image_url: None,
-    });
+    let _ = app.emit(
+        "app_event",
+        AppEvent::PreviewUpdated {
+            node_id: Uuid::nil(),
+            image_id: file_id,
+            status: "recomputing".into(),
+            image_url: None,
+        },
+    );
 
     // 3. 后台执行（spawn_blocking + rayon 内层并行；真实状态机由执行结果驱动）
     let handle = wrapper.0.clone();
     tokio::spawn(async move {
         let result = render_pipeline_for_file(
-            handle.clone(), app.clone(), file_id, file_path, execution_id,
-        ).await;
+            handle.clone(),
+            app.clone(),
+            file_id,
+            file_path,
+            execution_id,
+        )
+        .await;
         match result {
             Ok((_eid, path)) => {
                 let mut ps = handle.pipeline_state.write();
                 ps.state = "done".into();
                 ps.finished_at = Some(now_ms());
-                let _ = app.emit("app_event", AppEvent::PreviewUpdated {
-                    node_id: Uuid::nil(), image_id: file_id,
-                    status: "ok".into(), image_url: Some(path),
-                });
+                let _ = app.emit(
+                    "app_event",
+                    AppEvent::PreviewUpdated {
+                        node_id: Uuid::nil(),
+                        image_id: file_id,
+                        status: "ok".into(),
+                        image_url: Some(path),
+                    },
+                );
             }
             Err(e) => {
                 let mut ps = handle.pipeline_state.write();
                 ps.state = "error".into();
                 ps.finished_at = Some(now_ms());
                 ps.error_summary = Some(e.message.clone());
-                let _ = app.emit("app_event", AppEvent::PreviewUpdated {
-                    node_id: Uuid::nil(), image_id: file_id,
-                    status: "error".into(), image_url: None,
-                });
+                let _ = app.emit(
+                    "app_event",
+                    AppEvent::PreviewUpdated {
+                        node_id: Uuid::nil(),
+                        image_id: file_id,
+                        status: "error".into(),
+                        image_url: None,
+                    },
+                );
             }
         }
     });
@@ -510,7 +641,12 @@ pub async fn pipeline_validate(
     let state = wrapper.0.state.read();
     let graph = match &state.active_pipeline {
         Some(g) => g,
-        None => return Ok(ValidationResult { valid: true, issues: vec![] }),
+        None => {
+            return Ok(ValidationResult {
+                valid: true,
+                issues: vec![],
+            })
+        }
     };
 
     let mut issues = Vec::new();
@@ -591,7 +727,8 @@ pub async fn pipeline_status(
     };
     Ok(PipelineStatusResponse {
         state: ps.state.clone(),
-        node_count, edge_count,
+        node_count,
+        edge_count,
         execution_time_ms,
         error_summary: ps.error_summary.clone(),
     })
@@ -602,8 +739,19 @@ pub async fn pipeline_logs(
     wrapper: State<'_, AppStateWrapper>,
     max_count: Option<u32>,
 ) -> ApiResult<Vec<serde_json::Value>> {
-    let _ = (wrapper, max_count);
-    // T4 wires log_buffer：本任务实现读取路径（命令签名 + 占位空返回），
-    // Task 4（后端日志环）提供 log_buffer 后替换实现体为真实增量读取。
-    Ok(vec![])
+    // 按当前执行的 execution_id 过滤日志环；无执行 → 空列表。
+    let execution_id = wrapper.0.pipeline_state.read().execution_id;
+    let Some(execution_id) = execution_id else {
+        return Ok(vec![]);
+    };
+    let max = max_count.unwrap_or(50) as usize;
+    let entries = wrapper.0.log_buffer.by_execution(execution_id, max);
+    let mut out = Vec::with_capacity(entries.len());
+    for entry in entries {
+        out.push(
+            serde_json::to_value(entry)
+                .map_err(|e| api_err!("internal_error", format!("log serialize: {e}")))?,
+        );
+    }
+    Ok(out)
 }
