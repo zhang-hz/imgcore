@@ -1,5 +1,5 @@
 // frontend/e2e/monitors/LogMonitor.ts
-import { Page } from '@playwright/test';
+import type { E2EPage as Page } from '../webdriver/adapter';
 import { BaseMonitor } from '../watchdog/Watchdog';
 
 /** M7：后端日志流实时监控（__E2E_LOG_STREAM 零延迟通道，300ms 游标轮询） */

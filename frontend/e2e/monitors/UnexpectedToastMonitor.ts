@@ -1,5 +1,5 @@
 // frontend/e2e/monitors/UnexpectedToastMonitor.ts
-import { Page } from '@playwright/test';
+import type { E2EPage as Page } from '../webdriver/adapter';
 import { BaseMonitor } from '../watchdog/Watchdog';
 
 /** M9：非预期 toast 检测（markExpected 声明预期；其余出现 → ANOMALY） */

@@ -1,5 +1,5 @@
 // frontend/e2e/monitors/EventStallMonitor.ts
-import { Page } from '@playwright/test';
+import type { E2EPage as Page } from '../webdriver/adapter';
 import { BaseMonitor } from '../watchdog/Watchdog';
 
 /**

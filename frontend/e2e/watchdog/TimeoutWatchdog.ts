@@ -1,4 +1,4 @@
-import { Page } from '@playwright/test';
+import type { E2EPage as Page } from '../webdriver/adapter';
 import { BaseMonitor } from './base';
 
 interface Timer { start: number; timeout: number; }

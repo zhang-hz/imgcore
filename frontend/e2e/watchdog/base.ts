@@ -3,7 +3,7 @@
 // `Cannot access 'BaseMonitor' before initialization`）。
 // 所有公共 API 名称/行为与拆分前完全一致（Watchdog.ts 同时 re-export 以保持
 // `import { BaseMonitor } from '../watchdog/Watchdog'` 的既有调用方兼容）。
-import { Page } from '@playwright/test';
+import type { E2EPage as Page } from '../webdriver/adapter';
 
 export interface TerminateReason {
   monitor: string;

@@ -1,4 +1,4 @@
-import { Page } from '@playwright/test';
+import type { E2EPage as Page } from '../webdriver/adapter';
 import { BehaviorMonitor } from '../watchdog/BehaviorMonitor';
 import { Watchdog } from '../watchdog/Watchdog';
 

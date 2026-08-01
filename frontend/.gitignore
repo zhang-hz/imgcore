@@ -4,6 +4,8 @@ dist/
 # E2E run artifacts (regenerated per run)
 e2e/.e2e-run/
 e2e/.e2e-state.json
+e2e/logs/
 test-results/
 e2e-report/data/
 e2e-report/results.json
+logs/

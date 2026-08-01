@@ -1,5 +1,5 @@
 // frontend/e2e/monitors/WatchdogFactory.ts
-import type { Page } from '@playwright/test';
+import type { E2EPage as Page } from '../webdriver/adapter';
 import { Watchdog } from '../watchdog/Watchdog';
 import { BaseMonitor } from '../watchdog/Watchdog';
 import { LogMonitor } from './LogMonitor';
