@@ -13,10 +13,10 @@ pub mod task;
 
 pub use batch::{BatchScheduler, BatchState};
 pub use cancel::CancelToken;
-pub use pause::PauseToken;
 pub use errors::{BatchError, BatchResult};
 pub use group::GroupManager;
 pub use imgcore_state::FileGroup;
 pub use parallel::execute_layer_parallel;
+pub use pause::PauseToken;
 pub use progress::{BatchProgress, ProgressChannel};
 pub use task::{BatchTask, TaskResult};

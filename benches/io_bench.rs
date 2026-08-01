@@ -7,7 +7,9 @@ fn bench_decode_jpeg(c: &mut Criterion) {
     let reader = StdImageReader;
     let sample_path = std::path::Path::new("tests/fixtures/sample.jpg");
     if !sample_path.exists() {
-        panic!("benchmark fixture missing: {sample_path:?} — create tests/fixtures/sample.jpg first");
+        panic!(
+            "benchmark fixture missing: {sample_path:?} — create tests/fixtures/sample.jpg first"
+        );
     }
     c.bench_function("decode_jpeg_std", |b| {
         b.iter(|| {

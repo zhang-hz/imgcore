@@ -8,13 +8,18 @@ use serde::Serialize;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use tracing::{Event, Subscriber, field::Visit};
+use tracing::{field::Visit, Event, Subscriber};
 use tracing_subscriber::Layer;
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
-pub enum LogLevel { Info, Success, Warn, Error }
+pub enum LogLevel {
+    Info,
+    Success,
+    Warn,
+    Error,
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct LogEntry {
@@ -59,7 +64,12 @@ impl LogBuffer {
     /// 最近 `max` 条，时间倒序（后进先出）。
     pub fn recent(&self, max: usize) -> Vec<LogEntry> {
         let inner = self.inner.lock().unwrap_or_else(|p| p.into_inner());
-        inner.iter().rev().take(max).map(|(_, e)| e.clone()).collect()
+        inner
+            .iter()
+            .rev()
+            .take(max)
+            .map(|(_, e)| e.clone())
+            .collect()
     }
     /// 按 execution_id 过滤，时间倒序，最多 `max` 条。
     pub fn by_execution(&self, execution_id: Uuid, max: usize) -> Vec<LogEntry> {

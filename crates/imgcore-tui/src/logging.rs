@@ -21,53 +21,42 @@ use crate::log_buffer::LogBuffer;
 ///
 /// 返回 `(subscriber, buffer)`：调用方（main）负责 `.init()` 安装 subscriber，
 /// 并将 `buffer` 移入 tauri setup 启动桥接任务。
-type LogInitResult = Result<
-    (Box<dyn Subscriber + Send + Sync>, Arc<LogBuffer>),
-    Box<dyn std::error::Error>,
->;
+type LogInitResult =
+    Result<(Box<dyn Subscriber + Send + Sync>, Arc<LogBuffer>), Box<dyn std::error::Error>>;
 
 pub fn init_logging(env: &str) -> LogInitResult {
     let buffer: Arc<LogBuffer> = Arc::new(LogBuffer::new(512));
-    let filter = EnvFilter::try_from_default_env()
-        .unwrap_or_else(|_| EnvFilter::new("imgcore=info,warn"));
+    let filter =
+        EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("imgcore=info,warn"));
 
-    let subscriber: Box<dyn Subscriber + Send + Sync> = match env {
-        "dev" | "production" => {
-            let file_appender = rolling::daily("logs", "imgcore.log");
-            let fmt_layer = tracing_subscriber::fmt::layer()
-                .with_target(true)
-                .with_thread_ids(true)
-                .with_file(true)
-                .with_line_number(true)
-                .with_writer(file_appender)
-                .json()
-                .with_filter(filter.clone());
-            Box::new(
-                tracing_subscriber::registry()
-                    .with(fmt_layer)
-                    .with(
-                        crate::log_buffer::with_log_bridge(Arc::clone(&buffer))
-                            .with_filter(filter),
-                    ),
-            )
-        }
-        _ => {
-            let fmt_layer = tracing_subscriber::fmt::layer()
-                .with_target(true)
-                .with_thread_ids(true)
-                .with_file(true)
-                .with_line_number(true)
-                .with_filter(filter.clone());
-            Box::new(
-                tracing_subscriber::registry()
-                    .with(fmt_layer)
-                    .with(
-                        crate::log_buffer::with_log_bridge(Arc::clone(&buffer))
-                            .with_filter(filter),
-                    ),
-            )
-        }
-    };
+    let subscriber: Box<dyn Subscriber + Send + Sync> =
+        match env {
+            "dev" | "production" => {
+                let file_appender = rolling::daily("logs", "imgcore.log");
+                let fmt_layer = tracing_subscriber::fmt::layer()
+                    .with_target(true)
+                    .with_thread_ids(true)
+                    .with_file(true)
+                    .with_line_number(true)
+                    .with_writer(file_appender)
+                    .json()
+                    .with_filter(filter.clone());
+                Box::new(tracing_subscriber::registry().with(fmt_layer).with(
+                    crate::log_buffer::with_log_bridge(Arc::clone(&buffer)).with_filter(filter),
+                ))
+            }
+            _ => {
+                let fmt_layer = tracing_subscriber::fmt::layer()
+                    .with_target(true)
+                    .with_thread_ids(true)
+                    .with_file(true)
+                    .with_line_number(true)
+                    .with_filter(filter.clone());
+                Box::new(tracing_subscriber::registry().with(fmt_layer).with(
+                    crate::log_buffer::with_log_bridge(Arc::clone(&buffer)).with_filter(filter),
+                ))
+            }
+        };
 
     Ok((subscriber, buffer))
 }

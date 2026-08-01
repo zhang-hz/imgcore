@@ -1,11 +1,11 @@
-pub mod operators_data;
 pub mod mod_utils;
+pub mod operators_data;
 pub use mod_utils::*;
 
-use operators_data::{OpDescriptor, all_operators};
-use crate::error::ApiResult;
 use crate::api_err;
+use crate::error::ApiResult;
 use crate::AppStateWrapper;
+use operators_data::{all_operators, OpDescriptor};
 use serde::Serialize;
 use tauri::State;
 
@@ -24,10 +24,13 @@ pub async fn operators_list(wrapper: State<'_, AppStateWrapper>) -> ApiResult<Ve
 }
 
 #[tauri::command]
-pub async fn operators_categories(wrapper: State<'_, AppStateWrapper>) -> ApiResult<Vec<OpCategoryDef>> {
+pub async fn operators_categories(
+    wrapper: State<'_, AppStateWrapper>,
+) -> ApiResult<Vec<OpCategoryDef>> {
     let ops = operators_list(wrapper).await?;
     // 与现有逻辑一致：按 category 聚合 count（OpCategoryDef 结构保留）
-    let mut cat_map: std::collections::HashMap<&str, (String, String, usize)> = std::collections::HashMap::new();
+    let mut cat_map: std::collections::HashMap<&str, (String, String, usize)> =
+        std::collections::HashMap::new();
     cat_map.insert("Input", ("input".into(), "#ef4444".into(), 0usize));
     cat_map.insert("Output", ("output".into(), "#14b8a6".into(), 0));
     cat_map.insert("Filter", ("filter".into(), "#6366f1".into(), 0));
@@ -42,9 +45,15 @@ pub async fn operators_categories(wrapper: State<'_, AppStateWrapper>) -> ApiRes
         }
     }
 
-    Ok(cat_map.into_iter().map(|(name, (id, color, count))| {
-        OpCategoryDef { id, name: name.to_string(), color, count }
-    }).collect())
+    Ok(cat_map
+        .into_iter()
+        .map(|(name, (id, color, count))| OpCategoryDef {
+            id,
+            name: name.to_string(),
+            color,
+            count,
+        })
+        .collect())
 }
 
 #[tauri::command]
@@ -55,12 +64,26 @@ pub async fn operators_schema(
     let registry = wrapper.0.op_registry.clone();
     // 旧 id 兼容映射收敛至 imgcore_tasks::execution::resolve_op_id（T2a）
     let resolved = imgcore_tasks::execution::resolve_op_id(&op_id);
-    let id = match resolved { Some(id) => id, None => &op_id };
+    let id = match resolved {
+        Some(id) => id,
+        None => &op_id,
+    };
     let (op, desc) = match registry.get(id) {
         Some(op) => (op, registry.list().into_iter().find(|d| d.id == *id)),
-        None => return Err(api_err!("operator_not_found", format!("operator {op_id} not found"))),
+        None => {
+            return Err(api_err!(
+                "operator_not_found",
+                format!("operator {op_id} not found")
+            ))
+        }
     };
-    let desc = desc.ok_or_else(|| api_err!("operator_not_found", format!("operator {op_id} not found")))?;
+    let desc =
+        desc.ok_or_else(|| api_err!("operator_not_found", format!("operator {op_id} not found")))?;
     let _ = op;
-    Ok(schema_to_operator_schema(&desc.id, &desc.display_name, &desc.category, &desc.schema_json))
+    Ok(schema_to_operator_schema(
+        &desc.id,
+        &desc.display_name,
+        &desc.category,
+        &desc.schema_json,
+    ))
 }

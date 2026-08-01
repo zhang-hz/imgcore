@@ -6,8 +6,8 @@ use crate::{AppStateHandle, AppStateWrapper};
 use imgcore_tasks::BatchProgress;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::Arc;
 use tauri::State;
 use tokio::sync::broadcast::error::TryRecvError;
 use uuid::Uuid;
@@ -73,9 +73,15 @@ async fn schedule_batch(
         if preset_id.is_nil() {
             // 前端无 preset（空串 → nil-UUID）→ 从 active_pipeline 派生（spec §9）
             let graph = state.active_pipeline.as_ref().ok_or_else(|| {
-                crate::api_err!("no_active_pipeline", "no active pipeline to derive preset from")
+                crate::api_err!(
+                    "no_active_pipeline",
+                    "no active pipeline to derive preset from"
+                )
             })?;
-            tracing::info!(code = "preset_derived", "preset derived from active pipeline");
+            tracing::info!(
+                code = "preset_derived",
+                "preset derived from active pipeline"
+            );
             let now = chrono::Utc::now().timestamp();
             Arc::new(imgcore_state::Preset {
                 id: Uuid::nil(),
@@ -114,7 +120,11 @@ async fn schedule_batch(
                 .unwrap_or("output")
                 .to_string();
             names.push(filename.clone());
-            paths.push((*id, f.path.clone(), PathBuf::from(&output_dir).join(filename)));
+            paths.push((
+                *id,
+                f.path.clone(),
+                PathBuf::from(&output_dir).join(filename),
+            ));
         }
         (paths, names)
     };
@@ -150,7 +160,10 @@ async fn schedule_batch(
     handle.dirty.store(true, Ordering::Release);
     let _ = handle.save().await;
 
-    let result = handle.batch_scheduler.run(batch_id, preset_arc, paths).await;
+    let result = handle
+        .batch_scheduler
+        .run(batch_id, preset_arc, paths)
+        .await;
 
     // 历史更新：逐项 done/failed（取消 → cancelled）+ state
     {
@@ -298,7 +311,11 @@ fn derive_stages(buffer: &LogBuffer, completed: bool) -> Vec<StageInfo> {
         let done = completed || saw(code);
         stages.push(StageInfo {
             name: name.into(),
-            state: if done { "done".into() } else { "pending".into() },
+            state: if done {
+                "done".into()
+            } else {
+                "pending".into()
+            },
             progress: if done { 1.0 } else { 0.0 },
         });
     }
@@ -410,16 +427,8 @@ pub async fn batch_status(
         }
     }
     let total = record.items.len() as u32;
-    let base_success = record
-        .items
-        .iter()
-        .filter(|i| i.status == "done")
-        .count() as u32;
-    let base_failed = record
-        .items
-        .iter()
-        .filter(|i| i.status == "failed")
-        .count() as u32;
+    let base_success = record.items.iter().filter(|i| i.status == "done").count() as u32;
+    let base_failed = record.items.iter().filter(|i| i.status == "failed").count() as u32;
     let (done, success, failed) = match &live {
         Some(p) => (p.done as u32, p.success as u32, p.failed as u32),
         None => (base_success + base_failed, base_success, base_failed),
@@ -473,7 +482,10 @@ pub async fn batch_retry(
         file_ids
     };
     if selected.is_empty() {
-        return Err(crate::api_err!("batch_retry_empty", "no failed items to retry"));
+        return Err(crate::api_err!(
+            "batch_retry_empty",
+            "no failed items to retry"
+        ));
     }
     // 3. 任一项 retries >= 3 → batch_retry_limit（spec §9）
     for fid in &selected {
@@ -519,7 +531,8 @@ pub async fn batch_retry(
     // F2：重试计数必须持久化——否则重启后归零，batch_retry_limit 可被跨
     // 重启绕过（与 pipeline 命令相同的 dirty+save 模式）。
     wrapper.0.dirty.store(true, Ordering::Release);
-    wrapper.0
+    wrapper
+        .0
         .save()
         .await
         .map_err(|e| crate::api_err!("save_error", e.to_string()))?;

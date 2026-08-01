@@ -1,11 +1,11 @@
-use std::sync::OnceLock;
-use std::time::Instant;
-use serde_json::json;
-use serde::Deserialize;
-use tauri::State;
+use crate::api_err;
 use crate::error::ApiResult;
 use crate::AppStateWrapper;
-use crate::api_err;
+use serde::Deserialize;
+use serde_json::json;
+use std::sync::OnceLock;
+use std::time::Instant;
+use tauri::State;
 
 static START_TIME: OnceLock<Instant> = OnceLock::new();
 
@@ -56,13 +56,21 @@ pub async fn system_info(wrapper: State<'_, AppStateWrapper>) -> ApiResult<serde
 }
 
 #[tauri::command]
-pub async fn system_diagnostics(wrapper: State<'_, AppStateWrapper>) -> ApiResult<serde_json::Value> {
+pub async fn system_diagnostics(
+    wrapper: State<'_, AppStateWrapper>,
+) -> ApiResult<serde_json::Value> {
     let state = wrapper.0.state.read();
     let (dag_nodes, dag_edges) = match &state.active_pipeline {
         Some(g) => (g.nodes.len(), g.edges.len()),
         None => (0, 0),
     };
-    let loaded_plugins: Vec<String> = wrapper.0.op_registry.list().into_iter().map(|d| d.id).collect();
+    let loaded_plugins: Vec<String> = wrapper
+        .0
+        .op_registry
+        .list()
+        .into_iter()
+        .map(|d| d.id)
+        .collect();
     let ps = wrapper.0.pipeline_state.read();
     let active_tasks = if ps.state == "running" { 1 } else { 0 };
     Ok(json!({
@@ -85,8 +93,9 @@ pub struct GeocodeRequest {
 }
 
 #[tauri::command]
-pub async fn system_geocode(
-    _req: GeocodeRequest,
-) -> ApiResult<serde_json::Value> {
-    Err(api_err!("not_implemented", "geocode requires GPS API key configuration"))
+pub async fn system_geocode(_req: GeocodeRequest) -> ApiResult<serde_json::Value> {
+    Err(api_err!(
+        "not_implemented",
+        "geocode requires GPS API key configuration"
+    ))
 }

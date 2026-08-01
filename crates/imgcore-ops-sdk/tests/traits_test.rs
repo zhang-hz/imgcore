@@ -37,7 +37,10 @@ fn memory_output_clone_shares_state() {
         .process(&mut ctx, std::slice::from_ref(&shared))
         .unwrap();
     let clone = output.clone();
-    assert_eq!(clone.last().expect("clone shares state").image_id(), shared.image_id());
+    assert_eq!(
+        clone.last().expect("clone shares state").image_id(),
+        shared.image_id()
+    );
     assert!(output.last().is_some());
 }
 

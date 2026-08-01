@@ -8,8 +8,11 @@ use std::sync::{Arc, RwLock};
 #[test]
 fn pipeline_state_lifecycle() {
     let state = Arc::new(RwLock::new(PipelineRunState {
-        state: "idle".into(), execution_id: None, started_at: None,
-        finished_at: None, error_summary: None,
+        state: "idle".into(),
+        execution_id: None,
+        started_at: None,
+        finished_at: None,
+        error_summary: None,
     }));
     {
         let mut s = state.write().unwrap();
@@ -34,8 +37,11 @@ fn pipeline_state_lifecycle() {
 #[test]
 fn execution_time_ms_derived_from_state() {
     let state = Arc::new(RwLock::new(PipelineRunState {
-        state: "done".into(), execution_id: None,
-        started_at: Some(100), finished_at: Some(350), error_summary: None,
+        state: "done".into(),
+        execution_id: None,
+        started_at: Some(100),
+        finished_at: Some(350),
+        error_summary: None,
     }));
     let s = state.read().unwrap();
     assert_eq!(s.finished_at.unwrap() - s.started_at.unwrap(), 250);

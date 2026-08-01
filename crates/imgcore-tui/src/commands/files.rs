@@ -56,7 +56,11 @@ pub async fn files_select(
         state.active_file_id = file_id;
     }
     wrapper.0.dirty.store(true, Ordering::Release);
-    wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
+    wrapper
+        .0
+        .save()
+        .await
+        .map_err(|e| api_err!("save_error", e.to_string()))?;
     Ok(())
 }
 
@@ -69,7 +73,11 @@ pub async fn files_add(
         .iter()
         .map(|p| add_path_to_library(&wrapper, Path::new(p)))
         .collect();
-    wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
+    wrapper
+        .0
+        .save()
+        .await
+        .map_err(|e| api_err!("save_error", e.to_string()))?;
     Ok(entries)
 }
 
@@ -84,7 +92,11 @@ pub async fn files_remove(
             state.library.remove_file(id);
         }
     }
-    wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
+    wrapper
+        .0
+        .save()
+        .await
+        .map_err(|e| api_err!("save_error", e.to_string()))?;
     Ok(())
 }
 
@@ -198,7 +210,9 @@ pub async fn files_metadata(
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<FileMetadataResponse> {
     let state = wrapper.0.state.read();
-    let file = state.library.file(file_id)
+    let file = state
+        .library
+        .file(file_id)
         .ok_or_else(|| api_err!("file_not_found", format!("file {} not found", file_id)))?;
 
     Ok(FileMetadataResponse {
@@ -240,9 +254,12 @@ pub async fn files_histogram(
 ) -> ApiResult<HistogramResponse> {
     let _path = {
         let state = wrapper.0.state.read();
-        state.library.file(file_id)
+        state
+            .library
+            .file(file_id)
             .ok_or_else(|| api_err!("file_not_found", format!("file {} not found", file_id)))?
-            .path.clone()
+            .path
+            .clone()
     };
     Ok(HistogramResponse {
         r: vec![0u32; 256],
@@ -276,10 +293,17 @@ pub async fn files_set_rating(
         }
     };
     if found {
-        wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
+        wrapper
+            .0
+            .save()
+            .await
+            .map_err(|e| api_err!("save_error", e.to_string()))?;
         Ok(())
     } else {
-        Err(api_err!("file_not_found", format!("file {} not found", file_id)))
+        Err(api_err!(
+            "file_not_found",
+            format!("file {} not found", file_id)
+        ))
     }
 }
 
@@ -299,10 +323,17 @@ pub async fn files_set_tags(
         }
     };
     if found {
-        wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
+        wrapper
+            .0
+            .save()
+            .await
+            .map_err(|e| api_err!("save_error", e.to_string()))?;
         Ok(())
     } else {
-        Err(api_err!("file_not_found", format!("file {} not found", file_id)))
+        Err(api_err!(
+            "file_not_found",
+            format!("file {} not found", file_id)
+        ))
     }
 }
 
@@ -317,19 +348,36 @@ pub async fn files_open_dialog(
     app: tauri::AppHandle,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<Vec<Uuid>> {
-    let picked = app.dialog().file()
-        .add_filter("Images", &["png", "jpg", "jpeg", "tiff", "webp", "raw", "arw", "cr2", "dng", "jxl", "avif", "heif"])
+    let picked = app
+        .dialog()
+        .file()
+        .add_filter(
+            "Images",
+            &[
+                "png", "jpg", "jpeg", "tiff", "webp", "raw", "arw", "cr2", "dng", "jxl", "avif",
+                "heif",
+            ],
+        )
         .blocking_pick_files();
     let Some(files) = picked else {
-        return Ok(vec![]);   // 用户取消 → 空列表（非错误）
+        return Ok(vec![]); // 用户取消 → 空列表（非错误）
     };
     let mut added = Vec::new();
     for path in files {
-        let p = path.into_path()
+        let p = path
+            .into_path()
             .map_err(|e| api_err!("internal_error", format!("dialog path: {e}")))?;
         added.push(add_path_to_library(&wrapper, &p).id);
     }
-    wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
-    tracing::info!(code = "dialog_opened", file_count = added.len(), "file dialog opened");
+    wrapper
+        .0
+        .save()
+        .await
+        .map_err(|e| api_err!("save_error", e.to_string()))?;
+    tracing::info!(
+        code = "dialog_opened",
+        file_count = added.len(),
+        "file dialog opened"
+    );
     Ok(added)
 }

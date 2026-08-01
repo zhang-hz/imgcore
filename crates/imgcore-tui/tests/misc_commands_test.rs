@@ -8,8 +8,15 @@ fn recent_logs_from_buffer_for_diagnostics() {
     let buf = LogBuffer::new(512);
     for i in 0..60 {
         buf.push(LogEntry {
-            ts: i as i64, level: LogLevel::Info, code: format!("c{i}"), message: "m".into(),
-            batch_id: None, file_id: None, execution_id: None, node_id: None, duration_ms: None,
+            ts: i as i64,
+            level: LogLevel::Info,
+            code: format!("c{i}"),
+            message: "m".into(),
+            batch_id: None,
+            file_id: None,
+            execution_id: None,
+            node_id: None,
+            duration_ms: None,
         });
     }
     let recent = buf.recent(50);
@@ -26,17 +33,27 @@ fn thumbnail_cache_len_tracks_entries() {
     let cache = imgcore_thumb::ThumbnailCache::new(10);
     assert_eq!(cache.len(), 0);
     let img = Arc::new(ImageF32::new(4, 4, 4, ColorSpaceTag::Srgb).unwrap());
-    cache.put(Uuid::new_v4(), ThumbnailSize::Small, img.clone()).unwrap();
+    cache
+        .put(Uuid::new_v4(), ThumbnailSize::Small, img.clone())
+        .unwrap();
     assert_eq!(cache.len(), 1);
-    cache.put(Uuid::new_v4(), ThumbnailSize::Medium, img).unwrap();
+    cache
+        .put(Uuid::new_v4(), ThumbnailSize::Medium, img)
+        .unwrap();
     assert_eq!(cache.len(), 2);
 }
 
 #[test]
 fn batch_record_defaults_valid() {
     let rec = BatchRecord {
-        batch_id: Uuid::new_v4(), preset_id: Uuid::new_v4(), output_dir: ".".into(),
-        file_ids: vec![], started_at: 0, state: "completed".into(), items: vec![], retries: 0,
+        batch_id: Uuid::new_v4(),
+        preset_id: Uuid::new_v4(),
+        output_dir: ".".into(),
+        file_ids: vec![],
+        started_at: 0,
+        state: "completed".into(),
+        items: vec![],
+        retries: 0,
         params: Default::default(),
     };
     assert!(rec.file_ids.is_empty() && rec.items.is_empty());

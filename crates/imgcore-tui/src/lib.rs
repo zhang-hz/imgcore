@@ -1,9 +1,9 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 #![allow(missing_docs)]
 
+pub mod error;
 pub mod log_buffer;
 pub mod logging;
-pub mod error;
 
 #[cfg(feature = "tauri-backend")]
 pub mod commands;

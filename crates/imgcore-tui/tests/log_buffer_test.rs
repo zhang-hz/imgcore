@@ -8,9 +8,15 @@ use uuid::Uuid;
 
 fn entry(seq_marker: &str) -> LogEntry {
     LogEntry {
-        ts: 1_000, level: LogLevel::Info, code: format!("code_{seq_marker}"),
-        message: format!("msg_{seq_marker}"), batch_id: None, file_id: None,
-        execution_id: None, node_id: None, duration_ms: None,
+        ts: 1_000,
+        level: LogLevel::Info,
+        code: format!("code_{seq_marker}"),
+        message: format!("msg_{seq_marker}"),
+        batch_id: None,
+        file_id: None,
+        execution_id: None,
+        node_id: None,
+        duration_ms: None,
     }
 }
 
@@ -28,9 +34,14 @@ fn push_recent_is_time_descending() {
 #[test]
 fn capacity_truncates_oldest() {
     let buf = LogBuffer::new(4);
-    for i in 0..6 { buf.push(entry(&i.to_string())); }
+    for i in 0..6 {
+        buf.push(entry(&i.to_string()));
+    }
     assert_eq!(buf.snapshot().len(), 4);
-    assert!(!buf.snapshot().iter().any(|e| e.code == "code_0"), "最旧条目必须被截断");
+    assert!(
+        !buf.snapshot().iter().any(|e| e.code == "code_0"),
+        "最旧条目必须被截断"
+    );
 }
 
 #[test]
@@ -70,7 +81,10 @@ fn serde_serializes_camel_case() {
     let buf = LogBuffer::new(512);
     buf.push(entry("a"));
     let json = serde_json::to_string(&buf.snapshot()[0]).unwrap();
-    assert!(json.contains("execution_id"), "字段名保持 snake_case（前端契约）");
+    assert!(
+        json.contains("execution_id"),
+        "字段名保持 snake_case（前端契约）"
+    );
 }
 
 /// tracing 事件 → FieldExtractor → 日志环条目 的端到端契约。
@@ -110,7 +124,11 @@ fn log_bridge_layer_end_to_end() {
     assert_eq!(done.level, LogLevel::Info, "info 事件映射为 Info 级别");
     assert_eq!(done.message, "decoded jpeg", "消息字段必须被提取");
     assert_eq!(done.duration_ms, Some(42), "duration_ms 数值字段必须被提取");
-    assert_eq!(done.execution_id, Some(uuid), "execution_id 必须解析为 Uuid");
+    assert_eq!(
+        done.execution_id,
+        Some(uuid),
+        "execution_id 必须解析为 Uuid"
+    );
 
     let warn = entries
         .iter()

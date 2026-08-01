@@ -1,14 +1,14 @@
 // crates/imgcore-tui/src/commands/operators/operators_data.rs（整文件替换）
 //! 算子目录：由 imgcore-ops-builtin 的 OpRegistry 派生（唯一真相源）。
-use serde::Serialize;
 use imgcore_ops_sdk::{OpCategory, OpRegistry};
+use serde::Serialize;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct OpDescriptor {
     pub id: String,
     pub display_name: String,
     pub description: String,
-    pub category: String,      // 前端 OpCategoryKind："Input"/"Filter"/"Transform"/"Geometry"/"Color"/"Metadata"/"Output"
+    pub category: String, // 前端 OpCategoryKind："Input"/"Filter"/"Transform"/"Geometry"/"Color"/"Metadata"/"Output"
     pub icon: String,
     pub color: String,
     pub tags: Vec<String>,
@@ -17,8 +17,10 @@ pub struct OpDescriptor {
 }
 
 pub fn all_operators(registry: &OpRegistry) -> Vec<OpDescriptor> {
-    registry.list().into_iter().map(|d| {
-        OpDescriptor {
+    registry
+        .list()
+        .into_iter()
+        .map(|d| OpDescriptor {
             id: d.id.clone(),
             display_name: d.display_name.clone(),
             description: describe(&d.id),
@@ -36,8 +38,8 @@ pub fn all_operators(registry: &OpRegistry) -> Vec<OpDescriptor> {
             tags: vec!["builtin".into()],
             version: env!("CARGO_PKG_VERSION").into(),
             is_builtin: true,
-        }
-    }).collect()
+        })
+        .collect()
 }
 
 fn describe(id: &str) -> String {

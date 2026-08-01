@@ -56,22 +56,44 @@ async fn progress_sequence_monotonic() {
     let dir = std::env::temp_dir().join(format!("imgcore-batch-real-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let files = vec![
-        (Uuid::new_v4(), gray_file(&dir, "a.png", 0.25).await, dir.join("a_out.png")),
-        (Uuid::new_v4(), gray_file(&dir, "b.png", 0.5).await, dir.join("b_out.png")),
-        (Uuid::new_v4(), gray_file(&dir, "c.png", 0.75).await, dir.join("c_out.png")),
+        (
+            Uuid::new_v4(),
+            gray_file(&dir, "a.png", 0.25).await,
+            dir.join("a_out.png"),
+        ),
+        (
+            Uuid::new_v4(),
+            gray_file(&dir, "b.png", 0.5).await,
+            dir.join("b_out.png"),
+        ),
+        (
+            Uuid::new_v4(),
+            gray_file(&dir, "c.png", 0.75).await,
+            dir.join("c_out.png"),
+        ),
     ];
     let scheduler = BatchScheduler::new(real_registry());
     let mut rx = scheduler.progress.subscribe();
     let preset = Arc::new(exposure_preset());
-    let failed = scheduler.run(Uuid::new_v4(), preset, files.clone()).await.unwrap();
+    let failed = scheduler
+        .run(Uuid::new_v4(), preset, files.clone())
+        .await
+        .unwrap();
     assert!(failed.is_empty(), "全部文件应成功: {failed:?}");
     // 进度事件：done 单调递增至 total
     let mut done_seen = vec![];
     while let Ok(p) = rx.try_recv() {
         done_seen.push(p.done);
     }
-    assert_eq!(done_seen.last(), Some(&3), "最终 done 应为 total=3: {done_seen:?}");
-    assert!(done_seen.windows(2).all(|w| w[0] <= w[1]), "done 必须单调不减");
+    assert_eq!(
+        done_seen.last(),
+        Some(&3),
+        "最终 done 应为 total=3: {done_seen:?}"
+    );
+    assert!(
+        done_seen.windows(2).all(|w| w[0] <= w[1]),
+        "done 必须单调不减"
+    );
     // 输出真实落盘
     for (_, _, out) in &files {
         assert!(out.exists(), "{out:?} 必须落盘");
@@ -85,8 +107,16 @@ async fn pause_stalls_then_resumes() {
     let dir = std::env::temp_dir().join(format!("imgcore-batch-pause-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let files = vec![
-        (Uuid::new_v4(), gray_file(&dir, "a.png", 0.25).await, dir.join("a_out.png")),
-        (Uuid::new_v4(), gray_file(&dir, "b.png", 0.5).await, dir.join("b_out.png")),
+        (
+            Uuid::new_v4(),
+            gray_file(&dir, "a.png", 0.25).await,
+            dir.join("a_out.png"),
+        ),
+        (
+            Uuid::new_v4(),
+            gray_file(&dir, "b.png", 0.5).await,
+            dir.join("b_out.png"),
+        ),
     ];
     let scheduler = BatchScheduler::new(real_registry());
     scheduler.pause.pause();
@@ -196,7 +226,10 @@ async fn output_pixels_real_math() {
     }
     let scheduler = BatchScheduler::new(real_registry());
     let preset = Arc::new(exposure_preset());
-    let failed = scheduler.run(Uuid::new_v4(), preset, files.clone()).await.unwrap();
+    let failed = scheduler
+        .run(Uuid::new_v4(), preset, files.clone())
+        .await
+        .unwrap();
     assert!(failed.is_empty(), "{failed:?}");
     for ((_, _, out), v) in files.iter().zip(cases.iter()) {
         let (img, _) = scheduler.registry.read(out).await.unwrap();
