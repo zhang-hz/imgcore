@@ -6,15 +6,19 @@ fn cstr(s: &[u8]) -> *const std::ffi::c_char {
 }
 
 #[no_mangle]
-pub extern "C" fn imgcore_plugin_abi_version() -> u32 { 1 }
+pub extern "C" fn imgcore_plugin_abi_version() -> u32 {
+    1
+}
 
 #[no_mangle]
 pub extern "C" fn imgcore_register_nodes(
-    host: *const HostApiV1,
+    _host: *const HostApiV1,
     register: Option<extern "C" fn(*mut std::ffi::c_void, *const PluginNodeDescriptor)>,
     ctx: *mut std::ffi::c_void,
 ) -> i32 {
-    let Some(reg) = register else { return -1; };
+    let Some(reg) = register else {
+        return -1;
+    };
     let desc = PluginNodeDescriptor {
         abi_version: 1,
         id: cstr(b"invert.color\0"),
@@ -31,34 +35,60 @@ pub extern "C" fn imgcore_register_nodes(
 }
 
 #[no_mangle]
-pub extern "C" fn imgcore_plugin_init() -> i32 { 0 }
+pub extern "C" fn imgcore_plugin_init() -> i32 {
+    0
+}
 #[no_mangle]
-pub extern "C" fn imgcore_plugin_fini() -> i32 { 0 }
+pub extern "C" fn imgcore_plugin_fini() -> i32 {
+    0
+}
 
-struct InvertContext { amount: f32 }
+struct InvertContext {
+    amount: f32,
+}
 
 extern "C" fn create_invert(ctx_out: *mut *mut std::ffi::c_void) -> i32 {
     let ctx = Box::into_raw(Box::new(InvertContext { amount: 1.0 }));
-    unsafe { *ctx_out = ctx as *mut std::ffi::c_void; }
+    unsafe {
+        *ctx_out = ctx as *mut std::ffi::c_void;
+    }
     0
 }
 
 extern "C" fn destroy_invert(ctx: *mut std::ffi::c_void) {
-    if !ctx.is_null() { unsafe { let _ = Box::from_raw(ctx as *mut InvertContext); } }
+    if !ctx.is_null() {
+        unsafe {
+            let _ = Box::from_raw(ctx as *mut InvertContext);
+        }
+    }
 }
 
 extern "C" fn set_params_invert(ctx: *mut std::ffi::c_void, json: *const std::ffi::c_char) -> i32 {
-    if ctx.is_null() || json.is_null() { return -1; }
-    let s = unsafe { CStr::from_ptr(json) }.to_str().ok().map(|s| s.to_string()).unwrap_or_default();
+    if ctx.is_null() || json.is_null() {
+        return -1;
+    }
+    let s = unsafe { CStr::from_ptr(json) }
+        .to_str()
+        .ok()
+        .map(|s| s.to_string())
+        .unwrap_or_default();
     if let Ok(v) = serde_json::from_str::<serde_json::Value>(&s) {
         if let Some(amount) = v.get("amount").and_then(|v| v.as_f64()) {
-            unsafe { (*(ctx as *mut InvertContext)).amount = amount as f32; }
+            unsafe {
+                (*(ctx as *mut InvertContext)).amount = amount as f32;
+            }
         }
     }
     0
 }
 
-extern "C" fn process_invert(ctx: *mut std::ffi::c_void, host: *const HostApiV1, output: *mut PluginOpOutput) -> i32 {
-    if ctx.is_null() { return -1; }
+extern "C" fn process_invert(
+    ctx: *mut std::ffi::c_void,
+    _host: *const HostApiV1,
+    _output: *mut PluginOpOutput,
+) -> i32 {
+    if ctx.is_null() {
+        return -1;
+    }
     0
 }

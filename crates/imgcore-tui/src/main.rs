@@ -3,12 +3,11 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::path::PathBuf;
-use std::sync::Arc;
-
 fn main() {
     #[cfg(feature = "tauri-backend")]
     {
+        use std::path::PathBuf;
+        use std::sync::Arc;
         use tauri::Manager;
         use tracing_subscriber::util::SubscriberInitExt;
 
@@ -100,12 +99,10 @@ fn main() {
                     imgcore_tui::commands::files::files_set_tags,
                     imgcore_tui::commands::files::files_open_dialog,
                     imgcore_tui::commands::files::files_select,
-
                     // operators. (3)
                     imgcore_tui::commands::operators::operators_list,
                     imgcore_tui::commands::operators::operators_categories,
                     imgcore_tui::commands::operators::operators_schema,
-
                     // pipeline. (18)
                     imgcore_tui::commands::pipeline::pipeline_get_graph,
                     imgcore_tui::commands::pipeline::pipeline_set_graph,
@@ -125,7 +122,6 @@ fn main() {
                     imgcore_tui::commands::pipeline::pipeline_validate,
                     imgcore_tui::commands::pipeline::pipeline_status,
                     imgcore_tui::commands::pipeline::pipeline_logs,
-
                     // groups. (7)
                     imgcore_tui::commands::groups::groups_list,
                     imgcore_tui::commands::groups::groups_create,
@@ -134,12 +130,10 @@ fn main() {
                     imgcore_tui::commands::groups::groups_add_files,
                     imgcore_tui::commands::groups::groups_remove_files,
                     imgcore_tui::commands::groups::groups_set_color,
-
                     // presets. (3)
                     imgcore_tui::commands::presets::presets_list,
                     imgcore_tui::commands::presets::presets_get,
                     imgcore_tui::commands::presets::presets_save,
-
                     // batch. (7)
                     imgcore_tui::commands::batch::batch_start,
                     imgcore_tui::commands::batch::batch_cancel,
@@ -148,16 +142,13 @@ fn main() {
                     imgcore_tui::commands::batch::batch_status,
                     imgcore_tui::commands::batch::batch_retry,
                     imgcore_tui::commands::batch::batch_params,
-
                     // preview. (3)
                     imgcore_tui::commands::preview::preview_request,
                     imgcore_tui::commands::preview::preview_status,
                     imgcore_tui::commands::preview::preview_cancel,
-
                     // settings. (2)
                     imgcore_tui::commands::settings::settings_get,
                     imgcore_tui::commands::settings::settings_set,
-
                     // system. (4)
                     imgcore_tui::commands::system::system_ping,
                     imgcore_tui::commands::system::system_info,
