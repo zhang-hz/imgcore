@@ -73,13 +73,24 @@ impl BatchTask {
         };
         // Encode
         match self.registry.write(&self.output_path, &output, &meta).await {
-            Ok(_) => TaskResult::success(
-                self.file_id,
-                (*output).clone(),
-                self.output_path.clone(),
-                meta,
-                start.elapsed(),
-            ),
+            Ok(_) => {
+                // 与预览路径（commands/pipeline.rs write_done）同一指纹码：
+                // 每文件写盘成功后发射，日志桥/batch_status 阶段推导复用。
+                tracing::info!(
+                    code = "write_done",
+                    file_id = %self.file_id,
+                    path = %self.output_path.display(),
+                    bytes = self.output_path.metadata().map(|m| m.len()).unwrap_or(0),
+                    "batch output written"
+                );
+                TaskResult::success(
+                    self.file_id,
+                    (*output).clone(),
+                    self.output_path.clone(),
+                    meta,
+                    start.elapsed(),
+                )
+            }
             Err(e) => TaskResult::failure(self.file_id, BatchError::Io(e), start.elapsed()),
         }
     }
