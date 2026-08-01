@@ -78,6 +78,6 @@ export function toBackend(settings: AppSettings): RawSettings {
 }
 
 export const settingsApi = {
-  get: () => api.invoke<RawSettings>('settings.get'),
-  set: (value: RawSettings) => api.invoke<void>('settings.set', { value }),
+  get: () => api.invoke<RawSettings>('settings_get'),
+  set: (value: RawSettings) => api.invoke<void>('settings_set', { value }),
 };

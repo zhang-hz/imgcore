@@ -9,7 +9,7 @@ name = "imgcore_tui"
 
 [features]
 default = []
-tauri-backend = ["dep:tauri", "dep:tauri-plugin-dialog", "tauri?/wry", "tauri?/compression", "tauri?/x11", "tauri?/dbus", "tauri?/common-controls-v6", "tauri?/dynamic-acl"]
+tauri-backend = ["dep:tauri", "dep:tauri-plugin-dialog", "tauri?/wry", "tauri?/compression", "tauri?/x11", "tauri?/dbus", "tauri?/common-controls-v6", "tauri?/dynamic-acl", "tauri?/custom-protocol"]
 
 [dependencies]
 # protocol-asset 必须声明在依赖 features 上（tauri-build 按依赖声明校验

@@ -6,39 +6,39 @@ import type {
 
 export const pipelineApi = {
   getGraph: (pipelineId?: string) =>
-    api.invoke<PipelineGraph>('pipeline.get_graph', { pipelineId }),
+    api.invoke<PipelineGraph>('pipeline_get_graph', { pipelineId }),
   setGraph: (graph: PipelineGraph) =>
-    api.invoke<string>('pipeline.set_graph', { graph }),
+    api.invoke<string>('pipeline_set_graph', { graph }),
   save: (name: string, description: string | undefined, graph: PipelineGraph) =>
-    api.invoke<string>('pipeline.save', { name, description, graph }),
+    api.invoke<string>('pipeline_save', { name, description, graph }),
   load: (presetId: string) =>
-    api.invoke<PipelineGraph>('pipeline.load', { presetId }),
+    api.invoke<PipelineGraph>('pipeline_load', { presetId }),
   addNode: (opId: string, position: Position) =>
-    api.invoke<PipelineNode>('pipeline.add_node', { opId, position }),
+    api.invoke<PipelineNode>('pipeline_add_node', { opId, position }),
   removeNode: (nodeId: string) =>
-    api.invoke<void>('pipeline.remove_node', { nodeId }),
+    api.invoke<void>('pipeline_remove_node', { nodeId }),
   connectNodes: (sourceNode: string, sourcePort: string, targetNode: string, targetPort: string) =>
-    api.invoke<string>('pipeline.connect_nodes', { sourceNode, sourcePort, targetNode, targetPort }),
+    api.invoke<string>('pipeline_connect_nodes', { sourceNode, sourcePort, targetNode, targetPort }),
   disconnectNodes: (edgeId: string) =>
-    api.invoke<void>('pipeline.disconnect_nodes', { edgeId }),
+    api.invoke<void>('pipeline_disconnect_nodes', { edgeId }),
   renameNode: (nodeId: string, label: string) =>
-    api.invoke<void>('pipeline.rename_node', { nodeId, label }),
+    api.invoke<void>('pipeline_rename_node', { nodeId, label }),
   copyNode: (nodeId: string) =>
-    api.invoke<PipelineNode>('pipeline.copy_node', { nodeId }),
+    api.invoke<PipelineNode>('pipeline_copy_node', { nodeId }),
   duplicateNode: (nodeId: string, offset: Position) =>
-    api.invoke<PipelineNode>('pipeline.duplicate_node', { nodeId, position: offset }),
+    api.invoke<PipelineNode>('pipeline_duplicate_node', { nodeId, position: offset }),
   toggleNode: (nodeId: string, enabled: boolean) =>
-    api.invoke<void>('pipeline.toggle_node', { nodeId, enabled }),
+    api.invoke<void>('pipeline_toggle_node', { nodeId, enabled }),
   setParams: (nodeId: string, params: Record<string, unknown>) =>
-    api.invoke<void>('pipeline.set_params', { nodeId, params }),
+    api.invoke<void>('pipeline_set_params', { nodeId, params }),
   getParams: (nodeId: string) =>
-    api.invoke<Record<string, unknown>>('pipeline.get_params', { nodeId }),
+    api.invoke<Record<string, unknown>>('pipeline_get_params', { nodeId }),
   execute: () =>
-    api.invoke<string>('pipeline.execute'),
+    api.invoke<string>('pipeline_execute'),
   validate: (nodeId?: string) =>
-    api.invoke<ValidationResult>('pipeline.validate', { nodeId }),
+    api.invoke<ValidationResult>('pipeline_validate', { nodeId }),
   status: () =>
-    api.invoke<PipelineStatus>('pipeline.status'),
+    api.invoke<PipelineStatus>('pipeline_status'),
   logs: (maxCount?: number) =>
-    api.invoke<LogEntry[]>('pipeline.logs', { maxCount }),
+    api.invoke<LogEntry[]>('pipeline_logs', { maxCount }),
 };

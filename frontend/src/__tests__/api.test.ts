@@ -14,7 +14,7 @@ describe('api', () => {
     const listener = vi.fn();
     window.addEventListener('imgcore:api-error', listener);
 
-    await expect(api.invoke('test.cmd')).rejects.toThrow();
+    await expect(api.invoke('test_cmd')).rejects.toThrow();
     expect(listener).toHaveBeenCalled();
 
     window.removeEventListener('imgcore:api-error', listener);
@@ -61,7 +61,7 @@ describe('previewApi', () => {
 
     const result = await previewApi.request('file-1', 'pipeline-1');
 
-    expect(invoke).toHaveBeenCalledWith('preview.request', { fileId: 'file-1', pipelineId: 'pipeline-1' });
+    expect(invoke).toHaveBeenCalledWith('preview_request', { fileId: 'file-1', pipelineId: 'pipeline-1' });
     expect(result).toBe('render-123');
   });
 
@@ -71,7 +71,7 @@ describe('previewApi', () => {
 
     const result = await previewApi.status('render-123');
 
-    expect(invoke).toHaveBeenCalledWith('preview.status', { renderId: 'render-123' });
+    expect(invoke).toHaveBeenCalledWith('preview_status', { renderId: 'render-123' });
     expect(result).toEqual(mockResponse);
   });
 
@@ -80,6 +80,6 @@ describe('previewApi', () => {
 
     await previewApi.cancel('render-123');
 
-    expect(invoke).toHaveBeenCalledWith('preview.cancel', { renderId: 'render-123' });
+    expect(invoke).toHaveBeenCalledWith('preview_cancel', { renderId: 'render-123' });
   });
 });
