@@ -61,6 +61,15 @@ export function App() {
       },
       onPreviewUpdated: (p) => {
         usePipelineStore.getState().onPreviewUpdated(p);
+        // F5（spec §16）：preview_updated 携带 logs 增量——与 onLogEntry 相同的
+        // snake→camel 映射（后端 serde 序列化为 snake_case）
+        if (p.logs && p.logs.length > 0) {
+          useLogStore.getState().addMany(p.logs.map((e) => ({
+            ts: e.ts, source: 'backend' as const, level: e.level, code: e.code, message: e.message,
+            batchId: e.batch_id, fileId: e.file_id, executionId: e.execution_id,
+            nodeId: e.node_id, durationMs: e.duration_ms,
+          })));
+        }
       },
       onThumbnailReady: (p) => {
         useFilmstripStore.getState().onThumbnailReady(p);

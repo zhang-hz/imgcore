@@ -1,12 +1,11 @@
 use crate::api_err;
 use crate::commands::pipeline::render_pipeline_for_file;
 use crate::error::ApiResult;
-use crate::events::AppEvent;
 use crate::AppStateWrapper;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::OnceLock;
-use tauri::{Emitter, State};
+use tauri::State;
 use uuid::Uuid;
 
 static RENDER_STATES: OnceLock<std::sync::Mutex<HashMap<Uuid, PreviewStatus>>> = OnceLock::new();
@@ -80,15 +79,10 @@ pub async fn preview_request(
         ps.error_summary = None;
     }
 
-    let _ = app.emit(
-        "app_event",
-        AppEvent::PreviewUpdated {
-            node_id: Uuid::nil(),
-            image_id: file_id,
-            status: "recomputing".into(),
-            image_url: None,
-        },
-    );
+    // spec §16：事件体附带日志增量（与 pipeline_execute 同一 helper）
+    wrapper
+        .0
+        .emit_preview_updated(&app, Uuid::nil(), file_id, "recomputing", None);
 
     // 与 pipeline_execute 相同的真实执行路径（共享辅助函数）
     let handle = wrapper.0.clone();
@@ -110,14 +104,12 @@ pub async fn preview_request(
                 let mut ps = handle.pipeline_state.write();
                 ps.state = "done".into();
                 ps.finished_at = Some(crate::commands::pipeline::now_ms());
-                let _ = app.emit(
-                    "app_event",
-                    AppEvent::PreviewUpdated {
-                        node_id: Uuid::nil(),
-                        image_id: file_id,
-                        status: "ok".into(),
-                        image_url: Some(path),
-                    },
+                handle.emit_preview_updated(
+                    &app,
+                    Uuid::nil(),
+                    file_id,
+                    "ok",
+                    Some(path),
                 );
             }
             Err(e) => {
@@ -131,14 +123,12 @@ pub async fn preview_request(
                 ps.state = "error".into();
                 ps.finished_at = Some(crate::commands::pipeline::now_ms());
                 ps.error_summary = Some(e.message.clone());
-                let _ = app.emit(
-                    "app_event",
-                    AppEvent::PreviewUpdated {
-                        node_id: Uuid::nil(),
-                        image_id: file_id,
-                        status: "error".into(),
-                        image_url: None,
-                    },
+                handle.emit_preview_updated(
+                    &app,
+                    Uuid::nil(),
+                    file_id,
+                    "error",
+                    None,
                 );
             }
         }

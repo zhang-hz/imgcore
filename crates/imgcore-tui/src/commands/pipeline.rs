@@ -1,6 +1,5 @@
 use crate::api_err;
 use crate::error::ApiResult;
-use crate::events::AppEvent;
 use crate::{AppStateHandle, AppStateWrapper};
 use imgcore_dag::persistence::{PersistedGraph, PersistedNode, Position};
 use imgcore_tasks::execution::{build_graph_from_persisted, execute_built_graph};
@@ -10,7 +9,7 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
-use tauri::{Emitter, Manager, State};
+use tauri::{Manager, State};
 use uuid::Uuid;
 
 pub use crate::state::PipelineRunState;
@@ -558,17 +557,12 @@ pub async fn pipeline_execute(
         ps.error_summary = None;
     }
 
-    // 2. 事件：recomputing（T4 完成后事件体补 logs 增量字段——见 spec §16；
-    //    实现方式：与 batch_progress 相同，从 log_buffer.drain_since(last_seq) 取增量）
-    let _ = app.emit(
-        "app_event",
-        AppEvent::PreviewUpdated {
-            node_id: Uuid::nil(),
-            image_id: file_id,
-            status: "recomputing".into(),
-            image_url: None,
-        },
-    );
+    // 2. 事件：recomputing（spec §16——事件体附带自上次 preview 事件以来
+    //    新落环的日志增量；实现：AppStateHandle::emit_preview_updated 与
+    //    batch_progress 相同的 drain_since(last_seq) 模式）
+    wrapper
+        .0
+        .emit_preview_updated(&app, Uuid::nil(), file_id, "recomputing", None);
 
     // 3. 后台执行（spawn_blocking + rayon 内层并行；真实状态机由执行结果驱动）
     let handle = wrapper.0.clone();
@@ -586,14 +580,12 @@ pub async fn pipeline_execute(
                 let mut ps = handle.pipeline_state.write();
                 ps.state = "done".into();
                 ps.finished_at = Some(now_ms());
-                let _ = app.emit(
-                    "app_event",
-                    AppEvent::PreviewUpdated {
-                        node_id: Uuid::nil(),
-                        image_id: file_id,
-                        status: "ok".into(),
-                        image_url: Some(path),
-                    },
+                handle.emit_preview_updated(
+                    &app,
+                    Uuid::nil(),
+                    file_id,
+                    "ok",
+                    Some(path),
                 );
             }
             Err(e) => {
@@ -601,14 +593,12 @@ pub async fn pipeline_execute(
                 ps.state = "error".into();
                 ps.finished_at = Some(now_ms());
                 ps.error_summary = Some(e.message.clone());
-                let _ = app.emit(
-                    "app_event",
-                    AppEvent::PreviewUpdated {
-                        node_id: Uuid::nil(),
-                        image_id: file_id,
-                        status: "error".into(),
-                        image_url: None,
-                    },
+                handle.emit_preview_updated(
+                    &app,
+                    Uuid::nil(),
+                    file_id,
+                    "error",
+                    None,
                 );
             }
         }

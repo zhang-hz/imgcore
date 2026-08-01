@@ -35,6 +35,9 @@ export interface PreviewUpdatedPayload {
   image_id: string;
   status: 'recomputing' | 'ok' | 'error';
   image_url?: string;
+  // F5（spec §16）：自上次 preview_updated 以来新落环的后端日志增量，
+  // 与 batch_progress.logs 同契约（snake_case 字段，需映射 camelCase）
+  logs?: BackendLogEntry[];
 }
 
 export interface ThumbnailReadyPayload {

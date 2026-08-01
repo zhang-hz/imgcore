@@ -29,6 +29,10 @@ pub enum AppEvent {
         image_id: Uuid,
         status: String,
         image_url: Option<String>,
+        /// spec §16：自上次 preview_updated 以来新落环的日志增量
+        /// （与 batch_progress.logs 同契约；无增量时省略字段）。
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        logs: Vec<LogEntry>,
     },
     ThumbnailReady {
         file_id: Uuid,

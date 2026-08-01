@@ -113,6 +113,51 @@ impl AppStateHandle {
     }
 }
 
+/// preview_updated 日志增量游标（spec §16）：与 batch_progress 任务/日志桥
+/// 各自独立的 drain 游标——同一日志环多读者，互不消费；进程级共享，
+/// 跨 AppStateHandle 克隆保持一致。仅 tauri-backend 特性使用（无特性构建
+/// 不编译，避免 dead_code 警告）。
+#[cfg(feature = "tauri-backend")]
+static PREVIEW_LAST_LOG_SEQ: std::sync::OnceLock<std::sync::Mutex<u64>> =
+    std::sync::OnceLock::new();
+
+#[cfg(feature = "tauri-backend")]
+impl AppStateHandle {
+    /// 发射 preview_updated，并附带自上次 preview 事件以来新落环的日志增量
+    /// （spec §16；与 main.rs batch_progress 的 drain_since(last_seq) 同一模式）。
+    pub fn emit_preview_updated(
+        &self,
+        app: &tauri::AppHandle,
+        node_id: Uuid,
+        image_id: Uuid,
+        status: impl Into<String>,
+        image_url: Option<String>,
+    ) {
+        use tauri::Emitter;
+        let cursor = PREVIEW_LAST_LOG_SEQ.get_or_init(|| std::sync::Mutex::new(0));
+        let mut last_seq = cursor.lock().unwrap_or_else(|p| p.into_inner());
+        let logs: Vec<crate::log_buffer::LogEntry> = self
+            .log_buffer
+            .drain_since(*last_seq)
+            .into_iter()
+            .map(|(s, e)| {
+                *last_seq = s;
+                e
+            })
+            .collect();
+        let _ = app.emit(
+            "app_event",
+            crate::events::AppEvent::PreviewUpdated {
+                node_id,
+                image_id,
+                status: status.into(),
+                image_url,
+                logs,
+            },
+        );
+    }
+}
+
 impl Clone for AppStateHandle {
     fn clone(&self) -> Self {
         Self {
