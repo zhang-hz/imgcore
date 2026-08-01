@@ -23,7 +23,7 @@
 | 7 | `crates/imgcore-tui/src/commands/settings.rs` | 修改 | 写命令追加 save() |
 | 8 | `crates/imgcore-tui/src/commands/batch.rs` | 修改 | BatchFullStatus 补 stages 字段 |
 | 9 | `frontend/src/types/events.ts` | 修改 | 删除 AppEvent camelCase 类型 |
-| 10 | `frontend/src/api/events.ts` | 修改 | api.listen<AppEventPayload> |
+| 10 | `frontend/src/api/events.ts` | 修改 | `api.listen<AppEventPayload>` |
 | 11 | `frontend/src/App.tsx` | 修改 | 删除 as unknown as 转型 |
 | 12 | `frontend/src/api/pipeline.ts` | 修改 | addNode/duplicateNode 返回类型 |
 | 13 | `frontend/src/api/files.ts` | 修改 | thumbnails 返回类型改为 JSON |

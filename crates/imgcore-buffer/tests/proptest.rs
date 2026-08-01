@@ -44,13 +44,14 @@ proptest! {
 
     #[test]
     fn image_f32_zero_dim_rejected(
-        w in 0u32..10,
         h in small_dim(),
         ch in channel_count(),
     ) {
-        prop_assume!(w == 0);
-        prop_assert!(ImageF32::new(w, h, ch, ColorSpaceTag::Srgb).is_err());
-        prop_assert!(ImageF32::new(h, w, ch, ColorSpaceTag::Srgb).is_err());
+        // w 固定为 0：原 `w in 0u32..10 + prop_assume!(w == 0)` 在部分种子下
+        // 连续 1024 次 reject（"Too many global rejects" 偶发失败）。
+        // 零宽在任一维度位置都须拒绝，w=0 与 h=0 两个方向都覆盖。
+        prop_assert!(ImageF32::new(0, h, ch, ColorSpaceTag::Srgb).is_err());
+        prop_assert!(ImageF32::new(h, 0, ch, ColorSpaceTag::Srgb).is_err());
     }
 
     #[test]

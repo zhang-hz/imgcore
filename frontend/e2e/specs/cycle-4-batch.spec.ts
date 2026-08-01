@@ -1,26 +1,28 @@
-import { test, expect } from '../helpers/app';
+// frontend/e2e/specs/cycle-4-batch.spec.ts — Cycle 4: Batch View（迁移至 vitest + WebDriver）
+import { describe, it } from 'vitest';
+import { page, expectVisible } from '../helpers/session';
+import { jsClick } from '../helpers/ui';
+import { SEL } from '../selectors';
 
-test.describe('Cycle 4: Batch View', () => {
-  test('T1: Batch layout displays all panels', async ({ page }) => {
-    await page.goto('/');
-    await page.click('[data-testid="switch-batch"]');
-    await expect(page.locator('[data-testid="batch-view"]')).toBeVisible();
-    await expect(page.locator('[data-testid="batch-queue"]')).toBeVisible();
-    await expect(page.locator('[data-testid="batch-progress"]')).toBeVisible();
-    await expect(page.locator('[data-testid="batch-params"]')).toBeVisible();
-    await expect(page.locator('[data-testid="batch-log"]')).toBeVisible();
+describe('Cycle 4: Batch View', () => {
+  it('T1: Batch layout displays all panels', async () => {
+    await jsClick(page, SEL.switchBatch);
+    await expectVisible(page, SEL.batchView);
+    await expectVisible(page, SEL.batchQueue);
+    await expectVisible(page, SEL.batchProgress);
+    await expectVisible(page, SEL.batchParams);
+    await expectVisible(page, SEL.batchLog);
   });
 
-  test('T2: Apply to All button visible', async ({ page }) => {
-    await page.goto('/');
-    await page.click('[data-testid="switch-batch"]');
-    await expect(page.locator('[data-testid="apply-to-all"]')).toBeVisible();
+  it('T2: Apply to All button visible', async () => {
+    await jsClick(page, SEL.switchBatch);
+    await expectVisible(page, SEL.applyToAll);
   });
 
-  test('T3: Log filter control visible', async ({ page }) => {
-    await page.goto('/');
-    await page.click('[data-testid="switch-batch"]');
-    await expect(page.locator('[data-testid="batch-log"]')).toBeVisible();
-    await expect(page.locator('[data-testid="log-level-filter"]')).toBeVisible();
+  it('T3: Log filter controls visible', async () => {
+    await jsClick(page, SEL.switchBatch);
+    await expectVisible(page, SEL.batchLog);
+    await expectVisible(page, SEL.logLevelFilter);
+    await expectVisible(page, SEL.logSourceFilter);
   });
 });

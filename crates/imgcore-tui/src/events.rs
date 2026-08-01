@@ -1,3 +1,4 @@
+use crate::log_buffer::LogEntry;
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -45,6 +46,9 @@ pub enum AppEvent {
         state_kind: String,
     },
     SettingsChanged,
+    LogEntry {
+        entry: LogEntry,
+    },
 }
 
 #[derive(Debug, Clone, Serialize)]

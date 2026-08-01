@@ -11,7 +11,9 @@ const useStyles = makeStyles({
   root: {
     display: 'flex',
     flexDirection: 'column',
-    height: '100%',
+    // 修复（E2E 实测）：height:100% 会让进度面板占满中心栏，BatchLog 永久 0 高度
+    // （进度面板应随内容自适应，日志区占剩余空间）
+    flex: '0 0 auto',
     overflow: 'hidden',
   },
   header: {
@@ -98,7 +100,6 @@ export const BatchProgress: FunctionComponent = () => {
   const queue = useBatchStore((s) => s.queue);
   const isRunning = useBatchStore((s) => s.isRunning);
   const isPaused = useBatchStore((s) => s.isPaused);
-  const startBatchV2 = useBatchStore((s) => s.startBatchV2);
   const pauseBatchV2 = useBatchStore((s) => s.pauseBatchV2);
   const resumeBatch = useBatchStore((s) => s.resumeBatch);
   const cancelBatchV2 = useBatchStore((s) => s.cancelBatchV2);
@@ -121,11 +122,6 @@ export const BatchProgress: FunctionComponent = () => {
 
   const elapsedStr = status?.elapsed_sec !== undefined ? fmtTimer(status.elapsed_sec) : '--:--:--';
   const etaStr = status?.eta_sec !== undefined ? fmtTimer(status.eta_sec) : '--:--:--';
-
-  const handleStart = () => {
-    startBatchV2('default', queue.map((i) => i.file_id))
-      .catch((err) => console.warn('[BatchProgress] start failed:', err));
-  };
 
   const renderControlButtons = () => {
     if (isRunning && !isPaused) {

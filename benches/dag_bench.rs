@@ -31,6 +31,7 @@ fn bench_dag_eval(c: &mut Criterion) {
 
 /// Full graph evaluation: a 10-node chain (input + 9 ops) processed through
 /// `evaluate_graph`, including dirty marking and output caching per node.
+#[allow(clippy::unit_arg)] // evaluate_graph 返回 ()，black_box 仅防止调用被优化消除
 fn bench_dag_eval_10_nodes(c: &mut Criterion) {
     let mut g = Graph::new();
     let img = Arc::new(ImageF32::new(1920, 1080, 4, ColorSpaceTag::LinearRgb).unwrap());

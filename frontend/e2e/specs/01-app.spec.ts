@@ -1,33 +1,45 @@
-import { test, expect } from '../helpers/app';
+// frontend/e2e/specs/01-app.spec.ts — A1: 应用生命周期与模式切换（迁移至 vitest + WebDriver）
+import { describe, it, expect } from 'vitest';
+import { page, expectVisible, expectCount, expectText } from '../helpers/session';
+import { jsClick } from '../helpers/ui';
+import { SEL } from '../selectors';
 
-test.describe('A1: App lifecycle and mode switching', () => {
-  test('app launches and shows empty state', async ({ page }) => {
-    await page.goto('/');
-    await expect(page.locator('[data-testid="titlebar"]')).toBeVisible();
-    await expect(page.locator('[data-testid="status-bar"]')).toBeVisible();
-    await expect(page.locator('[data-testid="status-mode"]')).toContainText('Develop');
-    await expect(page.locator('[data-testid="filmstrip-empty"]')).toBeVisible();
-    await expect(page.locator('[data-testid="preview-empty"]')).toBeVisible();
+describe('A1: App lifecycle and mode switching', () => {
+  it('app launches and shows develop empty state', async () => {
+    await expectVisible(page, SEL.titlebar, 15_000);
+    await expectVisible(page, SEL.statusBar);
+    await expectText(page, SEL.statusMode, 'Develop');
+    // 初始为 Develop 模式：胶片条空态 + 预览空态
+    await expectVisible(page, SEL.filmstripListEmpty);
+    await expectVisible(page, SEL.previewEmpty);
+    await expectText(page, SEL.fileCount, '0 images');
   });
 
-  test('mode switching between Develop and Batch', async ({ page }) => {
-    await page.goto('/');
-    await page.click('[data-testid="switch-batch"]');
-    await expect(page.locator('[data-testid="batch-layout"]')).toBeVisible();
-    await expect(page.locator('[data-testid="status-mode"]')).toContainText('Batch');
-    await page.click('[data-testid="switch-develop"]');
-    await expect(page.locator('[data-testid="develop-view"]')).toBeVisible();
-    await expect(page.locator('[data-testid="status-mode"]')).toContainText('Develop');
+  it('mode switching between Library, Develop and Batch', async () => {
+    await expectVisible(page, SEL.titlebar, 15_000);
+    await jsClick(page, SEL.switchLibrary);
+    await expectVisible(page, SEL.libraryView);
+    await expectText(page, SEL.statusMode, 'Library');
+
+    await jsClick(page, SEL.switchDevelop);
+    await expectVisible(page, SEL.developView);
+    await expectText(page, SEL.statusMode, 'Develop');
+
+    await jsClick(page, SEL.switchBatch);
+    await expectVisible(page, SEL.batchView);
+    await expectText(page, SEL.statusMode, 'Batch');
   });
 
-  test('title bar shows app name and settings button', async ({ page }) => {
-    await page.goto('/');
-    await expect(page.locator('[data-testid="app-title"]')).toContainText('PhotoPipeline');
-    await expect(page.locator('[data-testid="settings-button"]')).toBeVisible();
+  it('title bar shows app name and settings button', async () => {
+    await expectVisible(page, SEL.titlebar, 15_000);
+    await expectText(page, SEL.appTitle, 'PhotoPipeline');
+    await expectVisible(page, SEL.settingsButton);
+    await expectVisible(page, SEL.modeSwitch);
   });
 
-  test('status bar displays file count', async ({ page }) => {
-    await page.goto('/');
-    await expect(page.locator('[data-testid="file-count"]')).toContainText('0 files');
+  it('status bar displays backend status and file count', async () => {
+    await expectVisible(page, SEL.statusBar, 15_000);
+    await expectVisible(page, SEL.backendStatus);
+    await expectText(page, SEL.fileCount, '0 images');
   });
 });

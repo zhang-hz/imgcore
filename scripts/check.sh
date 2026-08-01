@@ -10,10 +10,10 @@ check_step() {
   local num=$1 name=$2 cmd=$3
   log_step "[$num/$TOTAL] $name"
   if eval "$cmd"; then
-    ((PASSED++))
+    PASSED=$((PASSED+1))
     log_ok "$name"
   else
-    ((FAILED++))
+    FAILED=$((FAILED+1))
     log_error "$name FAILED"
     [[ "${SKIP_CONTINUE:-false}" != "true" ]] && exit 1
   fi
@@ -38,7 +38,7 @@ log_section
 
 num=0
 for name in "${STEPS[@]}"; do
-  ((num++))
+  num=$((num+1))
   case "$name" in
     "Rust format")   cmd="cargo fmt --all -- --check" ;;
     "Rust clippy")   cmd="cargo clippy --workspace --all-targets -- -D warnings" ;;

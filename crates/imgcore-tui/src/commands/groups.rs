@@ -20,23 +20,30 @@ pub async fn groups_create(
 ) -> ApiResult<Uuid> {
     let id = {
         let mut state = wrapper.0.state.write();
-        state.library.create_group(&name, &file_ids, color)
+        state
+            .library
+            .create_group(&name, &file_ids, color)
             .map_err(|e| api_err!("create_failed", e.to_string()))?
     };
-    wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
+    wrapper
+        .0
+        .save()
+        .await
+        .map_err(|e| api_err!("save_error", e.to_string()))?;
     Ok(id)
 }
 
 #[tauri::command]
-pub async fn groups_remove(
-    group_id: Uuid,
-    wrapper: State<'_, AppStateWrapper>,
-) -> ApiResult<()> {
+pub async fn groups_remove(group_id: Uuid, wrapper: State<'_, AppStateWrapper>) -> ApiResult<()> {
     {
         let mut state = wrapper.0.state.write();
         state.library.delete_group(group_id);
     }
-    wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
+    wrapper
+        .0
+        .save()
+        .await
+        .map_err(|e| api_err!("save_error", e.to_string()))?;
     Ok(())
 }
 
@@ -48,7 +55,12 @@ pub async fn groups_rename(
 ) -> ApiResult<()> {
     let found = {
         let mut state = wrapper.0.state.write();
-        if let Some(group) = state.library.groups_mut().iter_mut().find(|g| g.id == group_id) {
+        if let Some(group) = state
+            .library
+            .groups_mut()
+            .iter_mut()
+            .find(|g| g.id == group_id)
+        {
             group.name = name;
             true
         } else {
@@ -56,10 +68,17 @@ pub async fn groups_rename(
         }
     };
     if found {
-        wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
+        wrapper
+            .0
+            .save()
+            .await
+            .map_err(|e| api_err!("save_error", e.to_string()))?;
         Ok(())
     } else {
-        Err(api_err!("group_not_found", format!("group {} not found", group_id)))
+        Err(api_err!(
+            "group_not_found",
+            format!("group {} not found", group_id)
+        ))
     }
 }
 
@@ -71,7 +90,12 @@ pub async fn groups_add_files(
 ) -> ApiResult<()> {
     let found = {
         let mut state = wrapper.0.state.write();
-        if let Some(group) = state.library.groups_mut().iter_mut().find(|g| g.id == group_id) {
+        if let Some(group) = state
+            .library
+            .groups_mut()
+            .iter_mut()
+            .find(|g| g.id == group_id)
+        {
             for fid in file_ids {
                 group.file_ids.insert(fid);
             }
@@ -81,10 +105,17 @@ pub async fn groups_add_files(
         }
     };
     if found {
-        wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
+        wrapper
+            .0
+            .save()
+            .await
+            .map_err(|e| api_err!("save_error", e.to_string()))?;
         Ok(())
     } else {
-        Err(api_err!("group_not_found", format!("group {} not found", group_id)))
+        Err(api_err!(
+            "group_not_found",
+            format!("group {} not found", group_id)
+        ))
     }
 }
 
@@ -96,7 +127,12 @@ pub async fn groups_remove_files(
 ) -> ApiResult<()> {
     let found = {
         let mut state = wrapper.0.state.write();
-        if let Some(group) = state.library.groups_mut().iter_mut().find(|g| g.id == group_id) {
+        if let Some(group) = state
+            .library
+            .groups_mut()
+            .iter_mut()
+            .find(|g| g.id == group_id)
+        {
             for fid in file_ids {
                 group.file_ids.remove(&fid);
             }
@@ -106,10 +142,17 @@ pub async fn groups_remove_files(
         }
     };
     if found {
-        wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
+        wrapper
+            .0
+            .save()
+            .await
+            .map_err(|e| api_err!("save_error", e.to_string()))?;
         Ok(())
     } else {
-        Err(api_err!("group_not_found", format!("group {} not found", group_id)))
+        Err(api_err!(
+            "group_not_found",
+            format!("group {} not found", group_id)
+        ))
     }
 }
 
@@ -121,7 +164,12 @@ pub async fn groups_set_color(
 ) -> ApiResult<()> {
     let found = {
         let mut state = wrapper.0.state.write();
-        if let Some(group) = state.library.groups_mut().iter_mut().find(|g| g.id == group_id) {
+        if let Some(group) = state
+            .library
+            .groups_mut()
+            .iter_mut()
+            .find(|g| g.id == group_id)
+        {
             group.color = Some(color);
             true
         } else {
@@ -129,9 +177,16 @@ pub async fn groups_set_color(
         }
     };
     if found {
-        wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
+        wrapper
+            .0
+            .save()
+            .await
+            .map_err(|e| api_err!("save_error", e.to_string()))?;
         Ok(())
     } else {
-        Err(api_err!("group_not_found", format!("group {} not found", group_id)))
+        Err(api_err!(
+            "group_not_found",
+            format!("group {} not found", group_id)
+        ))
     }
 }

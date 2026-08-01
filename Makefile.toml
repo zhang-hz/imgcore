@@ -71,3 +71,13 @@ command = "scripts/release.sh"
 description = "Build imgcore release binary"
 command = "cargo"
 args = ["build", "--release", "-p", "imgcore-tui", "--features", "tauri-backend"]
+
+[tasks.package]
+description = "Build release zip package"
+dependencies = ["build-release"]
+# cargo-make 的 workspace 分发会把名为 cargo 子命令的任务按成员逐个执行
+# （内置 cargo package 包装器），绕过本任务定义；workspace = false 让本任务
+# 在 workspace 根目录运行一次（见 task-9-report.md）。
+workspace = false
+command = "bash"
+args = ["-c", "scripts/package.sh"]

@@ -110,7 +110,10 @@ export const ParamRow: FunctionComponent<ParamRowProps> = ({
       case 'f32':
       case 'i32':
       case 'u32': {
-        if (schema.min !== undefined && schema.max !== undefined) {
+        // null 须视为"无界"：后端 Number 控件的 min/max 为 null（serde Option），
+        // `!== undefined` 会把 null 当有界 → SliderWidget max=null → 变更被钳到 min
+        // （E2E 07 crop width 实测 400 → 1）——用 != null 同时排除 null/undefined
+        if (schema.min != null && schema.max != null) {
           return (
             <SliderWidget
               {...commonProps}

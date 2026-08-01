@@ -5,21 +5,20 @@ use imgcore_state::Settings;
 use tauri::State;
 
 #[tauri::command]
-pub async fn settings_get(
-    wrapper: State<'_, AppStateWrapper>,
-) -> ApiResult<Settings> {
+pub async fn settings_get(wrapper: State<'_, AppStateWrapper>) -> ApiResult<Settings> {
     Ok(wrapper.0.state.read().settings.clone())
 }
 
 #[tauri::command]
-pub async fn settings_set(
-    value: Settings,
-    wrapper: State<'_, AppStateWrapper>,
-) -> ApiResult<()> {
+pub async fn settings_set(value: Settings, wrapper: State<'_, AppStateWrapper>) -> ApiResult<()> {
     {
         let mut state = wrapper.0.state.write();
         state.settings = value;
     }
-    wrapper.0.save().await.map_err(|e| api_err!("save_error", e.to_string()))?;
+    wrapper
+        .0
+        .save()
+        .await
+        .map_err(|e| api_err!("save_error", e.to_string()))?;
     Ok(())
 }

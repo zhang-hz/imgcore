@@ -1,6 +1,7 @@
 import { makeStyles, tokens, Button, Text, Input, Select, Label } from '@fluentui/react-components';
 import { Play24Regular } from '@fluentui/react-icons';
 import type { FunctionComponent } from 'react';
+import { usePipelineStore } from '../../stores/usePipelineStore';
 import { useToastStore } from '../../stores/useToastStore';
 import { useBatchStore } from '../../stores/useBatchStore';
 
@@ -77,7 +78,10 @@ export const BatchControls: FunctionComponent = () => {
   const locked = isRunning || isPaused;
 
   const handleStart = () => {
-    startBatchV2('default', queue.map((i) => i.file_id))
+    // T4b：preset_id 契约修正——传当前管线的 preset id（loadPipeline 后非空），
+    // 无 preset 时传空串 → startBatchV2 内转 nil-UUID → 后端从 active_pipeline 派生
+    const presetId = usePipelineStore.getState().pipelineId ?? '';
+    startBatchV2(presetId, queue.map((i) => i.file_id))
       .catch((err) => {
         console.warn('[BatchControls] start failed:', err);
         useToastStore.getState().showToast({ type: 'error', title: 'Batch start failed', message: String(err) });
@@ -177,8 +181,8 @@ export const BatchControls: FunctionComponent = () => {
             const state = useBatchStore.getState();
             const count = state.queue.length;
             state.addLog({
-              timestamp: Date.now(),
               level: 'info',
+              code: 'settings_applied',
               message: `Settings applied to ${count} queued items`,
             });
           }}

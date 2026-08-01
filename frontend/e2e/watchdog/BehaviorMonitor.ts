@@ -1,5 +1,5 @@
-import { Page } from '@playwright/test';
-import { BaseMonitor, StateSnapshot } from './Watchdog';
+import type { E2EPage as Page } from '../webdriver/adapter';
+import { BaseMonitor, StateSnapshot } from './base';
 
 export class BehaviorMonitor extends BaseMonitor {
   async start(_page: Page) {}

@@ -19,7 +19,7 @@ export interface Preset {
 }
 
 export const presetsApi = {
-  list: () => api.invoke<PresetSummary[]>('presets.list'),
-  get: (presetId: string) => api.invoke<Preset>('presets.get', { presetId }),
-  save: (preset: Partial<Preset>) => api.invoke<void>('presets.save', { preset }),
+  list: () => api.invoke<PresetSummary[]>('presets_list'),
+  get: (presetId: string) => api.invoke<Preset>('presets_get', { presetId }),
+  save: (preset: Partial<Preset>) => api.invoke<void>('presets_save', { preset }),
 };

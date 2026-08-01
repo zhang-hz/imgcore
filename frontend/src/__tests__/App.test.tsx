@@ -1,10 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, cleanup, act } from '@testing-library/react';
 import { FluentProvider, webLightTheme } from '@fluentui/react-components';
+import { listen } from '@tauri-apps/api/event';
 import { App } from '../App';
 import { useAppStore } from '../stores/useAppStore';
 import { useBatchStore } from '../stores/useBatchStore';
+import { useLogStore } from '../stores/useLogStore';
 import { usePluginStore } from '../stores/usePluginStore';
+import type { LogEntryPayload } from '../types/events';
 
 // Mock Tauri event module
 vi.mock('@tauri-apps/api/event', () => ({
@@ -84,5 +87,49 @@ describe('App', () => {
     withFluent(<App />);
     act(() => { useAppStore.getState().setMode('batch'); });
     expect(await screen.findByText('No files in batch queue')).toBeDefined();
+  });
+
+  it('maps backend log_entry snake_case fields to camelCase LogEntry contract', async () => {
+    withFluent(<App />);
+
+    // App 挂载后 setupEventListeners 已通过 mocked listen 注册 'app_event'
+    const listenMock = vi.mocked(listen);
+    const call = listenMock.mock.calls.find(([event]) => event === 'app_event');
+    expect(call).toBeDefined();
+    const emit = call![1] as (event: { payload: LogEntryPayload }) => void;
+
+    // 与后端 serde 序列化一致的 snake_case payload（T3a/T3b log_entry 桥）
+    const payload: LogEntryPayload = {
+      kind: 'log_entry',
+      entry: {
+        ts: 1234,
+        level: 'info',
+        code: 'decode_done',
+        message: 'ok',
+        batch_id: 'batch-1',
+        file_id: 'file-1',
+        execution_id: 'exec-1',
+        node_id: 'node-1',
+        duration_ms: 42,
+      },
+    };
+    act(() => { emit({ payload }); });
+
+    const entry = useLogStore.getState().byCode('decode_done')[0];
+    expect(entry).toBeDefined();
+    expect(entry.batchId).toBe('batch-1');
+    expect(entry.fileId).toBe('file-1');
+    expect(entry.executionId).toBe('exec-1');
+    expect(entry.nodeId).toBe('node-1');
+    expect(entry.durationMs).toBe(42);
+    expect(entry.source).toBe('backend');
+    // snake_case 不得泄漏进契约字段
+    expect((entry as unknown as Record<string, unknown>).batch_id).toBeUndefined();
+
+    // E2E 流必须携带 camelCase（spec §8.3）
+    const stream = (window as any).__E2E_LOG_STREAM as Array<{ code: string; batchId?: string; durationMs?: number }>;
+    const streamed = stream.find((e) => e.code === 'decode_done');
+    expect(streamed?.batchId).toBe('batch-1');
+    expect(streamed?.durationMs).toBe(42);
   });
 });

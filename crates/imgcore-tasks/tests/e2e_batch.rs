@@ -19,7 +19,7 @@ use imgcore_dag::persistence::PersistedGraph;
 use imgcore_io::{CodecRegistry, ImageReader, ImageWriter, IoResult};
 use imgcore_meta::MetaDataBag;
 use imgcore_state::Preset;
-use imgcore_tasks::BatchScheduler;
+use imgcore_tasks::{BatchError, BatchScheduler};
 
 // ---------------------------------------------------------------------------
 // Mock JPEG codec – no real I/O, returns a 2×2 synthetic image
@@ -294,8 +294,16 @@ async fn e2e_batch_cancel_before_run() {
     assert!(sched.cancel.is_cancelled());
 
     let result = sched.run(Uuid::new_v4(), default_preset(), files).await;
-    assert!(result.is_ok(), "cancelled batch should still return Ok");
-    assert!(sched.cancel.is_cancelled(), "cancel flag should remain set");
+    assert!(
+        matches!(result, Err(BatchError::Cancelled)),
+        "cancelled batch should return Err(BatchError::Cancelled)"
+    );
+    // 一次性 token 契约：run 取消返回前自动 reset，后续批次不受影响
+    // （修复前 token 保持已取消，所有后续批次立即失败直至应用重启）。
+    assert!(
+        !sched.cancel.is_cancelled(),
+        "run() should reset the cancel token after a cancelled batch"
+    );
 }
 
 // ===================================================================
@@ -321,10 +329,14 @@ async fn e2e_batch_cancel_during_run() {
     cancel_token.cancel();
 
     let result = handle.await.unwrap();
-    assert!(result.is_ok(), "cancelled batch should still complete");
     assert!(
-        cancel_token.is_cancelled(),
-        "cancel flag should be set after cancel()"
+        matches!(result, Err(BatchError::Cancelled)),
+        "cancelled batch should return Err(BatchError::Cancelled)"
+    );
+    // 一次性 token 契约：run 取消返回前自动 reset（见 e2e_batch_cancel_before_run 注释）。
+    assert!(
+        !cancel_token.is_cancelled(),
+        "run() should reset the cancel token after a cancelled batch"
     );
 }
 

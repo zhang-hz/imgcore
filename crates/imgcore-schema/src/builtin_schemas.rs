@@ -196,10 +196,12 @@ pub fn crop_rotate_flip_schema() -> Value {
         "title": "CropRotateFlip",
         "type": "object",
         "properties": {
-            "x": { "type": "integer", "minimum": 0, "default": 0 },
-            "y": { "type": "integer", "minimum": 0, "default": 0 },
-            "width": { "type": "integer", "minimum": 1, "default": 1920 },
-            "height": { "type": "integer", "minimum": 1, "default": 1080 },
+            // maximum 绑定滑块语义（无界 Number 控件在 WebKitGTK 下输入事件
+            // 不可驱动——E2E 07 实测；且 x/y/width/height 物理上应有上界）
+            "x": { "type": "integer", "minimum": 0, "maximum": 10000, "default": 0 },
+            "y": { "type": "integer", "minimum": 0, "maximum": 10000, "default": 0 },
+            "width": { "type": "integer", "minimum": 1, "maximum": 10000, "default": 1920 },
+            "height": { "type": "integer", "minimum": 1, "maximum": 10000, "default": 1080 },
             "angle": {
                 "type": "number",
                 "minimum": 0.0,

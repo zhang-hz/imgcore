@@ -89,7 +89,7 @@ const STATUS_COLORS: Record<string, string> = {
 
 function DagNodeInner({ data, selected }: NodeProps<DagNodeType>) {
   const styles = useStyles();
-  const node = data;
+  const node = data ?? {};
   const nodeState: string =
     typeof node.state === 'object' && node.state !== null
       ? node.state.status ?? 'idle'
@@ -101,8 +101,10 @@ function DagNodeInner({ data, selected }: NodeProps<DagNodeType>) {
       className={`${styles.node} ${selected ? 'selected' : ''} ${node.enabled === false ? 'disabled' : ''}`}
       data-testid="dag-node"
     >
-      {/* Input handle */}
+      {/* Input handle（id 与 store connectNodes 的 'input' 契约一致——
+          无 id 时 React Flow 不渲染 sourceHandle/targetHandle 非空的边，实测） */}
       <Handle
+        id="input"
         type="target"
         position={Position.Left}
         style={{
@@ -133,8 +135,9 @@ function DagNodeInner({ data, selected }: NodeProps<DagNodeType>) {
         {displayId ? displayId.split(':').pop() : ''}
       </div>
 
-      {/* Output handle */}
+      {/* Output handle（id 与 store connectNodes 的 'output' 契约一致） */}
       <Handle
+        id="output"
         type="source"
         position={Position.Right}
         style={{

@@ -9,8 +9,8 @@ export interface GeocodeRequest {
 }
 
 export const systemApi = {
-  ping: () => api.invoke<PingResponse>('system.ping'),
-  info: () => api.invoke<SystemInfo>('system.info'),
-  diagnostics: () => api.invoke<DiagnosticsInfo>('system.diagnostics'),
-  geocode: (req: GeocodeRequest) => api.invoke('system.geocode', { req }),
+  ping: () => api.invoke<PingResponse>('system_ping'),
+  info: () => api.invoke<SystemInfo>('system_info'),
+  diagnostics: () => api.invoke<DiagnosticsInfo>('system_diagnostics'),
+  geocode: (req: GeocodeRequest) => api.invoke('system_geocode', { req }),
 };

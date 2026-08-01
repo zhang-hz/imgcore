@@ -1,5 +1,5 @@
-use proptest::prelude::*;
 use imgcore_schema::widgets::WidgetKind;
+use proptest::prelude::*;
 
 proptest! {
     #[test]

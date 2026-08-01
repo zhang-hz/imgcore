@@ -49,6 +49,9 @@ impl ImageWriter for StdImageWriter {
         use std::fs::File;
         use std::io::BufWriter;
 
+        let start = std::time::Instant::now();
+        tracing::info!(code = "encode_start", path = %path.display(), "encode started");
+
         let ext = path
             .extension()
             .and_then(|s| s.to_str())
@@ -60,7 +63,10 @@ impl ImageWriter for StdImageWriter {
             "tif" | "tiff" => ImageFormat::Tiff,
             "webp" => ImageFormat::WebP,
             "bmp" => ImageFormat::Bmp,
-            _ => return Err(IoError::Unsupported { format: ext }),
+            _ => {
+                tracing::error!(code = "encode_error", error = %ext, "encode failed");
+                return Err(IoError::Unsupported { format: ext });
+            }
         };
 
         let rgba = StdImageWriter::f32_to_rgba8(image);
@@ -72,9 +78,16 @@ impl ImageWriter for StdImageWriter {
             .and_then(|v| v.as_bool())
             .unwrap_or(false);
 
-        // JPEG: 通过编码器直接写入（支持 quality 参数）
+        // JPEG: 通过编码器直接写入（支持 quality 参数）。
+        // image 0.25 的 JpegEncoder 不接受 Rgba8（仅 Rgb8），JPEG 本无 alpha，
+        // 先丢弃 A 通道再编码。
         if fmt == ImageFormat::Jpeg {
+            let rgb: Vec<u8> = rgba
+                .chunks_exact(4)
+                .flat_map(|p| p[..3].iter().copied())
+                .collect();
             let file = File::create(path).map_err(|e| {
+                tracing::error!(code = "encode_error", error = %e, "encode failed");
                 let os_error = e.raw_os_error();
                 IoError::Io {
                     message: e.to_string(),
@@ -86,28 +99,60 @@ impl ImageWriter for StdImageWriter {
             let mut encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(writer, quality);
             encoder
                 .encode(
-                    &rgba,
+                    &rgb,
                     image.width(),
                     image.height(),
-                    image::ExtendedColorType::Rgba8,
+                    image::ExtendedColorType::Rgb8,
                 )
-                .map_err(|e| IoError::Encode {
-                    format: "standard",
-                    reason: e.to_string(),
+                .map_err(|e| {
+                    tracing::error!(code = "encode_error", error = %e, "encode failed");
+                    IoError::Encode {
+                        format: "standard",
+                        reason: e.to_string(),
+                    }
                 })?;
+            let duration_ms = start.elapsed().as_millis() as u64;
+            let bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+            tracing::info!(
+                code = "encode_done",
+                library = "image",
+                format = ext,
+                bytes = bytes,
+                duration_ms = duration_ms,
+                "encoded in {duration_ms}ms",
+            );
             return Ok(());
         }
 
         // 其余格式：通过 DynamicImage 统一路径保存
         let Some(rgba_img) = image::RgbaImage::from_raw(image.width(), image.height(), rgba) else {
+            tracing::error!(
+                code = "encode_error",
+                error = "out of memory allocating RGBA buffer",
+                "encode failed",
+            );
             return Err(IoError::Memory);
         };
         image::DynamicImage::ImageRgba8(rgba_img)
             .save_with_format(path, fmt)
-            .map_err(|e| IoError::Encode {
-                format: "standard",
-                reason: e.to_string(),
+            .map_err(|e| {
+                tracing::error!(code = "encode_error", error = %e, "encode failed");
+                IoError::Encode {
+                    format: "standard",
+                    reason: e.to_string(),
+                }
             })?;
+
+        let duration_ms = start.elapsed().as_millis() as u64;
+        let bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+        tracing::info!(
+            code = "encode_done",
+            library = "image",
+            format = ext,
+            bytes = bytes,
+            duration_ms = duration_ms,
+            "encoded in {duration_ms}ms",
+        );
 
         Ok(())
     }

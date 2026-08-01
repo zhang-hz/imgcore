@@ -4,20 +4,27 @@
   "version": "0.1.0",
   "identifier": "dev.imgcore.app",
   "build": {
-    "frontendDist": "../frontend/dist",
+    "frontendDist": "../../frontend/dist",
     "devUrl": "http://localhost:5173",
     "beforeDevCommand": "npm run dev",
     "beforeBuildCommand": "npm run build"
   },
   "app": {
-    "windows": [{ "title": "imgcore" }],
-    "security": { "csp": null }
+    "windows": [{ "title": "imgcore", "width": 1920, "height": 1440 }],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost https://asset.localhost; style-src 'self' 'unsafe-inline'",
+      "assetProtocol": {
+        "enable": true,
+        "scope": ["$APPDATA/**"]
+      }
+    }
   },
   "bundle": {
     "active": true,
     "targets": "all",
+    "icon": ["icons/icon.png"],
     "category": "Photography",
     "shortDescription": "Professional photo processing",
-    "longDescription": "imgcore:Darktable/RAW Therapee class image processing"
+    "longDescription": "imgcore: Darktable/RAW Therapee class image processing platform"
   }
 }

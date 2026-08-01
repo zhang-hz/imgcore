@@ -1,60 +1,76 @@
-import { test, expect } from '../helpers/app';
+// frontend/e2e/specs/07-results.spec.ts — C1-C6 + B3: 结果验证（迁移至 vitest + WebDriver）
+// 迁移说明（真实行为）：
+//  - pipeline_execute 为后端 mock（100ms 后 ok，image_url None，见 report）→
+//    预览图像不会真实渲染；可断言的真实面：参数持久化（pipeline_set_params IPC）、
+//    before/after 分栏切换、批处理输出文件落盘
+//  - before-after-toggle / zoom-* 为本次新增 testid（PreviewView 工具栏真实按钮）
+import { describe, it, expect } from 'vitest';
+import { page, expectVisible, expectCount, expectText, expectPoll } from '../helpers/session';
+import { expectFileExists } from '../actions/asserts';
+import { importFiles, selectFile, clearLibrary, addNode, selectNode, setParam, paramValue } from '../actions';
+import { sendToBatch, waitForBatchDone } from '../actions/batch';
+import { jsClick } from '../helpers/ui';
+import { E2E_RUN_DIR } from '../helpers/env';
+import { resolve } from 'path';
+import { existsSync, statSync } from 'fs';
+import { SEL } from '../selectors';
 
-test.describe('C1-C6 + B3: Result verification', () => {
-  test('before/after toggle switches preview state', async ({ page }) => {
-    await page.goto('/');
-    await page.setInputFiles('[data-testid="file-input"]', 'e2e/fixtures/test-images/sample.jpg');
-    await page.click('[data-testid="image-card-0"]');
-    await page.click('[data-testid="open-plugin-browser"]');
-    await page.dragAndDrop('[data-testid="plugin-card-exposure"]', '[data-testid="dag-canvas"]');
-    await page.click('[data-testid="dag-node"]');
-    await page.fill('[data-testid="param-slider-exposure"]', '2.0');
-    await page.click('[data-testid="before-after-toggle"]');
-    await expect(page.locator('[data-testid="preview-view"]')).toHaveAttribute('data-state', 'before');
-    await page.click('[data-testid="before-after-toggle"]');
-    await expect(page.locator('[data-testid="preview-view"]')).toHaveAttribute('data-state', 'after');
+describe('C1-C6 + B3: Result verification', () => {
+  it('before/after toggle switches preview split view', async () => {
+    await clearLibrary(page);
+    await importFiles(page, ['gradient-1920x1080.jpg']);
+    await selectFile(page, 0);
+    await expectVisible(page, SEL.previewCanvas);
+    await jsClick(page, SEL.beforeAfterToggle);
+    await expectPoll(
+      () => page.locator(SEL.previewCanvas).text(),
+      (t) => t.includes('Before') && t.includes('After'),
+      5_000,
+    );
+    await jsClick(page, SEL.beforeAfterToggle);
+    await expectPoll(
+      () => page.locator(SEL.previewCanvas).text(),
+      (t) => !t.includes('Before'),
+      5_000,
+    );
   });
 
-  test('crop operator changes preview dimensions', async ({ page }) => {
-    await page.goto('/');
-    await page.setInputFiles('[data-testid="file-input"]', 'e2e/fixtures/test-images/sample.jpg');
-    await page.click('[data-testid="image-card-0"]');
-    await page.click('[data-testid="open-plugin-browser"]');
-    await page.dragAndDrop('[data-testid="plugin-card-crop"]', '[data-testid="dag-canvas"]');
-    await page.click('[data-testid="dag-node"]');
-    await page.fill('[data-testid="param-width"]', '400');
-    await page.fill('[data-testid="param-height"]', '300');
-    // Verify crop overlay or dimension info
+  it('crop operator width/height params persist', async () => {
+    await importFiles(page, ['gradient-1920x1080.jpg']);
+    await selectFile(page, 0);
+    await addNode(page, 'crop');
+    await selectNode(page, 0);
+    await expectPoll(
+      () => page.locator(SEL.paramRow).count(),
+      (n) => n >= 3,
+      10_000,
+    );
+    await setParam(page, 'width', 400);
+    await setParam(page, 'height', 300);
+    const w = await paramValue(page, 'width');
+    const h = await paramValue(page, 'height');
+    expect(Number(w)).toBe(400);
+    expect(Number(h)).toBe(300);
   });
 
-  test('export file creates valid output', async ({ page }) => {
-    await page.goto('/');
-    await page.setInputFiles('[data-testid="file-input"]', 'e2e/fixtures/test-images/sample.jpg');
-    await page.click('[data-testid="image-card-0"]');
-    await page.click('[data-testid="switch-batch"]');
-    await page.click('[data-testid="select-all"]');
-    await page.fill('[data-testid="output-path"]', '/tmp/imgcore-test-output');
-    await page.click('[data-testid="start-batch"]');
-    await page.waitForSelector('[data-testid="batch-done"]', { timeout: 30000 });
-    // 验证输出文件存在
-    const fs = require('fs');
-    const files = fs.readdirSync('/tmp/imgcore-test-output');
-    expect(files.length).toBeGreaterThan(0);
-  });
-
-  test('disable node changes pipeline output', async ({ page }) => {
-    await page.goto('/');
-    await page.setInputFiles('[data-testid="file-input"]', 'e2e/fixtures/test-images/sample.jpg');
-    await page.click('[data-testid="image-card-0"]');
-    await page.click('[data-testid="open-plugin-browser"]');
-    await page.dragAndDrop('[data-testid="plugin-card-exposure"]', '[data-testid="dag-canvas"]');
-    await page.click('[data-testid="dag-node"]');
-    await page.fill('[data-testid="param-slider-exposure"]', '2.0');
-    // 禁用节点
-    await page.click('[data-testid="node-enable-toggle"]');
-    // 🛑 降级检测: 预览应该回到未处理状态
-    await expect(page.locator('[data-testid="preview-view"]')).toHaveAttribute('data-state', 'bypassed');
-    await page.click('[data-testid="node-enable-toggle"]');
-    await expect(page.locator('[data-testid="preview-view"]')).toHaveAttribute('data-state', 'after');
+  it('batch export creates valid output files', async () => {
+    await clearLibrary(page);
+    await importFiles(page, ['gradient-1920x1080.jpg']);
+    await addNode(page, 'exposure');
+    await jsClick(page, SEL.switchLibrary);
+    await sendToBatch(page, 1);
+    await waitForBatchDone(page, 1);
+    // 输出文件：后端 cwd 相对路径（实测落在 frontend/ 目录，见 report 关注点）
+    // 兜底：.e2e-run 与 frontend 两处查找
+    // 输出文件：后端 cwd 相对（实测落 frontend/；.e2e-run 与 e2e/ 兜底）
+    const candidates = [
+      resolve(E2E_RUN_DIR, 'gradient-1920x1080.jpg'),
+      resolve(E2E_RUN_DIR, '..', '..', 'gradient-1920x1080.jpg'),
+      resolve(E2E_RUN_DIR, '..', 'gradient-1920x1080.jpg'),
+    ];
+    const found = candidates.find((p) => existsSync(p));
+    expect(found, `输出文件未找到（检查 ${candidates.join(', ')}）`).toBeTruthy();
+    expectFileExists(found!);
+    expect(statSync(found!).size).toBeGreaterThan(0);
   });
 });

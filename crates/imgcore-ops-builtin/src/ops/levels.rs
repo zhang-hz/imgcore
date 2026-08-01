@@ -69,6 +69,7 @@ impl ImageOp for Levels {
         _ctx: &mut OpContext,
         inputs: &[SharedImage],
     ) -> Result<Vec<SharedImage>, OpError> {
+        let start = std::time::Instant::now();
         let img = inputs
             .first()
             .ok_or_else(|| OpError::InvalidInput("no input".into()))?;
@@ -87,6 +88,13 @@ impl ImageOp for Levels {
 
         apply_levels_safe(&mut output, black, inv_range, gamma);
 
+        let duration_ms = start.elapsed().as_millis() as u64;
+        tracing::info!(
+            code = "op_process",
+            op_id = %self.id(),
+            duration_ms = duration_ms,
+            "operator process",
+        );
         Ok(vec![Arc::new(output)])
     }
 }

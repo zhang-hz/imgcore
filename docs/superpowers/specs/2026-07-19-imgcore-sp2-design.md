@@ -369,8 +369,8 @@ impl CodecRegistry {
 | 项 | 说明 |
 |---|------|
 | **职责** | 作为 DAG 的源节点,读取文件并输出 SharedImage |
-| **输入** | path(PathBuf) + reader(String,格式名或自动) + params(Value,解码参数) + registry(Arc<CodecRegistry>) |
-| **输出** | Vec<SharedImage>(单一输出) |
+| **输入** | path(PathBuf) + reader(String,格式名或自动) + params(Value,解码参数) + registry(`Arc<CodecRegistry>`) |
+| **输出** | `Vec<SharedImage>`(单一输出) |
 | **不变量** | - 实现 ImageOp trait,可作为 DAG 的 Input 节点<br>- 调用 CodecRegistry.read() 内部实现<br>- 可缓存解码结果(相同 path + params 时复用) |
 | **错误** | 文件不存在 → OpError::IoError;格式不匹配 → OpError::InvalidInput;解码失败 → OpError::IoError |
 
@@ -379,8 +379,8 @@ impl CodecRegistry {
 | 项 | 说明 |
 |---|------|
 | **职责** | 作为 DAG 的汇点节点,将上游图像写入文件 |
-| **输入** | path(PathBuf) + format(String) + params(Value,编码参数) + registry(Arc<CodecRegistry>) |
-| **输出** | Vec<SharedImage>(传递上游图像) |
+| **输入** | path(PathBuf) + format(String) + params(Value,编码参数) + registry(`Arc<CodecRegistry>`) |
+| **输出** | `Vec<SharedImage>`(传递上游图像) |
 | **不变量** | - 写入操作发生在 process() 内部<br>- 写入后仍向上游传递图像(支持 DAG 分叉) |
 | **错误** | 目录不可写 → OpError::IoError;编码失败 → OpError::InternalError |
 
@@ -698,7 +698,7 @@ Vec<Result<(), IoError>>
 | SP1 接口 | SP2 的使用方式 | 确认状态 |
 |---------|-------------|---------|
 | ImageF32(Interleaved RGBA f32, 64B 行对齐) | 解码目标 / 编码源 | ✅ |
-| SharedImage(Arc<ImageF32>) | CodecRegistry 的返回/参类型 | ✅ |
+| SharedImage(`Arc<ImageF32>`) | CodecRegistry 的返回/参类型 | ✅ |
 | MetaDataBag {exif, iptc, xmp, rating} | 解码填充 + 编码写入 | ✅ |
 | ImageOp trait(process, set_params, schema) | FileInput/Output/LUTNode 实现 | ✅ |
 | ColorSpaceTag enum | 解码后 tag + ICC transform 后更新 | ✅ |

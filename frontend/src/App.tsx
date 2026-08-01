@@ -11,6 +11,7 @@ import { useBatchStore } from './stores/useBatchStore';
 import { useSettingsStore } from './stores/useSettingsStore';
 import { usePluginStore } from './stores/usePluginStore';
 import { useToastStore } from './stores/useToastStore';
+import { useLogStore } from './stores/useLogStore';
 import { setupEventListeners, registerEventStores, teardownEventListeners } from './api/events';
 import { useKeyboard } from './hooks/useKeyboard';
 
@@ -66,8 +67,22 @@ export function App() {
       },
       onStateChanged: () => useAppStore.getState().onStateChanged(),
       onSettingsChanged: () => useSettingsStore.getState().onSettingsChanged(),
+      // 后端 entry 为 snake_case（serde），显式映射为 LogEntry 的 camelCase 契约
+      onLogEntry: (p) => {
+        const e = p.entry;
+        useLogStore.getState().addMany([{
+          ts: e.ts, source: 'backend', level: e.level, code: e.code, message: e.message,
+          batchId: e.batch_id, fileId: e.file_id, executionId: e.execution_id,
+          nodeId: e.node_id, durationMs: e.duration_ms,
+        }]);
+      },
     });
     setupEventListeners();
+
+    // E2E 测试钩子：暴露 store 供 E2E spec 访问（WebDriver 无法注入函数，
+    // 测试经 window.__stores 驱动 store 刷新（files_add 后 loadFiles）；
+    // useBatchStore 为 10-backend-real CP8/CP9 的暂停/恢复/重试入口）
+    window.__stores = { useLogStore, useToastStore, useAppStore, usePipelineStore, useBatchStore };
 
     return () => {
       teardownEventListeners();

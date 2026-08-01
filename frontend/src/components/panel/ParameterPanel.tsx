@@ -107,6 +107,12 @@ export const ParameterPanel: FunctionComponent<ParameterPanelProps> = ({ onToggl
     );
   }
 
+  // 后端 PersistedNode 无 data 字段（op_id/label/enabled/params 为顶层）——
+  // 与 PipelineEditor 同一契约修复：顶层字段优先，data 仅作旧形态回退
+  const nodeData = selectedNode.data ?? {};
+  const nodeLabel = selectedNode.label ?? nodeData.label ?? nodeData.opId ?? selectedNode.op_id;
+  const nodeEnabled = selectedNode.enabled ?? nodeData.enabled ?? true;
+
   return (
     <div className={styles.root} data-testid="parameter-panel">
       <ContextBar
@@ -115,9 +121,9 @@ export const ParameterPanel: FunctionComponent<ParameterPanelProps> = ({ onToggl
         onToggleOverride={() => setOverrideEnabled(!overrideEnabled)}
       />
       <PluginHeader
-        name={selectedNode.data.label ?? selectedNode.data.opId}
-        category={selectedNode.data.enabled ? 'Active' : 'Disabled'}
-        enabled={selectedNode.data.enabled}
+        name={nodeLabel}
+        category={nodeEnabled ? 'Active' : 'Disabled'}
+        enabled={nodeEnabled}
         onToggleEnabled={(enabled) => {
           toggleNode(selectedNode.id, enabled);
         }}
@@ -125,8 +131,8 @@ export const ParameterPanel: FunctionComponent<ParameterPanelProps> = ({ onToggl
       <div className={styles.scrollArea}>
         <ControlPanel
           nodeId={selectedNode.id}
-          params={selectedNode.data.params}
-          opId={selectedNode.data.opId}
+          params={selectedNode.params ?? nodeData.params}
+          opId={selectedNode.op_id ?? nodeData.opId}
           onParamChange={async (key, value) => {
             updateNodeParams(selectedNode.id, { [key]: value });
             // Trigger backend preview through setNodeParams (debounced in store)

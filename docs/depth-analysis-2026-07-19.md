@@ -97,17 +97,17 @@
 
 | 类型 | Send | Sync | 备注 |
 |------|------|------|------|
-| `ImageF32` | ✅ | ✅ | 含 AlignedVec<f32>(底层 Vec 风格,自动 Send+Sync) |
+| `ImageF32` | ✅ | ✅ | 含 `AlignedVec<f32>`(底层 Vec 风格,自动 Send+Sync) |
 | `AlignedVec<f32>` | ✅ | ✅ | 通过 aligned-vec 自动派生 |
-| `SharedImage` | ✅ | ✅ | Arc<ImageF32> |
+| `SharedImage` | ✅ | ✅ | `Arc<ImageF32>` |
 | `OpContext` | ✅ | ❌ | 含 `Arc<rayon::ThreadPool>`,rayon::ThreadPool 本身 !Sync |
-| `MemoryInput` | ✅ | ✅ | 内部 Arc<ImageF32> |
+| `MemoryInput` | ✅ | ✅ | 内部 `Arc<ImageF32>` |
 | `MemoryOutput` | ✅ | ✅ | 含 Mutex,OK |
 | `PluginOpOutput` | ❌ | ❌ | **包含 `*mut f32`,无法跨线程!** |
 | `PluginNodeDescriptor` | ❌ | ❌ | **包含 `*const c_char` + extern fn 指针,跨线程安全但需 unsafe impl** |
 | `LoadedPlugin` | ✅ | ✅ | `Option<Arc<Library>>` |
-| `Scheduler` | ✅ | ✅ | Arc<Mutex<Graph>> |
-| `CancelToken` | ✅ | ✅ | Arc<AtomicBool> |
+| `Scheduler` | ✅ | ✅ | `Arc<Mutex<Graph>>` |
+| `CancelToken` | ✅ | ✅ | `Arc<AtomicBool>` |
 
 ### 设计缺陷 🚨
 

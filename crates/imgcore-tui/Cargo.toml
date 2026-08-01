@@ -9,15 +9,18 @@ name = "imgcore_tui"
 
 [features]
 default = []
-tauri-backend = ["dep:tauri", "tauri?/wry", "tauri?/compression", "tauri?/x11", "tauri?/dbus", "tauri?/common-controls-v6", "tauri?/dynamic-acl"]
+tauri-backend = ["dep:tauri", "dep:tauri-plugin-dialog", "tauri?/wry", "tauri?/compression", "tauri?/x11", "tauri?/dbus", "tauri?/common-controls-v6", "tauri?/dynamic-acl", "tauri?/custom-protocol"]
 
 [dependencies]
-tauri = { version = "2", default-features = false, features = ["wry", "tray-icon"], optional = true }
+# protocol-asset 必须声明在依赖 features 上（tauri-build 按依赖声明校验
+# tauri.conf.json 的 assetProtocol.enable 对应 feature）
+tauri = { version = "2", default-features = false, features = ["wry", "tray-icon", "protocol-asset"], optional = true }
+tauri-plugin-dialog = { version = "2", optional = true }
 serde = { workspace = true }
 serde_json = "1"
 thiserror = { workspace = true }
 tracing = { workspace = true }
-tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "registry"] }
 tracing-appender = "0.2"
 tokio = { version = "1", features = ["full"] }
 parking_lot = "0.12"
@@ -27,7 +30,9 @@ imgcore-state = { path = "../imgcore-state" }
 imgcore-thumb = { path = "../imgcore-thumb" }
 imgcore-tasks = { path = "../imgcore-tasks" }
 imgcore-io = { path = "../imgcore-io" }
+imgcore-ops-builtin = { path = "../imgcore-ops-builtin" }
 imgcore-ops-sdk = { path = "../imgcore-ops-sdk" }
+imgcore-schema = { path = "../imgcore-schema" }
 imgcore-meta = { path = "../imgcore-meta" }
 imgcore-buffer = { path = "../imgcore-buffer" }
 imgcore-dag = { path = "../imgcore-dag" }

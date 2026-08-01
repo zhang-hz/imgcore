@@ -1,0 +1,30 @@
+{
+  "gradient-1920x1080.png": {
+    "width": 1920,
+    "height": 1080,
+    "format": "PNG",
+    "bytes": 68443,
+    "sha256": "8b2c0de93ca1adc24f567b6bc37d9555dd9e317f613e8de9ddffde0573ed5865"
+  },
+  "gradient-1920x1080.jpg": {
+    "width": 1920,
+    "height": 1080,
+    "format": "JPEG",
+    "bytes": 79297,
+    "sha256": "9c3806b39c8559ebcfedc2e8b268fc8e845e345b93626fde372f0951764b9483"
+  },
+  "gradient-1920x1080.tiff": {
+    "width": 1920,
+    "height": 1080,
+    "format": "TIFF",
+    "bytes": 6220940,
+    "sha256": "78a03ca239fb936dc71674bbf0cad083595c9ed1df83d238a75c78207273f981"
+  },
+  "gradient-1920x1080.webp": {
+    "width": 1920,
+    "height": 1080,
+    "format": "WEBP",
+    "bytes": 11804,
+    "sha256": "0067fb3f7630c0380e874e7a0d1fecf5ad61404e8fe736d2a71196399257df55"
+  }
+}

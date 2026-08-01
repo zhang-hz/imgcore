@@ -54,4 +54,13 @@ impl ThumbnailCache {
     pub fn used_bytes(&self) -> usize {
         self.entries.lock().iter().map(|(_, v)| v.len() * 4).sum()
     }
+
+    /// 当前缓存条目数（system_info 使用）。
+    pub fn len(&self) -> usize {
+        self.entries.lock().len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
 }

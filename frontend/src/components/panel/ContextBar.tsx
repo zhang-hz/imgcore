@@ -76,6 +76,7 @@ export const ContextBar: FunctionComponent<ContextBarProps> = ({
           checked={overrideEnabled}
           onClick={onToggleOverride}
           title="Override mode"
+          data-testid="override-toggle"
         >
           Override
         </ToggleButton>

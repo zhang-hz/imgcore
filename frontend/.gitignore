@@ -1,2 +1,14 @@
 node_modules/
 dist/
+
+# E2E run artifacts (regenerated per run)
+e2e/.e2e-run/
+e2e/.e2e-state.json
+e2e/logs/
+test-results/
+e2e-report/data/
+e2e-report/results.json
+logs/
+# 应用以启动目录为 cwd 的产物（E2E 实测行为）：状态文件与批处理输出
+imgcore-state.json
+gradient-1920x1080.*

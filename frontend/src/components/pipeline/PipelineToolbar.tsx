@@ -81,10 +81,10 @@ export function PipelineToolbar() {
     <div className={styles.toolbar} data-testid="pipeline-toolbar">
       <span className={styles.title}>PIPELINE</span>
       <span className={styles.separator} />
-      <button className={styles.btn} onClick={undo} title="Undo (Ctrl+Z)">
+      <button className={styles.btn} onClick={undo} title="Undo (Ctrl+Z)" data-testid="undo-button">
         ↩ Undo
       </button>
-      <button className={styles.btn} onClick={redo} title="Redo (Ctrl+Shift+Z)">
+      <button className={styles.btn} onClick={redo} title="Redo (Ctrl+Shift+Z)" data-testid="redo-button">
         ↪ Redo
       </button>
       <button

@@ -204,6 +204,29 @@ describe('usePipelineStore', () => {
     expect(usePipelineStore.getState().nodes.length).toBe(1);
   });
 
+  it('mutating actions push undo entries automatically (B5)', () => {
+    // B5 回归：此前 pushUndo 无任何调用点，undo/redo 栈永远为空。
+    usePipelineStore.getState().addNode({
+      id: '', opId: 'exposure', x: 0, y: 0, params: {}, enabled: true,
+    });
+    expect(usePipelineStore.getState().undoStack.length).toBe(1);
+    usePipelineStore.getState().undo();
+    expect(usePipelineStore.getState().nodes.length).toBe(0);
+    usePipelineStore.getState().redo();
+    expect(usePipelineStore.getState().nodes.length).toBe(1);
+    // updateNodeParams 自动入栈：undo 一次回到上一个参数值
+    const id = usePipelineStore.getState().nodes[0].id;
+    usePipelineStore.getState().updateNodeParams(id, { exposure: 1.0 });
+    expect(usePipelineStore.getState().undoStack.length).toBe(2);
+    usePipelineStore.getState().undo();
+    expect(usePipelineStore.getState().nodes[0]?.params?.exposure).toBeUndefined();
+    // 去重守卫：连续两次相同快照的 pushUndo（无中间变更）只入栈一次
+    const len = usePipelineStore.getState().undoStack.length;
+    usePipelineStore.getState().pushUndo();
+    usePipelineStore.getState().pushUndo();
+    expect(usePipelineStore.getState().undoStack.length).toBe(len + 1);
+  });
+
   it('should clear pipeline', () => {
     usePipelineStore.getState().addNode({
       id: '', opId: 'exposure', x: 0, y: 0, params: {}, enabled: true,
@@ -565,6 +588,40 @@ describe('usePluginStore', () => {
     expect(schemas['exposure'][0].key).toBe('exposure');
     expect(schemas['exposure'][0].type).toBe('f32');
     expect(schemas['exposure'][0].default_value).toBe(0.0);
+  });
+
+  it('normalizes PascalCase backend widget names to ParamType', async () => {
+    // 产品 bug B1 回归：后端 operators_schema 发送 "Slider"/"Bool"/"Enum"/"Text"
+    // 等 PascalCase widget 名 —— 契约修复前全部落空渲染为文本输入。
+    const testOperatorSchema = {
+      op_id: 'exposure',
+      display_name: 'Exposure',
+      description: 'Exposure adjustment',
+      icon: 'adjust',
+      color: '#ff0000',
+      tags: [],
+      inputs: [],
+      outputs: [],
+      parameters: [
+        { key: 'ev', label: 'EV', widget: 'Slider', default: 0.0, min: -5, max: 5, step: 0.01, group: 'Basic' },
+        { key: 'flip_h', label: 'Flip H', widget: 'Bool', default: false, group: 'Basic' },
+        { key: 'mode', label: 'Mode', widget: 'Enum', default: 'a', enum_values: ['a', 'b'], group: 'Basic' },
+        { key: 'name', label: 'Name', widget: 'Text', default: '', group: 'Basic' },
+        { key: 'curve', label: 'Curve', widget: 'Curve', default: [], group: 'Basic' },
+      ],
+      groups: [{ name: 'Basic', collapsed: false }],
+    };
+    mockOperatorsApi.schema.mockResolvedValue(testOperatorSchema);
+
+    await usePluginStore.getState().loadSchema('exposure');
+    const schemas = usePluginStore.getState().schemas['exposure'];
+    expect(schemas).toBeDefined();
+    const byKey = Object.fromEntries(schemas!.map((p) => [p.key, p.type]));
+    expect(byKey['ev']).toBe('f32');
+    expect(byKey['flip_h']).toBe('bool');
+    expect(byKey['mode']).toBe('enum');
+    expect(byKey['name']).toBe('string');
+    expect(byKey['curve']).toBe('curve');
   });
 });
 

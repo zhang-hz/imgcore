@@ -84,7 +84,12 @@ impl FileLibrary {
         self.entries.get_mut(&id)
     }
 
-    pub fn create_group(&mut self, name: &str, file_ids: &[Uuid], color: Option<String>) -> StateResult<Uuid> {
+    pub fn create_group(
+        &mut self,
+        name: &str,
+        file_ids: &[Uuid],
+        color: Option<String>,
+    ) -> StateResult<Uuid> {
         let id = Uuid::new_v4();
         let group = FileGroup {
             id,

@@ -20,18 +20,20 @@ pub trait OutputOp: ImageOp {
 /// 内存输出节点，供 E2E 测试使用。
 ///
 /// 仅存储最近一次处理后的输出图像，不执行实际的文件写入。
+/// 内部状态用 `Arc<Mutex<...>>` 共享：`clone_box` 出来的副本与原始节点
+/// 写入同一槽位，图执行后可从外部 handle 读取结果。
 pub struct MemoryOutput {
     id: String,
-    last: std::sync::Mutex<Option<SharedImage>>,
+    last: std::sync::Arc<std::sync::Mutex<Option<SharedImage>>>,
 }
 
-/// 手动实现 [`Clone`]：内部 `Mutex` 不派生 `Clone`，
-/// 这里复制其内部 `Option<SharedImage>`（读取不到时回退到 `None`）。
+/// 手动实现 [`Clone`]：共享内部 `Arc`（clone_box 副本与原始节点指向同一状态，
+/// 执行后任一 handle 都能读到结果）。
 impl Clone for MemoryOutput {
     fn clone(&self) -> Self {
         Self {
             id: self.id.clone(),
-            last: std::sync::Mutex::new(self.last.lock().ok().and_then(|g| g.as_ref().cloned())),
+            last: std::sync::Arc::clone(&self.last),
         }
     }
 }
@@ -40,20 +42,17 @@ impl MemoryOutput {
     ///
     /// # 参数
     /// * `id` — 算子唯一标识符。
-    pub fn new(id: impl Into<String>) -> Self {
+    pub fn new(id: &str) -> Self {
         Self {
             id: id.into(),
-            last: std::sync::Mutex::new(None),
+            last: std::sync::Arc::new(std::sync::Mutex::new(None)),
         }
     }
     /// 返回最近一次存储的输出图像（如果有）。
     ///
-    /// 如果锁被污染（`poisoned`），返回 [`OpError::InternalError`]。
-    pub fn last(&self) -> Result<Option<SharedImage>, OpError> {
-        self.last
-            .lock()
-            .map_err(|e| OpError::internal_msg(format!("lock: {e}")))
-            .map(|g| g.clone())
+    /// 如果锁被污染（`poisoned`），返回 `None`。
+    pub fn last(&self) -> Option<SharedImage> {
+        self.last.lock().ok().and_then(|g| g.clone())
     }
 }
 impl ImageOp for MemoryOutput {

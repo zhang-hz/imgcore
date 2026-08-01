@@ -1,5 +1,5 @@
-import { Page } from '@playwright/test';
-import { BaseMonitor, TerminateReason } from './Watchdog';
+import type { E2EPage as Page } from '../webdriver/adapter';
+import { BaseMonitor, TerminateReason } from './base';
 
 export interface LogEntry {
   type: string;
@@ -13,12 +13,14 @@ export class ConsoleMonitor extends BaseMonitor {
   private cleanupFns: Array<() => void> = [];
 
   async start(page: Page) {
-    const onConsole = (msg: { type: () => string; text: () => string; stack: () => string | undefined }) => {
+    // 注：Playwright 1.62 的 ConsoleMessage 不再提供 stack()（类型已移除），
+    // 结构类型标记为可选以兼容（缺失时 entry.stack 为 undefined）。
+    const onConsole = (msg: { type: () => string; text: () => string; stack?: () => string | undefined }) => {
       const entry: LogEntry = {
         type: msg.type(),
         text: msg.text(),
         time: Date.now(),
-        stack: msg.stack(),
+        stack: msg.stack?.(),
       };
       ConsoleMonitor.buffer.push(entry);
       if (ConsoleMonitor.buffer.length > 500) ConsoleMonitor.buffer.shift();
@@ -27,7 +29,7 @@ export class ConsoleMonitor extends BaseMonitor {
         this.trigger({
           monitor: 'M1', level: 'ERROR',
           message: `console.error: ${msg.text()}`,
-          context: { stack: msg.stack() },
+          context: { stack: msg.stack?.() },
         });
       }
     };

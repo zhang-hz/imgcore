@@ -1,5 +1,18 @@
 // --- API payload types ---
 
+// 后端日志条目（serde snake_case；T4b batch_progress.logs 增量与 log_entry 共用）
+export interface BackendLogEntry {
+  ts: number;
+  level: 'info' | 'success' | 'warn' | 'error';
+  code: string;
+  message: string;
+  batch_id?: string;
+  file_id?: string;
+  execution_id?: string;
+  node_id?: string;
+  duration_ms?: number;
+}
+
 export interface BatchProgressPayload {
   kind: 'batch_progress';
   batch_id: string;
@@ -12,6 +25,8 @@ export interface BatchProgressPayload {
   stages: { name: string; state: string; progress: number }[];
   elapsed_sec: number;
   eta_sec: number | null;
+  // T4b（spec §16）：进度事件间新落环的后端日志增量
+  logs: BackendLogEntry[];
 }
 
 export interface PreviewUpdatedPayload {
@@ -37,6 +52,13 @@ export interface LogErrorPayload {
   timestamp: number;
 }
 
+// T3a/T3b 后端日志桥：`app_event`（`{ kind: "log_entry", entry }`）推送。
+// entry 字段名与后端 serde 序列化一致（snake_case）。
+export interface LogEntryPayload {
+  kind: 'log_entry';
+  entry: BackendLogEntry;
+}
+
 export interface StateChangedPayload {
   kind: 'state_changed';
   state_kind: 'batch' | 'library' | 'pipeline';
@@ -51,5 +73,6 @@ export type AppEventPayload =
   | PreviewUpdatedPayload
   | ThumbnailReadyPayload
   | LogErrorPayload
+  | LogEntryPayload
   | StateChangedPayload
   | SettingsChangedPayload;

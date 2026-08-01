@@ -1,7 +1,9 @@
+use crate::execution::{build_graph_from_persisted, execute_built_graph};
 use crate::BatchError;
 use imgcore_buffer::ImageF32;
 use imgcore_io::CodecRegistry;
 use imgcore_meta::MetaDataBag;
+use imgcore_ops_sdk::OpRegistry;
 use imgcore_state::Preset;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -51,6 +53,8 @@ pub struct BatchTask {
     pub source_path: PathBuf,
     pub output_path: PathBuf,
     pub registry: Arc<CodecRegistry>,
+    /// 共享 OpRegistry（scheduler 构造时构建一次，任务内图恢复/执行共用）。
+    pub op_registry: Arc<OpRegistry>,
 }
 
 impl BatchTask {
@@ -62,7 +66,7 @@ impl BatchTask {
             Ok(r) => r,
             Err(e) => return TaskResult::failure(self.file_id, BatchError::Io(e), start.elapsed()),
         };
-        // Apply preset (placeholder: just clone input)
+        // Apply preset：持久化图 → 可执行图 → 真实执行（见 apply_preset）
         let output = match self.apply_preset(&image, preset, &mut meta) {
             Ok(out) => out,
             Err(e) => return TaskResult::failure(self.file_id, e, start.elapsed()),
@@ -83,30 +87,16 @@ impl BatchTask {
     fn apply_preset(
         &self,
         image: &Arc<ImageF32>,
-        _preset: &Preset,
+        preset: &Preset,
         _meta: &mut MetaDataBag,
     ) -> Result<Arc<ImageF32>, BatchError> {
-        use crate::parallel::execute_layer_parallel;
-        use imgcore_dag::Graph;
-        use imgcore_ops_sdk::MemoryInput;
-
-        // Build a simple DAG from preset, add input node
-        let mut graph = Graph::new();
-        let _input_id = graph.add_node(Box::new(MemoryInput::new(
-            "preset_input",
-            Arc::clone(image),
-        )));
-
-        // Restore DAG nodes from preset's graph
-        // For now, use the input directly as output (pass-through)
-        // Full DAG reconstruction will be implemented in SP4
-
+        // 持久化图 → 可执行图 → 真实执行（输出 = sink 结果，非 pass-through）。
+        // 注：图中若含 image.output（FileOutput），其 process 为 NotImplemented——
+        // 前端图不含输出节点，此限制可接受（见 T2a review）。
+        let mut built =
+            build_graph_from_persisted(&preset.graph, Arc::clone(image), &self.op_registry)
+                .map_err(|e| BatchError::Internal(e.to_string()))?;
         let cancel = crate::CancelToken::new();
-        execute_layer_parallel(&mut graph, &cancel)
-            .map_err(|e| BatchError::Internal(e.to_string()))?;
-
-        // Get output from the DAG's sink node
-        let output = image.clone(); // placeholder for full DAG execution
-        Ok(output)
+        execute_built_graph(&mut built, &cancel).map_err(|e| BatchError::Internal(e.to_string()))
     }
 }

@@ -47,6 +47,31 @@ export interface PipelineGraph {
   metadata: GraphMetadata;
 }
 
+/**
+ * 后端 PersistedEdge 契约（pipeline_set_graph 反序列化要求，src/dst 形状）——
+ * 与前端 React Flow 形状（PipelineEdge，source/target）并存。
+ * 端口字段可缺省以兼容既有边（React Flow 边无 handle 时映射为 undefined）。
+ */
+export interface PersistedEdge {
+  id: string;
+  src: string;
+  src_port?: string;
+  dst: string;
+  dst_port?: string;
+}
+
+/**
+ * pipeline_set_graph 入参：接受 React Flow 形状（PipelineEdge）或后端持久化
+ * 形状（PersistedEdge，undo/redo 先映射为 src/dst 再发送）；
+ * format_version 后端必填，保存路径（saveGraph）兼容缺失（后端 serde 校验）。
+ */
+export interface SetGraphInput {
+  format_version?: number;
+  nodes: PipelineNode[];
+  edges: Array<PipelineEdge | PersistedEdge>;
+  metadata: GraphMetadata;
+}
+
 export interface GraphMetadata {
   name?: string;
   created_at: number;

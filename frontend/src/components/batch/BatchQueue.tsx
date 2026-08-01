@@ -1,5 +1,4 @@
 import { makeStyles, tokens, Spinner } from '@fluentui/react-components';
-import { useEffect } from 'react';
 import type { FunctionComponent } from 'react';
 import { useBatchStore } from '../../stores/useBatchStore';
 import { BatchQueueRow } from './BatchQueueRow';
@@ -35,20 +34,9 @@ export const BatchQueue: FunctionComponent = () => {
   const isLoading = useBatchStore((s) => s.isLoading);
   const error = useBatchStore((s) => s.error);
 
-  // Listen for imgcore:send-to-batch events from the app store
-  useEffect(() => {
-    const handler = (e: CustomEvent<{ fileIds: string[] }>) => {
-      if (e.detail?.fileIds) {
-        const startBatchV2 = useBatchStore.getState().startBatchV2;
-        startBatchV2('default', e.detail.fileIds).catch(() => {
-          // error handling via toast
-        });
-      }
-    };
-    window.addEventListener('imgcore:send-to-batch', handler as EventListener);
-    return () => window.removeEventListener('imgcore:send-to-batch', handler as EventListener);
-  }, []);
-
+  // 注：imgcore:send-to-batch 监听已移除（E2E task-11-part2 实测：事件在
+  // BatchView 挂载前派发即丢失，批处理永不启动）。启动职责已移至
+  // useAppStore.sendToBatch 直接调用 startBatchV2（见该处修复注释）。
   return (
     <div className={styles.root} data-testid="batch-queue">
       <div className={styles.header}>
@@ -61,7 +49,7 @@ export const BatchQueue: FunctionComponent = () => {
           </div>
         ) : isLoading && queue.length === 0 ? (
           <div className={styles.root} data-testid="batch-queue-loading">
-            <Spinner size={20} />
+            <Spinner size="small" />
             <span>Loading queue...</span>
           </div>
         ) : queue.length === 0 ? (

@@ -12,6 +12,9 @@ pub struct BatchProgress {
     pub failed: usize,
 }
 
+/// 进度通道（broadcast：多个订阅者；sender 可克隆——BatchScheduler::run
+/// 需在 par_iter 闭包内逐文件发送实时进度）。
+#[derive(Clone)]
 pub struct ProgressChannel {
     tx: broadcast::Sender<BatchProgress>,
 }

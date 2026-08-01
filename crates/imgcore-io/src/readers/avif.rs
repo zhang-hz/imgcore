@@ -25,12 +25,24 @@ impl ImageReader for AvifReader {
     }
 
     async fn read(&self, path: &Path, _params: &Value) -> IoResult<(SharedImage, MetaDataBag)> {
-        let _data = tokio::fs::read(path).await?;
+        let start = std::time::Instant::now();
+        tracing::info!(code = "decode_start", path = %path.display(), "decode started");
+        let _data = tokio::fs::read(path).await.map_err(|e| {
+            tracing::error!(code = "decode_error", error = %e, "decode failed");
+            e
+        })?;
 
         // 使用 dav1d-rs 解码 AV1 帧数据，然后解释为 RGB。
         // 由于 dav1d-rs 可能具有复杂的 API，采用更简单的方法：
         // 如果有可用的 `ravif` crate 的解码功能，则使用它。
         // 目前，返回 Unsupported。
+        let duration_ms = start.elapsed().as_millis() as u64;
+        tracing::error!(
+            code = "decode_error",
+            error = "AVIF decoder not available; use HEIF reader for AVIF files",
+            duration_ms = duration_ms,
+            "decode failed",
+        );
         Err(IoError::Decode {
             format: "avif",
             reason: "AVIF decoder not available; use HEIF reader for AVIF files".into(),
