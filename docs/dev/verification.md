@@ -1,6 +1,6 @@
 # 路径指纹验收清单
 
-> 最后更新：2026-08-01（T8 回归验证，全部条目按真实后端代码核对）
+> 最后更新：2026-08-01（T8 回归验证 + 修复波：`graph_build`/`params_applied`/`evaluate_error` 已落地发射）
 > 来源规格：2026-07-31 backend-real-packaging 设计 §14（路径指纹验证清单）
 > 相关主题：[命令参考](../api/commands.md) · [错误码参考](../api/errors.md) · [事件参考](../frontend/events.md) · [E2E 维护手册](../testing/e2e-guide.md)
 
@@ -24,7 +24,9 @@
 | `decode_start` / `decode_done` / `decode_error` | imgcore-io 各 reader（standard/raw/jxl/heif） |
 | `encode_start` / `encode_done` / `encode_error` | imgcore-io 各 writer（standard/jxl） |
 | `op_process` | imgcore-ops-builtin 各算子求值 |
-| `evaluate_start` / `evaluate_done` | imgcore-tasks `execution.rs`（图求值） |
+| `evaluate_start` / `evaluate_done` / `evaluate_error` | imgcore-tasks `execution.rs`（图求值/求值失败） |
+| `graph_build` | imgcore-tasks `build_graph_from_persisted` 完成（node_count/edge_count/injected_input/injected_output） |
+| `params_applied` | imgcore-tasks 图恢复 set_params 成功（node_id/op_id） |
 | `node_skipped` / `edge_skipped` | imgcore-tasks 执行（停用节点/缺失边跳过） |
 | `write_done` | 渲染缓存/批处理输出写盘 |
 | `preview_rendered` | pipeline 渲染缓存生成完成（含 image_url） |
@@ -43,19 +45,17 @@
 
 ### 与规格 §14 的偏差（如实声明）
 
-1. **`graph_build` 码不存在**：规格假设图构建日志码 `graph_build`，真实实现未发射（图恢复与求值在 `render_pipeline_for_file` 内联执行，失败仅经 `graph_build_error` 错误码返回）。指纹链以真实链替代：`decode_done → op_process×N → evaluate_done → encode_done → write_done → preview_rendered`。
-2. **`params_applied` 码不存在**：规格假设参数生效日志码 `params_applied`，真实实现未发射。参数生效证据改为：`pipeline_set_params` 调用成功（`invoke_ok`）+ 参数回读一致 + 执行结果差异（`expectFileDiffers`）。
-3. **`evaluate_error` 码不存在**（规格 §16 规划码），求值失败走 `graph_build_error`（"execute failed: ..."）。
-4. 规格未列的**实际存在**码：`decode_start` / `encode_start` / `evaluate_start` / `node_skipped` / `edge_skipped`。
+1. 规格未列的**实际存在**码：`decode_start` / `encode_start` / `evaluate_start` / `node_skipped` / `edge_skipped`。
+2. `graph_build` / `params_applied` / `evaluate_error` 已于修复波落地（见上表）——规格 §14 指纹链现可字面命中：`decode_done → graph_build → params_applied×N → op_process×N → evaluate_done → evaluate_error（失败路径）`。
 
 ## 后端检测点（CP1-12）
 
 | CP | 路径点 | 真实证据（码 + 载荷） | 断言位置 |
 |----|--------|------------------------|----------|
 | CP1 | 文件解码 | `decode_done` + library（libraw/image/jpegxl/ravif/libheif）+ format + 宽高 | 10-backend-real §3、11-sequence 每轮 |
-| CP2 | 图构建 | `graph_build` 不存在 → 以 `pipeline_set_graph`/`pipeline_add_node` 的 `invoke_ok` + `system_diagnostics.dag_nodes/dag_edges` 匹配 UI 节点数（偏差 1） | 10 §2-3 |
+| CP2 | 图构建 | `graph_build` + node_count/edge_count 匹配 UI | 10 §2-3 |
 | CP3 | 算子执行 | `op_process` × 算子数 + op_id | 10 §3 |
-| CP4 | 参数生效 | `params_applied` 不存在 → `invoke_ok(pipeline_set_params)` + 参数回读一致 + 输出异于原图（偏差 2） | 10 §3 |
+| CP4 | 参数生效 | `params_applied`（node_id/op_id） + `invoke_ok(pipeline_set_params)` + 参数回读一致 | 10 §3 |
 | CP5 | 编码 | `encode_done` + library + 格式 + 字节数 | 10 §3/§4 |
 | CP6 | 写盘 | `write_done` + 路径 + 字节数 + `expectFileExists` | 10 §3/§4 |
 | CP7 | 调度状态机 | `batch_started` → `batch_completed` 顺序（含每文件指纹链） | 10 §4 |
@@ -101,7 +101,7 @@ bash scripts/check-ipc-contract.sh
 
 ## 已知限制与文档化差距（诚实声明）
 
-5. **CP8 取消（偏差 5）**：4 图批次在 IPC 往返前即完成（batch_start 同步跑完）；且后端 `CancelToken` 为一次性（`BatchScheduler::run` 无 reset）——触发取消会毒化后续所有批次（已知限制）。套件不实际触发 `batch_cancel`，断言真实 UI 面（batch-stop 禁用态）+ 文档化。
+5. **CP8 取消（偏差 5）**：4 图批次在 IPC 往返前即完成（batch_start 同步跑完）；`BatchScheduler::run` 取消返回前已 `cancel.reset()`（修复波），取消不再毒化后续批次。套件不实际触发 `batch_cancel`，断言真实 UI 面（batch-stop 禁用态）+ 文档化。
 6. **CP10 重启（偏差 6）**：E2E 为单应用实例，无法在套件内重启进程——以 `presets_list` 重查 + 磁盘状态文件断言替代。
 7. **CP11 原生对话框（偏差 7）**：`files_open_dialog` 打开原生 GTK 对话框并阻塞直至用户交互；WebDriver 只能驱动 webview，无法操作原生窗口。套件断言 `dialog_opened` 日志 + 不点击 toolbar-import（避免挂起）。UI 面由人工验证。
 8. **FP1 导入路径（偏差 8）**：E2E `importFiles` 经 `__TAURI_INTERNALS__` 直调 `files_add`（测试钩子），绕过前端 ApiClient——无 `invoke_ok(files_add)` 日志；真实可观测证据为导入后 `invoke_ok(files_list)` + store 文件数 + 卡片数。
