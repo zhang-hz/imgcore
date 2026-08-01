@@ -36,7 +36,7 @@ describe('00-smoke: WebDriver adapter vs tauri-driver', () => {
 
   it('probes real DOM testids (reports actual vs spec assumptions)', async () => {
     const testids = await page.evaluate(() =>
-      Array.from(document.querySelectorAll('[data-testid]')).map((el) => el.getAttribute('data-testid') ?? ''));
+      Array.from(document.querySelectorAll("[data-testid]")).map((el) => el.getAttribute('data-testid') ?? ''));
     const unique = [...new Set(testids)].sort();
     expect(unique.length).toBeGreaterThan(0);
     expect(unique).toContain('titlebar');

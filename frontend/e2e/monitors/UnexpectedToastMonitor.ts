@@ -11,7 +11,9 @@ export class UnexpectedToastMonitor extends BaseMonitor {
     this.timer = setInterval(async () => {
       try {
         const toasts: string[] = await page.evaluate(() =>
-          Array.from(document.querySelectorAll('[data-testid$="-toast"], [data-testid="error-toast"]'))
+          // 真实 DOM 探测（Part 1 report）：toast 为 toast-item / toast-container，
+          // 不存在 error-toast（旧选择器失效）——显式改为 toast-item
+          Array.from(document.querySelectorAll('[data-testid="toast-item"]'))
             .map((el) => el.getAttribute('data-testid') ?? ''));
         for (const t of toasts) {
           if (!this.expected.has(t)) {

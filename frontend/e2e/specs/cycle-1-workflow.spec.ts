@@ -1,138 +1,58 @@
-import { test, expect } from '../helpers/app';
+// frontend/e2e/specs/cycle-1-workflow.spec.ts — Cycle 1: 最小垂直切片（迁移至 vitest + WebDriver）
+import { describe, it, expect } from 'vitest';
+import { page, expectVisible, expectCount, expectText, expectPoll } from '../helpers/session';
+import { importFiles, clearLibrary, selectFile, addNode, selectNode, setParam, paramValue } from '../actions';
+import { sendToBatch, waitForBatchDone } from '../actions/batch';
+import { jsClick } from '../helpers/ui';
+import { existsSync } from 'fs';
+import { resolve } from 'path';
+import { E2E_RUN_DIR } from '../helpers/env';
 import { SEL } from '../selectors';
 
-test.describe('Cycle 1: 最小垂直切片', () => {
-  test('T1: 点击图片自动切换到 Develop 模式', async ({ page }) => {
-    await page.goto('/');
-
-    // 确保有图片列表（Library 视图也有 Filmstrip）
-    const filmstrip = page.locator(SEL.filmstripPanel);
-    await expect(filmstrip).toBeVisible();
-
-    // 切换到 Library 模式（默认是 Develop 模式）
-    await page.click(SEL.switchLibrary);
-    await expect(page.locator(SEL.statusMode)).toContainText('Library');
-
-    // 检查是否有图片卡片
-    const imageCards = page.locator(SEL.imageCard);
-    const imageCount = await imageCards.count();
-    if (imageCount > 0) {
-      // 点击第一张图片
-      await imageCards.first().click();
-
-      // 验证自动切换到 Develop 模式
-      await expect(page.locator(SEL.developView)).toBeVisible();
-      await expect(page.locator(SEL.statusMode)).toContainText('Develop');
-    }
-    // 如果没有图片，测试空态显示（不算失败）
+describe('Cycle 1: 最小垂直切片', () => {
+  it('T1: 点击图片自动切换到 Develop 模式', async () => {
+    await clearLibrary(page);
+    await importFiles(page, ['gradient-1920x1080.jpg']);
+    await jsClick(page, SEL.switchLibrary);
+    await expectCount(page, SEL.imageCard, 1);
+    await selectFile(page, 0);
+    // selectFile 真实行为：自动切 Develop
+    await expectText(page, SEL.statusMode, 'Develop');
+    await expectVisible(page, SEL.developView);
   });
 
-  test('T2: 从 PluginBrowser 添加 Exposure 节点到 DAG', async ({ page }) => {
-    await page.goto('/');
-
-    // 确保在 Develop 模式
-    await page.click(SEL.switchDevelop);
-    await expect(page.locator(SEL.developView)).toBeVisible();
-
-    // 确认 PluginBrowser 可见
-    const pluginBrowser = page.locator(SEL.pluginBrowser);
-    await expect(pluginBrowser).toBeVisible();
-
-    // 查找 Exposure 算子
-    const exposureCard = page.locator(SEL.pluginCard, { hasText: /exposure/i });
-    const cardCount = await exposureCard.count();
-
-    if (cardCount > 0) {
-      // 拖拽 Exposure 到 DAG 画布
-      const dagCanvas = page.locator(SEL.dagEditor);
-      await exposureCard.first().dragTo(dagCanvas);
-
-      // 验证 DAG 中出现 Exposure 节点
-      // 注意：React Flow 渲染的节点可能通过内部结构定位，我们用 data-testid 标记的 dag-node
-      await expect(page.locator(SEL.dagNode)).toBeVisible({ timeout: 5000 });
-    } else {
-      // 如果没有插件列表，记录信息（取决于后端是否返回算子）
-      test.info().annotations.push({ type: 'warn', description: 'No plugin cards found — backend may not be running' });
-    }
+  it('T2: 从 PluginBrowser 添加 Exposure 节点到 DAG', async () => {
+    await expectVisible(page, SEL.pluginBrowser, 10_000);
+    await expectCount(page, SEL.pluginCard, 10);
+    await addNode(page, 'exposure');
+    await expectCount(page, SEL.dagNode, 1);
   });
 
-  test('T3: Exposure 滑动滑块预览联动', async ({ page }) => {
-    await page.goto('/');
-
-    // 确保有选中的图片和 DAG 节点
-    // 先选一张图
-    const imageCards = page.locator(SEL.imageCard);
-    const imageCount = await imageCards.count();
-
-    if (imageCount === 0) {
-      test.info().annotations.push({ type: 'warn', description: 'No image cards found — backend may not be running' });
-      return;
-    }
-
-    await expect(imageCards.first()).toBeVisible({ timeout: 10000 });
-    await imageCards.first().click();
-
-    // 确保有插件列表
-    const pluginCards = page.locator(SEL.pluginCard);
-    const pluginCount = await pluginCards.count();
-    if (pluginCount === 0) {
-      test.info().annotations.push({ type: 'warn', description: 'No plugin cards found — backend may not be running' });
-      return;
-    }
-
-    // 添加 Exposure 算子
-    const exposureCard = page.locator(SEL.pluginCard, { hasText: /exposure/i });
-    if (await exposureCard.count() > 0) {
-      const dagEditor = page.locator(SEL.dagEditor);
-      await exposureCard.dragTo(dagEditor);
-    }
-
-    // 等待 DAG 节点出现
-    await expect(page.locator(SEL.dagNode)).toBeVisible({ timeout: 5000 });
-
-    // 点击 DAG 中的节点选择它
-    const dagNode = page.locator(SEL.dagNode);
-    await expect(dagNode).toBeVisible({ timeout: 5000 });
-    await dagNode.click();
-
-    // 等待 ParameterPanel 显示参数
-    await expect(page.locator(SEL.parameterPanel)).toBeVisible();
-
-    // 检查是否有 Exposure Slider
-    const slider = page.locator(SEL.paramRow).first();
-    await expect(slider).toBeVisible({ timeout: 5000 });
+  it('T3: Exposure 参数设置与持久化', async () => {
+    await expectCount(page, SEL.dagNode, 1);
+    await selectNode(page, 0);
+    await expectVisible(page, SEL.parameterPanel);
+    await expectCount(page, SEL.paramRow, 1);
+    await setParam(page, 'ev', 1.2);
+    const v = await paramValue(page, 'ev');
+    expect(Number(v)).toBeCloseTo(1.2, 2);
   });
 
-  test('T4: 发送到 Batch 并导出 JPEG', async ({ page }) => {
-    await page.goto('/');
-
-    // 让 MultiSelectBar 显示：切换到 library 视图中选中图片后触发 send-to-batch
-    await page.click(SEL.switchLibrary);
-    await expect(page.locator(SEL.imageCard).first()).toBeVisible({ timeout: 10000 });
-    await page.locator(SEL.imageCard).first().click();
-
-    // 发送到 Batch — MultiSelectBar 的 Batch 按钮
-    const sendBtn = page.locator(SEL.sendToBatch);
-    await expect(sendBtn).toBeVisible({ timeout: 5000 });
-    await sendBtn.click();
-
-    // 验证切换到 Batch 模式
-    await expect(page.locator(SEL.batchView)).toBeVisible();
-
-    // 验证队列中有文件
-    const queue = page.locator(SEL.batchQueue);
-    await expect(queue).toBeVisible();
-
-    // 点击 Start
-    const startBtn = page.locator(SEL.batchStart);
-    await expect(startBtn).toBeVisible();
-    await startBtn.click();
-
-    // 等待进度变化
-    await expect(page.locator(SEL.batchProgress)).toBeVisible();
-
-    // 等待完成（超时 30s 适应后端处理）
-    const completed = page.locator(SEL.batchCompleted);
-    await expect(completed).toBeVisible({ timeout: 30000 });
+  it('T4: 发送到 Batch 并导出', async () => {
+    await clearLibrary(page);
+    await importFiles(page, ['gradient-1920x1080.jpg']);
+    // 需 active pipeline：加节点（后端派生 preset 的前提）
+    await addNode(page, 'exposure');
+    await jsClick(page, SEL.switchLibrary);
+    await sendToBatch(page, 1);
+    await expectVisible(page, SEL.batchView);
+    await waitForBatchDone(page, 1);
+    // 输出文件落盘（后端 cwd 相对；实测 frontend/，.e2e-run 兜底）
+    const candidates = [
+      resolve(E2E_RUN_DIR, 'gradient-1920x1080.jpg'),
+      resolve(E2E_RUN_DIR, '..', '..', 'gradient-1920x1080.jpg'),
+      resolve(E2E_RUN_DIR, '..', 'gradient-1920x1080.jpg'),
+    ];
+    expect(candidates.some((p) => existsSync(p)), `输出文件未找到`).toBe(true);
   });
 });

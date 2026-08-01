@@ -13,6 +13,17 @@ import type { Watchdog } from '../watchdog/Watchdog';
 export let page: E2EPage;
 let watchdog: Watchdog | null = null;
 let timeoutHandle: ReturnType<typeof setTimeout> | null = null;
+// 测试开始时的 __E2E_LOG_STREAM 长度快照：afterEach 全局断言只看本测试增量，
+// 避免前序测试（如 08-errors 的预期错误）残留条目污染后续所有测试。
+let initialStreamLen = 0;
+
+/** 读取页面内 __E2E_LOG_STREAM（T3b 零延迟通道；必须 fn 形式——WebKit 的
+ *  executeScript 字符串形式无 return 包装，返回 null（实测）） */
+async function readStream(): Promise<Array<{ level?: string; code?: string; message?: string }>> {
+  const v = await page.evaluate<unknown>(() =>
+    (window as unknown as { __E2E_LOG_STREAM?: Array<{ level?: string; code?: string; message?: string }> }).__E2E_LOG_STREAM ?? []).catch(() => null);
+  return Array.isArray(v) ? (v as Array<{ level?: string; code?: string; message?: string }>) : [];
+}
 
 /** 测试声明预期错误（08-errors.spec 等场景）：afterEach 全局断言据此豁免 */
 export function expectErrors() {
@@ -36,19 +47,22 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+  // 重置预期错误标志（spec 的 beforeEach 在其后设置；fixture 的 afterEach
+  // 在 spec 的 afterEach 之后运行——若 spec 提前清除标志，豁免会失效）
+  delete (globalThis as Record<string, unknown>).__EXPECT_ERRORS;
   // 三件套 1：全装配（M1-M9）
   watchdog = await armFullWatchdog(page);
   timeoutHandle = setTimeout(() => watchdog?.forceTerminate({
     monitor: 'M3', level: 'TIMEOUT', message: 'Test exceeded 60s timeout',
   }), 60_000);
   watchdog.onTerminate((reason) => console.error(`🚨 WATCHDOG: [${reason.monitor}] ${reason.level} — ${reason.message}`));
+  initialStreamLen = await readStream().then((s) => s.length).catch(() => 0);
 }, 120_000);
 
 afterEach(async () => {
-  // 三件套 2：afterEach 全局断言（AND，spec §12.5）
-  const stream: Array<{ level?: string; code?: string; message?: string }> = (
-    await page.evaluate(() => (window as { __E2E_LOG_STREAM?: unknown[] }).__E2E_LOG_STREAM ?? []).catch(() => [])
-  ) as Array<{ level?: string; code?: string; message?: string }>;
+  // 三件套 2：afterEach 全局断言（AND，spec §12.5）—— 只看本测试增量
+  const all = await readStream();
+  const stream = all.slice(initialStreamLen);
   const errors = stream.filter((e) => e.level === 'error' && e.code !== 'invoke_error_expected');
   const degraded = stream.filter((e) => e.code === 'degraded');
   const alerts = watchdog?.getDegradationAlerts() ?? [];
@@ -59,6 +73,7 @@ afterEach(async () => {
   if (failures.length > 0 && !isExpectErrors()) {
     throw new Error(`GLOBAL ASSERT FAILED (AND): ${failures.join(' | ')}`);
   }
+  delete (globalThis as Record<string, unknown>).__EXPECT_ERRORS;
 
   // 三件套 3：清理
   if (timeoutHandle) { clearTimeout(timeoutHandle); timeoutHandle = null; }

@@ -2,7 +2,7 @@
 import type { Step } from './composer';
 import { importFiles } from '../actions/files';
 import { addNode, executePipeline, setParam } from '../actions/pipeline';
-import { sendToBatch, startBatch } from '../actions/batch';
+import { sendToBatch, waitForBatchDone } from '../actions/batch';
 
 /** manifest.json 中 4 个真实 fixture 的文件名（runRandomSequence 的本地映射表） */
 export const FIXTURE_NAMES = [
@@ -29,17 +29,17 @@ export function executeStep(timeoutMs = 20_000): Step {
 
 /** 设置当前选中节点参数的步骤（参数面板单例） */
 export function setParamStep(key: string, value: number): Step {
-  return { name: `param-${key}=${value}`, run: (page) => setParam(page, key, key, value) };
+  return { name: `param-${key}=${value}`, run: (page) => setParam(page, key, value) };
 }
 
-/** 发送并启动批处理（N 项）的步骤 */
+/** 发送并等待批处理完成（N 项；真实链路：send-to-batch 即自动启动） */
 export function batchRunStep(count: number): Step {
   return {
     name: `batch-run(${count})`,
-    timeoutMs: 20_000,
+    timeoutMs: 60_000,
     run: async (page) => {
       await sendToBatch(page, count);
-      await startBatch(page);
+      await waitForBatchDone(page, count);
     },
   };
 }

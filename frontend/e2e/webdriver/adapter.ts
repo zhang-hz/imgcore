@@ -60,6 +60,19 @@ export interface E2EPage {
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
+/** 元素引用失效/空文本类 WebDriver 错误（React 重渲染竞态）——可重查重试 */
+function isStaleError(err: unknown): boolean {
+  const msg = String(err);
+  return (
+    msg.includes('stale element') ||
+    msg.includes('was not found') ||
+    msg.includes('Missing text parameter') ||
+    msg.includes('element not found') ||
+    msg.includes('not focusable') ||
+    msg.includes('not interactable')
+  );
+}
+
 /** 轮询直到 predicate 为真或超时；超时抛错（含最后的值/错误）。 */
 async function pollUntil<T>(
   fn: () => Promise<T> | T,
@@ -127,26 +140,49 @@ class WebDriverLocator implements E2ELocator {
   }
 
   async click(): Promise<void> {
-    await (await this.findEl()).click();
+    // React 重渲染竞态（StaleElementReferenceError）→ 重查重试
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await (await this.findEl()).click();
+        return;
+      } catch (err) {
+        if (attempt >= 2 || !isStaleError(err)) throw err;
+      }
+    }
   }
 
   async fill(value: string): Promise<void> {
-    const el = await this.findEl();
-    const tag = await el.getTagName().catch(() => '');
-    const type = await el.getAttribute('type').catch(() => '');
-    if (tag === 'input' && type === 'range') {
-      // WebDriver 无法直接给 range input sendKeys（浏览器语义）；走 JS 赋值 + 事件派发
-      await this.page.driver.executeScript(
-        'const el = arguments[0]; el.value = String(arguments[1]);' +
-          "el.dispatchEvent(new Event('input', { bubbles: true }));" +
-          "el.dispatchEvent(new Event('change', { bubbles: true }));",
-        el,
-        String(value),
-      );
-      return;
+    const text = String(value);
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const el = await this.findEl();
+        const tag = await el.getTagName().catch(() => '');
+        const type = await el.getAttribute('type').catch(() => '');
+        if (tag === 'input' && type === 'range') {
+          // WebDriver 无法直接给 range input sendKeys（浏览器语义）；走 JS 赋值 + 事件派发
+          await this.page.driver.executeScript(
+            'const el = arguments[0]; el.value = String(arguments[1]);' +
+              "el.dispatchEvent(new Event('input', { bubbles: true }));" +
+              "el.dispatchEvent(new Event('change', { bubbles: true }));",
+            el,
+            text,
+          );
+          return;
+        }
+        if (text.length === 0) {
+          // 空值：全选 + Backspace（真实按键 → React onChange 触发；
+          // WebKit 拒绝 sendKeys('')——"Missing text parameter"；
+          // clear()/JS value+dispatch 实测不触发 React onChange）
+          await el.sendKeys(Key.chord(Key.CONTROL, 'a'), Key.BACK_SPACE);
+          return;
+        }
+        await el.clear().catch(() => { /* 非可编辑元素忽略 */ });
+        await el.sendKeys(text);
+        return;
+      } catch (err) {
+        if (attempt >= 2 || !isStaleError(err)) throw err;
+      }
     }
-    await el.clear().catch(() => { /* 非可编辑元素忽略 */ });
-    await el.sendKeys(String(value));
   }
 
   async count(): Promise<number> {
@@ -310,7 +346,15 @@ class E2EPageImpl implements E2EPage {
     // selenium 的 executeScript 接受 string 或 Function（内部 toString 包装成
     // `return (fn).apply(null, arguments)`，与 Playwright 序列化方式一致）；
     // 参数经 W3C 协议 JSON 序列化（元素引用由 selenium 自动处理）。
-    return this.driver.executeScript(fn as never, ...args) as Promise<T>;
+    // WebKit 间歇性 "Could not parse script result"（序列化失败）→ 重试
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await this.driver.executeScript(fn as never, ...args) as T;
+      } catch (err) {
+        if (attempt >= 2 || !String(err).includes('Could not parse script result')) throw err;
+        await sleep(300);
+      }
+    }
   }
 
   async click(selector: string): Promise<void> {

@@ -1,5 +1,5 @@
 // frontend/e2e/sequences/composer.ts — 序列编排：runSequence / when / repeat / runRandomSequence
-import { Page } from '@playwright/test';
+import type { E2EPage as Page } from '../webdriver/adapter';
 import type { TerminateReason } from '../watchdog/Watchdog';
 import { importFiles } from '../actions/files';
 import { addNode, executePipeline } from '../actions/pipeline';

@@ -1,9 +1,9 @@
-// frontend/e2e/actions/asserts.ts — 日志流 / 文件系统断言原语
+// frontend/e2e/actions/asserts.ts — 日志流 / 文件系统断言原语（WebDriver 适配：字符串 evaluate）
 import { existsSync, readFileSync } from 'fs';
-import { Page } from '@playwright/test';
+import type { E2EPage as Page } from '../webdriver/adapter';
 import type { E2ELogEntry } from '../helpers/env';
 
-/** 读取页面内 __E2E_LOG_STREAM（T3b 零延迟通道） */
+/** 读取页面内 __E2E_LOG_STREAM（T3b 零延迟通道；字符串 evaluate 形态） */
 async function readLogStream(page: Page): Promise<E2ELogEntry[]> {
   return page.evaluate(() => (window as unknown as { __E2E_LOG_STREAM?: E2ELogEntry[] }).__E2E_LOG_STREAM ?? []);
 }

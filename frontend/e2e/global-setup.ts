@@ -81,6 +81,9 @@ async function globalSetup() {
   mkdirSync(E2E_RUN_DIR, { recursive: true });
   mkdirSync(DATA_DIR, { recursive: true });
   mkdirSync(OUTPUT_DIR, { recursive: true });
+  // 应用实测以启动目录为 cwd（tauri 打包行为），imgcore-state.json 与批处理输出
+  // 会落在 e2e 上一级（frontend/）——清理残留状态，保证每次运行从空库开始
+  rmSync(resolve(HERE, '..', 'imgcore-state.json'), { force: true });
 
   // 3. 解压 zip
   execSync(`unzip -q -o "${zipPath}" -d "${E2E_RUN_DIR}/app"`, { stdio: 'inherit' });

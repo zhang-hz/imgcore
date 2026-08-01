@@ -1,67 +1,76 @@
-import { test, expect } from '../helpers/app';
-import { importFiles, addNode, selectNode, imageCardByIdx } from '../actions';
+// frontend/e2e/specs/07-results.spec.ts — C1-C6 + B3: 结果验证（迁移至 vitest + WebDriver）
+// 迁移说明（真实行为）：
+//  - pipeline_execute 为后端 mock（100ms 后 ok，image_url None，见 report）→
+//    预览图像不会真实渲染；可断言的真实面：参数持久化（pipeline_set_params IPC）、
+//    before/after 分栏切换、批处理输出文件落盘
+//  - before-after-toggle / zoom-* 为本次新增 testid（PreviewView 工具栏真实按钮）
+import { describe, it, expect } from 'vitest';
+import { page, expectVisible, expectCount, expectText, expectPoll } from '../helpers/session';
+import { expectFileExists } from '../actions/asserts';
+import { importFiles, selectFile, clearLibrary, addNode, selectNode, setParam, paramValue } from '../actions';
+import { sendToBatch, waitForBatchDone } from '../actions/batch';
+import { jsClick } from '../helpers/ui';
+import { E2E_RUN_DIR } from '../helpers/env';
+import { resolve } from 'path';
+import { existsSync, statSync } from 'fs';
 import { SEL } from '../selectors';
 
-test.describe('C1-C6 + B3: Result verification', () => {
-  test('before/after toggle switches preview state', async ({ page }) => {
-    await page.goto('/');
+describe('C1-C6 + B3: Result verification', () => {
+  it('before/after toggle switches preview split view', async () => {
+    await clearLibrary(page);
     await importFiles(page, ['gradient-1920x1080.jpg']);
-    await page.click(imageCardByIdx(0));
-    await page.click(SEL.openPluginBrowser);
-    await addNode(page, 'exposure');
-    await selectNode(page, 0);
-    await page.fill(SEL.paramSliderExposure, '2.0');
-    await page.click(SEL.beforeAfterToggle);
-    await expect(page.locator(SEL.previewView)).toHaveAttribute('data-state', 'before');
-    await page.click(SEL.beforeAfterToggle);
-    await expect(page.locator(SEL.previewView)).toHaveAttribute('data-state', 'after');
+    await selectFile(page, 0);
+    await expectVisible(page, SEL.previewCanvas);
+    await jsClick(page, SEL.beforeAfterToggle);
+    await expectPoll(
+      () => page.locator(SEL.previewCanvas).text(),
+      (t) => t.includes('Before') && t.includes('After'),
+      5_000,
+    );
+    await jsClick(page, SEL.beforeAfterToggle);
+    await expectPoll(
+      () => page.locator(SEL.previewCanvas).text(),
+      (t) => !t.includes('Before'),
+      5_000,
+    );
   });
 
-  test('crop operator changes preview dimensions', async ({ page }) => {
-    await page.goto('/');
+  it('crop operator width/height params persist', async () => {
     await importFiles(page, ['gradient-1920x1080.jpg']);
-    await page.click(imageCardByIdx(0));
-    await page.click(SEL.openPluginBrowser);
+    await selectFile(page, 0);
     await addNode(page, 'crop');
     await selectNode(page, 0);
-    await page.fill(SEL.paramWidth, '400');
-    await page.fill(SEL.paramHeight, '300');
-    // 空壳补齐（brief Step 4）：
-    // 1) 参数值回读 —— fill 后值已写入
-    await expect(page.locator(SEL.paramWidth)).toHaveValue('400');
-    await expect(page.locator(SEL.paramHeight)).toHaveValue('300');
-    // 2) preview 变化（data-state）—— 不再是空态（而非仅 fill 完成）
-    await expect(page.locator(SEL.previewView)).not.toHaveAttribute('data-state', 'empty');
+    await expectPoll(
+      () => page.locator(SEL.paramRow).count(),
+      (n) => n >= 3,
+      10_000,
+    );
+    await setParam(page, 'width', 400);
+    await setParam(page, 'height', 300);
+    const w = await paramValue(page, 'width');
+    const h = await paramValue(page, 'height');
+    expect(Number(w)).toBe(400);
+    expect(Number(h)).toBe(300);
   });
 
-  test('export file creates valid output', async ({ page }) => {
-    await page.goto('/');
+  it('batch export creates valid output files', async () => {
+    await clearLibrary(page);
     await importFiles(page, ['gradient-1920x1080.jpg']);
-    await page.click(imageCardByIdx(0));
-    await page.click(SEL.switchBatch);
-    await page.click(SEL.selectAll);
-    await page.fill(SEL.outputPath, '/tmp/imgcore-test-output');
-    await page.click(SEL.startBatch);
-    await page.waitForSelector(SEL.batchDone, { timeout: 30000 });
-    // 验证输出文件存在
-    const fs = require('fs');
-    const files = fs.readdirSync('/tmp/imgcore-test-output');
-    expect(files.length).toBeGreaterThan(0);
-  });
-
-  test('disable node changes pipeline output', async ({ page }) => {
-    await page.goto('/');
-    await importFiles(page, ['gradient-1920x1080.jpg']);
-    await page.click(imageCardByIdx(0));
-    await page.click(SEL.openPluginBrowser);
     await addNode(page, 'exposure');
-    await selectNode(page, 0);
-    await page.fill(SEL.paramSliderExposure, '2.0');
-    // 禁用节点
-    await page.click(SEL.nodeEnableToggle);
-    // 🛑 降级检测: 预览应该回到未处理状态
-    await expect(page.locator(SEL.previewView)).toHaveAttribute('data-state', 'bypassed');
-    await page.click(SEL.nodeEnableToggle);
-    await expect(page.locator(SEL.previewView)).toHaveAttribute('data-state', 'after');
+    await jsClick(page, SEL.switchLibrary);
+    await sendToBatch(page, 1);
+    await waitForBatchDone(page, 1);
+    // 输出文件：后端 cwd 相对路径（实测落在 frontend/ 目录，见 report 关注点）
+    // 兜底：.e2e-run 与 frontend 两处查找
+    // 输出文件：后端 cwd 相对（实测落 frontend/；.e2e-run 与 e2e/ 兜底）
+    const candidates = [
+      resolve(E2E_RUN_DIR, 'gradient-1920x1080.jpg'),
+      resolve(E2E_RUN_DIR, '..', '..', 'gradient-1920x1080.jpg'),
+      resolve(E2E_RUN_DIR, '..', 'gradient-1920x1080.jpg'),
+    ];
+    const found = candidates.find((p) => existsSync(p));
+    expect(found, `输出文件未找到（检查 ${candidates.join(', ')}）`).toBeTruthy();
+    expectFileExists(found!);
+    expect(statSync(found!).size).toBeGreaterThan(0);
   });
 });
