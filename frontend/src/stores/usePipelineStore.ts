@@ -181,8 +181,19 @@ export const usePipelineStore = create<PipelineState>()(
         try {
           const current = _get();
           await pipelineApi.setGraph({
+            // format_version 为 PersistedGraph 必填字段（后端 serde 无默认值——
+            // 缺失 → pipeline_set_graph 反序列化失败 invoke_error，E2E 03 实测）
+            format_version: 1,
             nodes: current.nodes,
-            edges: current.edges,
+            // 边契约：前端为 React Flow 形状（source/target），后端 PersistedEdge
+            // 为 src/dst——原样发送 → missing field `src` 反序列化失败（E2E 03 实测）
+            edges: current.edges.map((e) => ({
+              id: e.id,
+              src: e.source_node ?? e.source,
+              src_port: e.source_port ?? e.sourceHandle,
+              dst: e.target_node ?? e.target,
+              dst_port: e.target_port ?? e.targetHandle,
+            })),
             metadata: { created_at: current.pipelineCreatedAt ?? Date.now(), modified_at: Date.now(), version: 1 },
           });
         } catch {
@@ -203,8 +214,17 @@ export const usePipelineStore = create<PipelineState>()(
         try {
           const current = _get();
           await pipelineApi.setGraph({
+            // format_version 为 PersistedGraph 必填字段（与 undo 同一契约）；
+            // 边同样映射为 PersistedEdge（src/dst）形状
+            format_version: 1,
             nodes: current.nodes,
-            edges: current.edges,
+            edges: current.edges.map((e) => ({
+              id: e.id,
+              src: e.source_node ?? e.source,
+              src_port: e.source_port ?? e.sourceHandle,
+              dst: e.target_node ?? e.target,
+              dst_port: e.target_port ?? e.targetHandle,
+            })),
             metadata: { created_at: current.pipelineCreatedAt ?? Date.now(), modified_at: Date.now(), version: 1 },
           });
         } catch {

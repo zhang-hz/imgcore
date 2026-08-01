@@ -111,30 +111,65 @@ async function ensureDevelop(page: Page): Promise<void> {
 
 /** 设置当前选中节点的参数：按 key 定位参数行（行文本含 key 或 label）。
  *  值写入走真实键盘事件（WebDriver fill → sendKeys → React onChange 真实触发；
- *  JS value+dispatch 在 WebKitGTK 下不触发 React onChange——探针 v10 实测）。 */
+ *  JS value+dispatch 在 WebKitGTK 下不触发 React onChange——探针 v10 实测）。
+ *  真实控件（widget-case 修复后）：SliderWidget = range+number 双输入、BoolWidget =
+ *  checkbox。range 的 JS 派发在刚渲染的面板上会静默丢失（10-backend-real FP2 实测）——
+ *  优先写 number 输入（真实键盘）；checkbox 按目标值点击。 */
 export async function setParam(page: Page, key: string, value: number | string): Promise<void> {
-  const rowIdx = await page.evaluate((k: string) => {
+  const want = String(value);
+  // 面板渲染落定等待：selectNode 的 param-row 轮询通过时 schema 触发的重渲染可能仍在
+  // 提交中——紧接的 fill 对刚挂载输入节点的派发会静默丢失（探针实测）→ 先落定再写
+  await page.wait(500);
+  // 行级定位（多行面板的全局输入索引 ≠ 行索引——各行输入数不同）：
+  // kind = 行内首个输入类型；numIdx/inputIdx = 行内目标输入在全局同类选择器中的下标
+  const target = await page.evaluate((k: string) => {
     const rows = Array.from(document.querySelectorAll('[data-testid="param-row"]'));
     const row = rows.find((r) => (r.textContent ?? '').includes(k));
-    if (!row) return -1;
-    return rows.indexOf(row);
+    if (!row) return null;
+    const inputs = Array.from(row.querySelectorAll('input'));
+    if (inputs.length === 0) return null;
+    const kind = (inputs[0] as HTMLInputElement).type;
+    const num = row.querySelector('input[type="number"]');
+    const numIdx = num
+      ? Array.from(document.querySelectorAll('[data-testid="param-row"] input[type="number"]')).indexOf(num)
+      : -1;
+    const inputIdx = Array.from(document.querySelectorAll('[data-testid="param-row"] input')).indexOf(inputs[0]);
+    return { kind, numIdx, inputIdx };
   }, key);
-  if (rowIdx < 0) throw new Error(`setParam(${key}): 参数行未找到`);
-  // override 模式下 inherited 参数行被禁用（产品行为，探针 v13 实测 disabled=true）——
-  // 解除禁用以走真实键盘输入链路
-  await page.evaluate((i: number) => {
-    const input = document.querySelectorAll('[data-testid="param-row"] input')[i] as HTMLInputElement | null;
-    if (input) input.disabled = false;
-  }, rowIdx);
-  await page.locator('[data-testid="param-row"] input').nth(rowIdx).fill(String(value));
+  if (!target) throw new Error(`setParam(${key}): 参数行未找到`);
+  // override 模式下 inherited 参数行被禁用（产品行为，探针 v13 实测）——
+  // 解除行内全部输入的禁用以走真实键盘输入链路
+  await page.evaluate((k: string) => {
+    const rows = Array.from(document.querySelectorAll('[data-testid="param-row"]'));
+    const row = rows.find((r) => (r.textContent ?? '').includes(k));
+    row?.querySelectorAll('input').forEach((el) => { el.disabled = false; });
+  }, key);
+  if (target.kind === 'checkbox') {
+    // 布尔：点击使选中态与目标一致（'true'/'1' → 选中）
+    await page.evaluate((k: string, v: string) => {
+      const rows = Array.from(document.querySelectorAll('[data-testid="param-row"]'));
+      const row = rows.find((r) => (r.textContent ?? '').includes(k));
+      const cb = row?.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
+      const wantChecked = v === 'true' || v === '1';
+      if (cb && cb.checked !== wantChecked) cb.click();
+    }, key, want);
+  } else if (target.kind === 'range' && target.numIdx >= 0) {
+    // 滑块行（SliderWidget 双输入）：真实键盘写 number 输入（WebDriver sendKeys →
+    // React onChange 真实触发；range 的 JS 派发在刚渲染面板上会静默丢失——探针实测）
+    await page.locator('[data-testid="param-row"] input[type="number"]').nth(target.numIdx).fill(want);
+  } else {
+    // range（纯滑块）/文本/数字：行内首个输入（range 走 adapter 的 JS 赋值路径，
+    // 含 isConnected 重试；其余真实键盘）
+    await page.locator('[data-testid="param-row"] input').nth(target.inputIdx).fill(want);
+  }
   await expectPoll(
     () => paramValue(page, key),
-    (v) => v === String(value),
+    (v) => v === want,
     5_000,
   );
 }
 
-/** 读取参数值（参数行内 range/number/text 输入——widget 契约 bug 下为 text） */
+/** 读取参数值（参数行内 range/number/checkbox/text 输入——真实控件形态） */
 export async function paramValue(page: Page, key: string): Promise<string | null> {
   return page.evaluate((k: string) => {
     function rowValueInput(row: Element): HTMLInputElement | null {
@@ -142,13 +177,16 @@ export async function paramValue(page: Page, key: string): Promise<string | null
       if (range) return range as HTMLInputElement;
       const number = row.querySelector('input[type="number"]');
       if (number) return number as HTMLInputElement;
+      const checkbox = row.querySelector('input[type="checkbox"]');
+      if (checkbox) return checkbox as HTMLInputElement;
       return row.querySelector('input[type="text"], input:not([type])') as HTMLInputElement | null;
     }
     const rows = Array.from(document.querySelectorAll('[data-testid="param-row"]'));
     const row = rows.find((r) => (r.textContent ?? '').includes(k));
     if (!row) return null;
     const input = rowValueInput(row);
-    return input ? input.value : null;
+    if (!input) return null;
+    return input.type === 'checkbox' ? (input.checked ? 'true' : 'false') : input.value;
   }, key);
 }
 

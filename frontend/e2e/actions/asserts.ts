@@ -11,13 +11,16 @@ async function readLogStream(page: Page): Promise<E2ELogEntry[]> {
 /**
  * 按序匹配日志链：steps 中每项在流中按顺序出现（允许中间有其他条目）。
  * 任一缺失 → 抛错（含缺失清单与当前流尾部）。
+ * `from`（可选）：从流下标处开始匹配——供 10/11 指纹套件做增量窗口断言
+ * （跨测试/跨 spec 的既有条目不得满足本窗口的链）。
  */
 export async function expectLogChain(
   page: Page,
-  steps: { code: string; level?: string }[]
+  steps: { code: string; level?: string }[],
+  from = 0,
 ): Promise<void> {
   const stream = await readLogStream(page);
-  let cursor = 0;
+  let cursor = Math.min(from, stream.length);
   const missing: string[] = [];
   for (const want of steps) {
     let found = -1;

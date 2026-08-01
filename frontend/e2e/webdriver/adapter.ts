@@ -69,7 +69,10 @@ function isStaleError(err: unknown): boolean {
     msg.includes('Missing text parameter') ||
     msg.includes('element not found') ||
     msg.includes('not focusable') ||
-    msg.includes('not interactable')
+    msg.includes('not interactable') ||
+    // 页面侧自检抛出的"元素已脱离文档"（fill 的 range JS 赋值路径——React
+    // 重渲染已替换输入节点时，对旧节点的派发会静默丢失；显式抛错触发重查重试）
+    msg.includes('ELEMENT_DETACHED')
   );
 }
 
@@ -159,9 +162,14 @@ class WebDriverLocator implements E2ELocator {
         const tag = await el.getTagName().catch(() => '');
         const type = await el.getAttribute('type').catch(() => '');
         if (tag === 'input' && type === 'range') {
-          // WebDriver 无法直接给 range input sendKeys（浏览器语义）；走 JS 赋值 + 事件派发
+          // WebDriver 无法直接给 range input sendKeys（浏览器语义）；走 JS 赋值 + 事件派发。
+          // isConnected 自检：React 重渲染可能已把旧节点替换为新的——对脱离文档的
+          // 节点派发事件不会到达 React 根部（静默丢失，实测 10-backend-real FP2 参数
+          // 写入竞态）；显式抛 ELEMENT_DETACHED 由调用方重查重试。
           await this.page.driver.executeScript(
-            'const el = arguments[0]; el.value = String(arguments[1]);' +
+            'const el = arguments[0];' +
+              "if (!el.isConnected) throw new Error('ELEMENT_DETACHED');" +
+              'el.value = String(arguments[1]);' +
               "el.dispatchEvent(new Event('input', { bubbles: true }));" +
               "el.dispatchEvent(new Event('change', { bubbles: true }));",
             el,
@@ -181,6 +189,8 @@ class WebDriverLocator implements E2ELocator {
         return;
       } catch (err) {
         if (attempt >= 2 || !isStaleError(err)) throw err;
+        // React 重渲染替换输入节点：稍候重查（范围 ~100-400ms 的 schema/面板重渲染）
+        await sleep(250);
       }
     }
   }

@@ -1,7 +1,7 @@
 // frontend/e2e/sequences/composer.ts — 序列编排：runSequence / when / repeat / runRandomSequence
 import type { E2EPage as Page } from '../webdriver/adapter';
 import type { TerminateReason } from '../watchdog/Watchdog';
-import { importFiles } from '../actions/files';
+import { importFiles, selectFile } from '../actions/files';
 import { addNode, executePipeline } from '../actions/pipeline';
 import { FIXTURE_NAMES } from './presets';
 
@@ -63,6 +63,9 @@ const fixtureNames = FIXTURE_NAMES;
 export async function runRandomSequence(page: Page, opts: {
   seed: number; rounds: number; opPool: string[]; fileIndices: number[];
   pipelineSteps?: Step[]; batchSteps?: Step[];
+  /** 每轮导入后选中第一张图（pipeline_execute 需要 active_file——后端 no_active_file
+   *  错误路径来源；默认 false 保持既有行为，11-sequence 依赖此选项） */
+  selectFirst?: boolean;
 }): Promise<void> {
   const rng = mulberry32(opts.seed);
   for (let r = 0; r < opts.rounds; r++) {
@@ -70,9 +73,12 @@ export async function runRandomSequence(page: Page, opts: {
     const ops = [...opts.opPool].sort(() => rng() - 0.5).slice(0, opCount);
     const fileCount = 2 + Math.floor(rng() * 2);          // 2-3 张
     const files = [...opts.fileIndices].sort(() => rng() - 0.5).slice(0, fileCount);
-    // 组装步骤：导入(files) → 逐算子 addNode → execute → pipelineSteps 回调 → batchSteps 回调
+    // 组装步骤：导入(files) → [选中首图] → 逐算子 addNode → execute → pipelineSteps 回调 → batchSteps 回调
     await runSequence(page, [
       { name: `round${r}-import`, run: (p: Page) => importFiles(p, files.map((i) => fixtureNames[i])) },
+      ...(opts.selectFirst
+        ? [{ name: `round${r}-select-first`, run: (p: Page) => selectFile(p, 0) }]
+        : []),
       ...ops.map((op): Step => ({ name: `round${r}-add-${op}`, run: (p: Page) => addNode(p, op) })),
       { name: `round${r}-execute`, run: (p: Page) => executePipeline(p) },
       ...(opts.pipelineSteps ?? []),

@@ -60,26 +60,32 @@ beforeEach(async () => {
 }, 120_000);
 
 afterEach(async () => {
-  // 三件套 2：afterEach 全局断言（AND，spec §12.5）—— 只看本测试增量
-  const all = await readStream();
-  const stream = all.slice(initialStreamLen);
-  const errors = stream.filter((e) => e.level === 'error' && e.code !== 'invoke_error_expected');
-  const degraded = stream.filter((e) => e.code === 'degraded');
-  const alerts = watchdog?.getDegradationAlerts() ?? [];
-  const failures: string[] = [];
-  if (errors.length > 0) failures.push(`error 级日志 ${errors.length} 条: ${JSON.stringify(errors.slice(-3))}`);
-  if (degraded.length > 0) failures.push(`degraded 日志 ${degraded.length} 条`);
-  if (alerts.length > 0) failures.push(`监控告警: ${alerts.map((a) => a.message).join('; ')}`);
-  if (failures.length > 0 && !isExpectErrors()) {
-    throw new Error(`GLOBAL ASSERT FAILED (AND): ${failures.join(' | ')}`);
+  // 三件套 2：afterEach 全局断言（AND，spec §12.5）—— 只看本测试增量。
+  // 清理放 finally：12-watchdog-self 的 it.fails 强制执行测试依赖"未豁免时抛错"，
+  // 但 watchdogs/超时句柄必须在任何路径下对称拆除（避免泄漏到后续测试）。
+  let andFailure: string | null = null;
+  try {
+    const all = await readStream();
+    const stream = all.slice(initialStreamLen);
+    const errors = stream.filter((e) => e.level === 'error' && e.code !== 'invoke_error_expected');
+    const degraded = stream.filter((e) => e.code === 'degraded');
+    const alerts = watchdog?.getDegradationAlerts() ?? [];
+    const failures: string[] = [];
+    if (errors.length > 0) failures.push(`error 级日志 ${errors.length} 条: ${JSON.stringify(errors.slice(-3))}`);
+    if (degraded.length > 0) failures.push(`degraded 日志 ${degraded.length} 条`);
+    if (alerts.length > 0) failures.push(`监控告警: ${alerts.map((a) => a.message).join('; ')}`);
+    if (failures.length > 0 && !isExpectErrors()) {
+      andFailure = `GLOBAL ASSERT FAILED (AND): ${failures.join(' | ')}`;
+    }
+  } finally {
+    // 三件套 3：清理（任何路径）
+    delete (globalThis as Record<string, unknown>).__EXPECT_ERRORS;
+    if (timeoutHandle) { clearTimeout(timeoutHandle); timeoutHandle = null; }
+    const wd = watchdog;
+    watchdog = null;
+    if (wd) await disarmFullWatchdog(wd, page);
   }
-  delete (globalThis as Record<string, unknown>).__EXPECT_ERRORS;
-
-  // 三件套 3：清理
-  if (timeoutHandle) { clearTimeout(timeoutHandle); timeoutHandle = null; }
-  const wd = watchdog;
-  watchdog = null;
-  if (wd) await disarmFullWatchdog(wd, page);
+  if (andFailure) throw new Error(andFailure);
 });
 
 // —— spec 断言出口（webdriver/expect.ts 薄封装）——
