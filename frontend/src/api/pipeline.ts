@@ -1,13 +1,13 @@
 import { api } from './client';
 import type {
   PipelineGraph, PipelineNode,
-  PipelineStatus, ValidationResult, LogEntry, Position,
+  PipelineStatus, ValidationResult, LogEntry, Position, SetGraphInput,
 } from '../types/pipeline';
 
 export const pipelineApi = {
   getGraph: (pipelineId?: string) =>
     api.invoke<PipelineGraph>('pipeline_get_graph', { pipelineId }),
-  setGraph: (graph: PipelineGraph) =>
+  setGraph: (graph: SetGraphInput) =>
     api.invoke<string>('pipeline_set_graph', { graph }),
   save: (name: string, description: string | undefined, graph: PipelineGraph) =>
     api.invoke<string>('pipeline_save', { name, description, graph }),
