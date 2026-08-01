@@ -43,16 +43,16 @@ pub async fn files_select(
     file_id: Option<Uuid>,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<()> {
+    // 竞态修复（B2）：校验与写入必须在同一把写锁内完成 —— 原实现分两次
+    // 获取锁（先 read 校验、再 write 写入），并发 files_remove 可插入其间把
+    // 文件删掉，导致 active_file_id 指向已删除文件并持久化。
     {
-        let state = wrapper.0.state.read();
+        let mut state = wrapper.0.state.write();
         if let Some(id) = file_id {
             if state.library.file(id).is_none() {
                 return Err(api_err!("file_not_found", format!("file {} not found", id)));
             }
         }
-    }
-    {
-        let mut state = wrapper.0.state.write();
         state.active_file_id = file_id;
     }
     wrapper.0.dirty.store(true, Ordering::Release);
