@@ -50,7 +50,7 @@ describe('GUI V2: Core Layout and Mode Switching', () => {
     // rect 78x44、visibility visible 但 isDisplayed=false）——以存在性+非零尺寸断言
     await expectPoll(
       () => page.evaluate(() => {
-        const el = document.querySelector('[data-testid="settings-tab-general"]');
+        const el = document.querySelector("[data-testid=\"settings-tab-general\"]");
         if (!el) return 0;
         const r = el.getBoundingClientRect();
         return r.width > 0 && r.height > 0 ? 1 : 0;

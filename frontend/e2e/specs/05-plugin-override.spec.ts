@@ -62,7 +62,7 @@ describe('A7+A8: Plugin browser and override system', () => {
     await selectNode(page, 0);
     // 确保 override 处于 ON（前一测试遗留 ON 态——ToggleButton 再点一次会 OFF）
     await page.evaluate(() => {
-      const t = document.querySelector('[data-testid="override-toggle"]') as HTMLElement | null;
+      const t = document.querySelector("[data-testid=\"override-toggle\"]") as HTMLElement | null;
       if (t && t.getAttribute('aria-pressed') !== 'true') t.click();
     });
     await page.wait(500);
