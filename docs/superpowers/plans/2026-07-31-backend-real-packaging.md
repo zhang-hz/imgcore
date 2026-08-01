@@ -2505,7 +2505,7 @@ pub async fn system_diagnostics(wrapper: State<'_, AppStateWrapper>) -> ApiResul
 }
 ```
 
-> 注：`wrapper.0.log_buffer` 字段需在 AppStateHandle 增加（T3a 的 Arc<LogBuffer>——T3a 已建，本任务接线）。
+> 注：`wrapper.0.log_buffer` 字段需在 AppStateHandle 增加（T3a 的 `Arc<LogBuffer>`——T3a 已建，本任务接线）。
 
 - [ ] **Step 5: 实现 `files_open_dialog`**
 

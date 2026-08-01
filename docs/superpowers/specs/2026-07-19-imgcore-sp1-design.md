@@ -416,7 +416,7 @@ SP4 可与 SP3 并行设计(共享 Tauri invoke 协议即可)。
 |---|------|
 | **职责** | 单次 evaluate 收集所有节点失败的错误,不短路 |
 | **输入** | 节点执行结果 |
-| **输出** | errors hashmap(node_id → Vec<OpError>) |
+| **输出** | errors hashmap(node_id → `Vec<OpError>`) |
 | **不变量** | 一个失败不应阻止其他节点评估 |
 
 ### 5.21 Cancel Token

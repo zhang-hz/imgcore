@@ -108,7 +108,7 @@ SP2 (格式 I/O + 色彩) ───┘
 │  │         imgcore-tui crate(后端胶水)                      │   │
 │  │  - commands:18 个                                        │   │
 │  │  - events:6 个(批量进度 / 预览 / 缩略图 / 错误)         │   │
-│  │  - 应用状态:Arc<RwLock<AppState>>                       │   │
+│  │  - 应用状态:`Arc<RwLock<AppState>>`                       │   │
 │  │  - 权限:完整系统路径(高级用户)                           │   │
 │  └────────┬──────────────────────────────────────────────┘   │
 │           │                                                    │
@@ -224,7 +224,7 @@ PhotoPipeline/crates/
 |---|------|
 | **职责** | 多尺寸缩略图 LRU 内存缓存,无磁盘持久化 |
 | **输入** | file_id, size: ThumbnailSize(16/64/256/1024), source_image: &ImageF32 |
-| **输出** | Arc<ImageF32>(小尺寸缩略图) |
+| **输出** | `Arc<ImageF32>`(小尺寸缩略图) |
 | **不变量** | - LRU 默认 100MB 内存预算<br>- 4 尺寸独立缓存<br>- EXIF Orientation 自动应用<br>- 重新调用相同 size 从缓存返回 |
 | **错误** | OutOfMemory / DecodeError(原图损坏) |
 
@@ -243,7 +243,7 @@ PhotoPipeline/crates/
 | 项 | 说明 |
 |---|------|
 | **职责** | 整个应用的状态机,可序列化持久化 |
-| **输入** | AppState { presets: Vec<Preset>, library: FileLibrary, settings: Settings, last_batch: Option<BatchState> } |
+| **输入** | AppState { presets: `Vec<Preset>`, library: FileLibrary, settings: Settings, last_batch: `Option<BatchState>` } |
 | **输出** | JSON 文件 `~/.imgcore/state.json` |
 | **不变量** | - 全部字段 Serialize+Deserialize<br>- preset 由 UUID 标识<br>- 文件库路径可重定位(sp1 移动后路径自动更新) |
 | **错误** | IoError / SerdeError / VersionMismatch |
@@ -769,7 +769,7 @@ SP3 完成必须**全部满足**(18 项):
 ### Preset(3)
 10. `get_preset(preset_id: Uuid) -> Preset`
 11. `save_preset(preset_id: Uuid, preset: Preset) -> ()`
-12. `list_presets() -> Vec<Preset>`
+12. `list_presets() -> `Vec<Preset>``
 
 ### 批处理(3)
 13. `run_batch(preset_id: Uuid, file_ids: Vec<Uuid>, output_dir: Path) -> Uuid` (batch_id)

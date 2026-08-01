@@ -541,7 +541,7 @@ interface LogState {
 - Modify: `crates/imgcore-tasks/src/task.rs`（apply_preset 用 build_graph_from_persisted）
 - Modify: `crates/imgcore-tasks/src/lib.rs`（导出 PauseToken）
 - Modify: `crates/imgcore-tui/src/commands/batch.rs`（status/retry/params 真实化）
-- Modify: `crates/imgcore-tui/src/state.rs`（AppState.batch_history: Vec<BatchRecord>）
+- Modify: `crates/imgcore-tui/src/state.rs`（AppState.batch_history: `Vec<BatchRecord>`）
 - Modify: `frontend/src/stores/useBatchStore.ts`（startBatchV2 preset_id 修正）
 - Test: `crates/imgcore-tasks/tests/batch_real_test.rs`（新）、`crates/imgcore-tui/tests/batch_commands_test.rs`（新）
 
