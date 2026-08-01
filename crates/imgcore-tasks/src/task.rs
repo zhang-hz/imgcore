@@ -66,7 +66,7 @@ impl BatchTask {
             Ok(r) => r,
             Err(e) => return TaskResult::failure(self.file_id, BatchError::Io(e), start.elapsed()),
         };
-        // Apply preset (placeholder: just clone input)
+        // Apply preset：持久化图 → 可执行图 → 真实执行（见 apply_preset）
         let output = match self.apply_preset(&image, preset, &mut meta) {
             Ok(out) => out,
             Err(e) => return TaskResult::failure(self.file_id, e, start.elapsed()),
@@ -93,10 +93,10 @@ impl BatchTask {
         // 持久化图 → 可执行图 → 真实执行（输出 = sink 结果，非 pass-through）。
         // 注：图中若含 image.output（FileOutput），其 process 为 NotImplemented——
         // 前端图不含输出节点，此限制可接受（见 T2a review）。
-        let mut built = build_graph_from_persisted(&preset.graph, Arc::clone(image), &self.op_registry)
-            .map_err(|e| BatchError::Internal(e.to_string()))?;
+        let mut built =
+            build_graph_from_persisted(&preset.graph, Arc::clone(image), &self.op_registry)
+                .map_err(|e| BatchError::Internal(e.to_string()))?;
         let cancel = crate::CancelToken::new();
-        execute_built_graph(&mut built, &cancel)
-            .map_err(|e| BatchError::Internal(e.to_string()))
+        execute_built_graph(&mut built, &cancel).map_err(|e| BatchError::Internal(e.to_string()))
     }
 }

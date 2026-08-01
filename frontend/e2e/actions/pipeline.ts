@@ -192,8 +192,9 @@ export async function paramValue(page: Page, key: string): Promise<string | null
 
 /**
  * 执行当前管道。真实入口：无执行按钮（产品差距，见 report）——
- * 经 __stores 调用 store.execute()（与后端 pipeline_execute 真实交互）；
- * 自检：pipeline-status 文本 → Completed（后端 mock 100ms 后 ok）。
+ * 经 __stores 调用 store.execute()（与后端 pipeline_execute 真实交互，
+ * 解码/图恢复/执行/渲染缓存全链路真实执行）；
+ * 自检：pipeline-status 文本 → Completed（pipeline_execute 完成后置 done）。
  */
 export async function executePipeline(page: Page): Promise<void> {
   await ensureDevelop(page);
