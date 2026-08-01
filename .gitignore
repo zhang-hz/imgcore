@@ -6,3 +6,6 @@ Cargo.lock.bak
 /vcpkg_installed/
 .superpowers/sdd/
 docs/.vitepress/dist/
+
+# Claude worktrees（独立 git 仓库，绝不应被外层仓库跟踪）
+.claude/worktrees/
