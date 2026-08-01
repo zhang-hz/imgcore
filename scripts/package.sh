@@ -19,7 +19,14 @@ ARCHIVE_DIR="release/imgcore-$VERSION-linux-x64"
 rm -rf "$ARCHIVE_DIR"
 mkdir -p "$ARCHIVE_DIR/icons"
 cp target/release/imgcore-tui "$ARCHIVE_DIR/imgcore"
-cp README.md LICENSE "$ARCHIVE_DIR/" 2>/dev/null || echo "⚠️ README/LICENSE 缺失（跳过）"
+cp README.md "$ARCHIVE_DIR/" 2>/dev/null || echo "⚠️ README 缺失（跳过）"
+# LICENSE 为发布契约项（workspace 声明 MIT OR Apache-2.0，仓库提供 MIT）：
+# 缺失即构建失败，禁止带病发布。
+cp LICENSE "$ARCHIVE_DIR/" || {
+  echo "❌ LICENSE 缺失——发布包契约要求包含 LICENSE（仓库根，MIT）。"
+  echo "   产品决策：MIT OR Apache-2.0（Cargo.toml license 字段），仓库提供 MIT 文本。"
+  exit 1
+}
 cp crates/imgcore-tui/icons/icon.png "$ARCHIVE_DIR/icons/" 2>/dev/null || echo "⚠️ icon 缺失（跳过）"
 
 # 4. 打包
