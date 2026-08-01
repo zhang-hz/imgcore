@@ -160,7 +160,9 @@ export const useAppStore = create<AppState>()(
           return {
             selectedFileIds: next,
             selectedFileId: wasPresent ? (next.values().next().value ?? null) : id,
-            activeFileId: id,
+            // 取消选择时活动文件跟随剩余选中集（无选中则 null），
+            // 避免活动文件指向已被取消选择的文件
+            activeFileId: wasPresent ? (next.values().next().value ?? null) : id,
             mode: 'develop',
           };
         }
