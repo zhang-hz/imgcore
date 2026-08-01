@@ -21,7 +21,7 @@ pub mod batch {
 /// pipeline 执行状态（真实来源，替换硬编码 idle）。
 #[derive(Debug, Clone, Default)]
 pub struct PipelineRunState {
-    pub state: String,                        // "idle" | "running" | "done" | "error"
+    pub state: String, // "idle" | "running" | "done" | "error"
     pub execution_id: Option<Uuid>,
     pub started_at: Option<i64>,
     pub finished_at: Option<i64>,
@@ -66,20 +66,8 @@ impl AppStateHandle {
         let batch_scheduler = BatchScheduler::new(Arc::clone(&registry));
         let mut op_registry = OpRegistry::new();
         register_all(&mut op_registry);
-        // 旧数据兼容别名（spec §17：仅 4 个有真实对应的旧 id）
-        for (alias, base_id) in [
-            ("builtin:exposure", "image.exposure"),
-            ("builtin:tone_curve", "image.tone_curve"),
-            ("builtin:raw_input", "image.input"),
-            ("builtin:colorspace", "image.color_space"),
-        ] {
-            if let Some(op) = op_registry.get(base_id) {
-                let clone = op.clone_box();
-                // clone_box 后 id 仍为 base_id（算子 id() 返回构造时字符串）——
-                // 别名通过包装层解析（见 T2a resolve_op_id），此处不注册重复 id
-                let _ = (alias, clone);
-            }
-        }
+        // 旧 id 别名不在此注册：由 imgcore_tasks::execution::resolve_op_id
+        // （spec §17）在恢复时统一解析，此处只注册真实算子。
         let op_registry = Arc::new(op_registry);
         Self {
             state: Arc::new(RwLock::new(state)),
