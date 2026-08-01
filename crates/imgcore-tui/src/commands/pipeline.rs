@@ -580,26 +580,14 @@ pub async fn pipeline_execute(
                 let mut ps = handle.pipeline_state.write();
                 ps.state = "done".into();
                 ps.finished_at = Some(now_ms());
-                handle.emit_preview_updated(
-                    &app,
-                    Uuid::nil(),
-                    file_id,
-                    "ok",
-                    Some(path),
-                );
+                handle.emit_preview_updated(&app, Uuid::nil(), file_id, "ok", Some(path));
             }
             Err(e) => {
                 let mut ps = handle.pipeline_state.write();
                 ps.state = "error".into();
                 ps.finished_at = Some(now_ms());
                 ps.error_summary = Some(e.message.clone());
-                handle.emit_preview_updated(
-                    &app,
-                    Uuid::nil(),
-                    file_id,
-                    "error",
-                    None,
-                );
+                handle.emit_preview_updated(&app, Uuid::nil(), file_id, "error", None);
             }
         }
     });

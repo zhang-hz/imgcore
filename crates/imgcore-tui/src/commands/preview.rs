@@ -104,13 +104,7 @@ pub async fn preview_request(
                 let mut ps = handle.pipeline_state.write();
                 ps.state = "done".into();
                 ps.finished_at = Some(crate::commands::pipeline::now_ms());
-                handle.emit_preview_updated(
-                    &app,
-                    Uuid::nil(),
-                    file_id,
-                    "ok",
-                    Some(path),
-                );
+                handle.emit_preview_updated(&app, Uuid::nil(), file_id, "ok", Some(path));
             }
             Err(e) => {
                 if let Ok(mut states) = render_states().lock() {
@@ -123,13 +117,7 @@ pub async fn preview_request(
                 ps.state = "error".into();
                 ps.finished_at = Some(crate::commands::pipeline::now_ms());
                 ps.error_summary = Some(e.message.clone());
-                handle.emit_preview_updated(
-                    &app,
-                    Uuid::nil(),
-                    file_id,
-                    "error",
-                    None,
-                );
+                handle.emit_preview_updated(&app, Uuid::nil(), file_id, "error", None);
             }
         }
     });
