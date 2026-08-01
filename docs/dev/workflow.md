@@ -286,25 +286,19 @@ RUST_LOG=test=debug PROPTEST_VERBOSE=1 cargo test -p imgcore-dag
 
 #### 前端日志
 
-前端日志系统实现为 `src/utils/logger.ts` 中的 `Logger` 类：
+前端日志统一收口于 `useLogStore`（zustand store，`frontend/src/stores/useLogStore.ts`）：
+
+- 后端 `tracing` 日志经日志环 + 桥接任务（`spawn_log_bridge`，200ms 增量）
+  推送为 `app_event`（`{ kind: "log_entry", entry }`），前端映射后入 store 展示。
+- 前端自身日志用 `useLogStore.getState().add({ source: 'frontend', ... })` 记录。
+- 旧 `utils/logger.ts` 及其 `invoke('log_event')` 幽灵命令已退役删除
+  （后端无此 handler，`check-ipc-contract.sh` 白名单同步移除）。
 
 ```typescript
-// 开发环境：输出到浏览器 console
-// 生产环境：通过 Tauri invoke 发送到 Rust 后端
-const logger = new Logger();
-logger.info('文件加载完成', { fileId: 'abc-123', size: 2048 });
-logger.warn('缩略图生成超时', { fileId: 'abc-123' });
-logger.error('DAG 执行失败', { pipelineId: 'p1', error: err.message });
+import { useLogStore } from '../stores/useLogStore';
+
+useLogStore.getState().add({ source: 'frontend', level: 'info', code: 'loaded', message: '文件加载完成' });
 ```
-
-| 方法 | 日志级别 | 开发环境输出 | 生产环境行为 |
-|------|---------|-------------|-------------|
-| `debug()` | DEBUG | `console.debug` | invoke `log_event` |
-| `info()` | INFO | `console.info` | invoke `log_event` |
-| `warn()` | WARN | `console.warn` | invoke `log_event` |
-| `error()` | ERROR | `console.error` | invoke `log_event` |
-
-生产环境中，日志通过 Tauri 命令 `log_event` 发送到 Rust 后端，由 `tracing` 子系统统一处理。
 
 #### 使用 React DevTools
 

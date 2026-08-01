@@ -18,11 +18,9 @@ flowchart TB
         TS --> TA
     end
     subgraph Frontend[前端]
-        Logger["logger.ts<br/>(Logger 类)"]
-        Console["console.*<br/>(开发环境)"]
-        TauriInvoke["invoke('log_event')<br/>(生产环境)"]
-        Logger --> Console
-        Logger --> TauriInvoke
+        LogStore["useLogStore<br/>(zustand 日志 store)"]
+        Bridge["app_event 监听<br/>(api/events.ts)"]
+        LogStore --> Bridge
     end
     subgraph Output[日志输出]
         StdOut["标准输出<br/>(终端)"]
@@ -32,8 +30,8 @@ flowchart TB
 
     TS --> StdOut
     TA --> File
-    TauriInvoke -->|Tauri 命令| TR
-    Console --> WebView
+    Bridge -->|"app_event { kind: log_entry }"| TS
+    LogStore --> WebView
 ```
 
 ### 核心设计原则
@@ -274,122 +272,76 @@ imgcore=info,warn
 
 ## 前端日志
 
-前端日志系统位于 `frontend/src/utils/logger.ts`：
+前端日志统一收口于 `frontend/src/stores/useLogStore.ts`（zustand store）：
 
-```typescript
-type LogLevel = 'DEBUG' | 'INFO' | 'WARN' | 'ERROR';
+- **后端日志**：后端 `tracing` 事件经 `LogBuffer` 日志环 + `spawn_log_bridge`
+  （`crates/imgcore-tui/src/log_buffer.rs`）每 200ms 增量推送为
+  `app_event`（`{ kind: "log_entry", entry }`），前端 `api/events.ts` 收到后
+  snake→camel 映射写入 useLogStore。
+- **前端自身日志**：通过 `useLogStore.getState().add({ source: 'frontend', ... })`
+  记录（如 API 失败、事件告警），与后端条目同流展示。
+- **增量通道**：`batch_progress` / `preview_updated` 事件携带 `logs` 增量
+  （spec §16，与日志桥各自的 drain 游标独立读取同一日志环）。
+- **旧 logger.ts 已退役**：`invoke('log_event')` 无后端 handler，属幽灵命令；
+  已随 legacy 清理删除（`scripts/check-ipc-contract.sh` 白名单同步移除）。
 
-class Logger {
-  private prefix = '[imgcore]';
-
-  async log(level: LogLevel, message: string, meta?: Record<string, unknown>) {
-    if (import.meta.env.DEV) {
-      const fn = level === 'ERROR' ? console.error
-        : level === 'WARN' ? console.warn
-        : level === 'INFO' ? console.info
-        : console.debug;
-      fn(`${this.prefix} ${message}`, meta ?? '');
-      return;
-    }
-    // 生产模式通过 Tauri invoke
-    try {
-      const { invoke } = await import('@tauri-apps/api/core');
-      invoke('log_event', { level, message, meta: meta ?? {} });
-    } catch {
-      // 静默失败
-    }
-  }
-
-  debug(msg: string, meta?: Record<string, unknown>) { this.log('DEBUG', msg, meta); }
-  info(msg: string, meta?: Record<string, unknown>) { this.log('INFO', msg, meta); }
-  warn(msg: string, meta?: Record<string, unknown>) { this.log('WARN', msg, meta); }
-  error(msg: string, meta?: Record<string, unknown>) { this.log('ERROR', msg, meta); }
-}
-
-export const logger = new Logger();
-```
-
-### 双模式设计
+### 数据流
 
 ```mermaid
 flowchart LR
-    subgraph Dev[开发环境<br/>import.meta.env.DEV = true]
-        L1["logger.info('msg', {key: val})"]
-        L1 --> C["console.info('[imgcore] msg', {key: val})"]
-        C --> BW["浏览器 DevTools 控制台"]
+    subgraph Backend[Rust 后端]
+        EV["tracing::info!(code = ..., ...)"]
+        RING["LogBuffer 日志环"]
+        BRIDGE["spawn_log_bridge<br/>200ms drain_since"]
+        EV --> RING --> BRIDGE
     end
-    subgraph Prod[生产环境<br/>import.meta.env.DEV = false]
-        L2["logger.info('msg', {key: val})"]
-        L2 --> INV["invoke('log_event', ...)"]
-        INV --> T["Tauri 命令"]
-        T --> RS["tracing::info!('msg', ...)"]
-        RS --> JSON["JSON 日志文件"]
+    subgraph Frontend[前端]
+        LISTEN["api/events.ts<br/>app_event 监听"]
+        STORE["useLogStore"]
+        UI["LogView / BatchLog"]
+        LISTEN --> STORE --> UI
     end
+    BRIDGE -->|"app_event { kind: log_entry }"| LISTEN
 ```
 
 ### 使用示例
 
 ```typescript
-import { logger } from '../utils/logger';
+import { useLogStore } from '../stores/useLogStore';
 
-// 记录信息事件
-logger.info('文件列表已加载', {
-  count: files.length,
-  source: 'local',
+// 前端自身日志（source: 'frontend'）
+useLogStore.getState().add({
+  source: 'frontend',
+  level: 'info',
+  code: 'files_loaded',
+  message: '文件列表已加载',
 });
 
-// 记录警告
-logger.warn('缩略图生成超时，使用降级显示', {
-  fileId: currentFile.id,
-  timeoutMs: 5000,
-});
-
-// 记录错误
-try {
-  await processPipeline();
-} catch (err) {
-  logger.error('管道处理失败', {
-    pipelineId: pipelineId,
-    error: err instanceof Error ? err.message : String(err),
-  });
-}
+// 批量写入（后端 log_entry 映射后的 camelCase 条目）
+useLogStore.getState().addMany([
+  { ts: Date.now(), source: 'backend', level: 'info', code: 'decode_done', message: 'decode done' },
+]);
 ```
 
-### 静默失败策略
+### 不可用时的行为
 
-生产环境中，如果 Tauri bridge 不可用（如运行在纯浏览器环境而非 Tauri 窗口），`invoke` 调用会静默失败。这确保：
+`api.listen` 失败或 WebDriver 测试环境中无 Tauri 桥时，事件监听静默降级——
+前端逻辑不受日志系统影响（`useLogStore` 仍可记录前端侧条目）。
 
-1. 前端逻辑不受日志系统影响。
-2. 在无 Tauri 的测试环境中不会产生日志错误。
-3. 开发环境（Vite + 浏览器）始终使用 console 输出。
+## 后端日志桥接
 
-## Tauri 日志桥接
+后端日志统一经 `LogBuffer` 日志环输出，两条通道互不消费（各持独立 seq 游标）：
 
-生产环境中，前端通过 Tauri 命令将日志发送到 Rust 后端：
-
-```rust
-// 在 imgcore-tui 的 commands.rs 中
-#[tauri::command]
-fn log_event(level: String, message: String, meta: Option<serde_json::Value>) {
-    let meta = meta.unwrap_or(serde_json::Value::Null);
-    match level.to_uppercase().as_str() {
-        "ERROR" => tracing::error!(target: "frontend", message, ?meta),
-        "WARN"  => tracing::warn!(target: "frontend", message, ?meta),
-        "INFO"  => tracing::info!(target: "frontend", message, ?meta),
-        "DEBUG" => tracing::debug!(target: "frontend", message, ?meta),
-        _       => tracing::trace!(target: "frontend", message, ?meta),
-    }
-}
-```
-
-这样，前端日志和 Rust 后端日志共享相同的管道：
+1. **日志桥**（`spawn_log_bridge`）：每 200ms `drain_since` 增量，推送
+   `app_event`（`{ kind: "log_entry", entry }`）到前端。
+2. **事件增量**：`batch_progress` / `preview_updated` 事件体附带自上一事件
+   以来新落环的日志（spec §16）。
 
 | 归属 | 输出目标 | 格式 |
 |------|---------|------|
-| Rust 后端日志 | JSON 文件 | tracing JSON |
-| 前端日志（开发） | 浏览器控制台 | 纯文本 |
-| 前端日志（生产） | JSON 文件（通过 Tauri） | tracing JSON |
-| 前端日志（测试） | 静默丢弃 | N/A |
+| Rust 后端日志 | JSON 文件（rolling::daily） | tracing JSON |
+| 后端 → 前端 | `app_event`（log_entry / 事件 logs 增量） | serde JSON |
+| 前端自身日志 | useLogStore（同流展示） | LogEntry |
 
 ## 日志文件管理
 
