@@ -106,6 +106,7 @@ export const usePipelineStore = create<PipelineState>()(
       setNodes: (nodes) => { set((s) => { s.nodes = nodes; }); markDirty(); },
       setEdges: (edges) => { set((s) => { s.edges = edges; }); markDirty(); },
       addNode: (op) => {
+        _get().pushUndo();
         const id = `node_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
         const node: PipelineNode = {
           id,
@@ -118,6 +119,7 @@ export const usePipelineStore = create<PipelineState>()(
         return id;
       },
       removeNode: (id) => {
+        _get().pushUndo();
         set((s) => {
           s.nodes = s.nodes.filter((n) => n.id !== id);
           s.edges = s.edges.filter((e) => e.source !== id && e.target !== id);
@@ -126,6 +128,7 @@ export const usePipelineStore = create<PipelineState>()(
         markDirty();
       },
       updateNodeParams: (nodeId, params) => {
+        _get().pushUndo();
         set((s) => {
           const node = s.nodes.find((n) => n.id === nodeId);
           if (node) {
@@ -142,6 +145,7 @@ export const usePipelineStore = create<PipelineState>()(
       },
       setSelectedNode: (id) => set((s) => { s.selectedNodeId = id; s.selectedEdgeId = null; }),
       clearPipeline: () => {
+        _get().pushUndo();
         set((s) => {
           s.nodes = [];
           s.edges = [];
@@ -151,9 +155,15 @@ export const usePipelineStore = create<PipelineState>()(
       },
       setPipelineId: (id) => set((s) => { s.pipelineId = id; }),
       setPipelineName: (name) => { set((s) => { s.pipelineName = name; }); markDirty(); },
+      // B5 修复：pushUndo 现由各 mutating action 在变更前调用（此前无任何调用点，
+      // undo/redo 栈永远为空）。去重守卫：与栈顶快照相同（同一次变更触发的
+      // 多个 action，如 updateNodeParams + setNodeParams 双写）则不重复入栈。
       pushUndo: () =>
         set((s) => {
-          s.undoStack.push({ nodes: structuredClone(_get().nodes), edges: structuredClone(_get().edges) });
+          const snapshot = { nodes: structuredClone(_get().nodes), edges: structuredClone(_get().edges) };
+          const last = s.undoStack.at(-1);
+          if (last && JSON.stringify(last) === JSON.stringify(snapshot)) return;
+          s.undoStack.push(snapshot);
           if (s.undoStack.length > 50) s.undoStack.shift();
           s.redoStack = [];
         }),
@@ -280,6 +290,7 @@ export const usePipelineStore = create<PipelineState>()(
       },
 
       addOpNode: async (opId, pos) => {
+        _get().pushUndo();
         try {
           const node = await pipelineApi.addNode(opId, pos);
           set((s) => { s.nodes.push(node); });
@@ -291,6 +302,7 @@ export const usePipelineStore = create<PipelineState>()(
       },
 
       renameNodeV2: async (id, label) => {
+        _get().pushUndo();
         try {
           await pipelineApi.renameNode(id, label);
           set((s) => {
@@ -318,6 +330,7 @@ export const usePipelineStore = create<PipelineState>()(
       },
 
       duplicateNode: async (id, offset) => {
+        _get().pushUndo();
         try {
           const newNode = await pipelineApi.duplicateNode(id, offset);
           set((s) => { s.nodes.push(newNode); });
@@ -329,6 +342,7 @@ export const usePipelineStore = create<PipelineState>()(
       },
 
       toggleNode: async (id, enabled) => {
+        _get().pushUndo();
         try {
           const newEnabled = enabled ?? !_get().nodes.find((n) => n.id === id)?.enabled;
           await pipelineApi.toggleNode(id, newEnabled ?? false);
@@ -347,6 +361,7 @@ export const usePipelineStore = create<PipelineState>()(
       },
 
       connectNodes: async (src, sPort, tgt, tPort) => {
+        _get().pushUndo();
         try {
           const edgeId = await pipelineApi.connectNodes(src, sPort, tgt, tPort);
           set((s) => {
@@ -370,6 +385,7 @@ export const usePipelineStore = create<PipelineState>()(
       },
 
       disconnectNodes: async (edgeId) => {
+        _get().pushUndo();
         try {
           await pipelineApi.disconnectNodes(edgeId);
           set((s) => { s.edges = s.edges.filter((e) => e.id !== edgeId); });
@@ -381,6 +397,8 @@ export const usePipelineStore = create<PipelineState>()(
       },
 
       setNodeParams: async (nodeId, params) => {
+        // 不在此 pushUndo：ParameterPanel 每次参数变更总是先调 updateNodeParams
+        // （其内已 push），此处再 push 会造成每个 tick 双快照。
         // 1. Update local state immediately (UI responsiveness)
         set((s) => {
           const node = s.nodes.find((n) => n.id === nodeId);
