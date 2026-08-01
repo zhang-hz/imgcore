@@ -163,10 +163,12 @@ describe('10: 后端真实化路径指纹全命中（AND）', () => {
     const src = await page.locator(SEL.previewImg).attr('src');
     expect(src).toBeTruthy();
     await expectPoll(
-      () => page.evaluate(() => {
-        const img = document.querySelector("[data-testid=\"preview-img\"]") as HTMLImageElement | null;
+      // evaluate 回调在页面上下文执行：模块引用（SEL）会被 vitest SSR 转换重写为
+      // __vite_ssr_import_*（页面内不存在）→ 选择器经参数传入（helpers/ui.ts 同模式）
+      () => page.evaluate((sel: string) => {
+        const img = document.querySelector(sel) as HTMLImageElement | null;
         return img ? img.naturalWidth : 0;
-      }),
+      }, SEL.previewImg),
       (w) => (w as number) > 0,
       20_000,
     );
@@ -186,10 +188,11 @@ describe('10: 后端真实化路径指纹全命中（AND）', () => {
       { code: 'batch_started', level: 'info' },
       { code: 'batch_completed', level: 'info' },
     ], before, 15_000);
-    // 每文件指纹证据（4 文件并行：decode/op/encode 各 ≥4）。
+    // 每文件指纹证据（4 文件并行：decode/op/encode/write 各 ≥4）。
     // 条目经日志桥/进度事件双通道异步投递（main.rs 两个独立 drain 游标——
     // 可能迟到或重复）→ 计数用轮询而非一次性快照；
-    // write_done 仅预览路径发射（BatchTask 写盘无日志——产品差距，见 report）
+    // write_done：预览路径（commands/pipeline.rs）与批处理路径
+    // （imgcore-tasks BatchTask，F4 修复）均逐文件发射
     await expectPoll(
       async () => {
         const win = (await readStream()).slice(before);
@@ -198,9 +201,10 @@ describe('10: 后端真实化路径指纹全命中（AND）', () => {
           decode: count('decode_done'),
           op: count('op_process'),
           encode: count('encode_done'),
+          write: count('write_done'),
         };
       },
-      (c) => c.decode >= 4 && c.op >= 4 && c.encode >= 4,
+      (c) => c.decode >= 4 && c.op >= 4 && c.encode >= 4 && c.write >= 4,
       15_000,
     );
     // FP5: 输出文件（后端 cwd 相对——实测 frontend/；.e2e-run / OUTPUT_DIR 兜底）
@@ -256,10 +260,10 @@ describe('10: 后端真实化路径指纹全命中（AND）', () => {
       10_000,
     );
     await expectPoll(
-      () => page.evaluate(() => {
-        const t = document.querySelector("[data-testid=\"toast-item\"]");
+      () => page.evaluate((sel: string) => {
+        const t = document.querySelector(sel);
         return t ? (t.textContent ?? '') : '';
-      }),
+      }, SEL.toastItem),
       (t) => t.includes('Command failed') && t.includes('batch_retry'),
       10_000,
     );
@@ -294,10 +298,10 @@ describe('10: 后端真实化路径指纹全命中（AND）', () => {
     // 同步跑完）；且后端 CancelToken 为一次性（crates/imgcore-tasks/src/batch.rs 的
     // BatchScheduler::run 无 reset）——触发即取消后续所有批次，故套件内不实际触发
     await expectPoll(
-      () => page.evaluate(() => {
-        const el = document.querySelector("[data-testid=\"batch-stop\"]") as HTMLButtonElement | null;
+      () => page.evaluate((sel: string) => {
+        const el = document.querySelector(sel) as HTMLButtonElement | null;
         return el ? el.disabled : null;
-      }),
+      }, SEL.batchStop),
       (v) => v === true,
       10_000,
     );

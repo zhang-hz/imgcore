@@ -3,7 +3,8 @@
 //  - plugin-browser 在 Develop 视图常驻（无 open-plugin-browser 按钮）
 //  - 拖拽 = DataTransfer drop 模拟（React Flow onDrop 真实处理器 → pipeline_add_node IPC）
 //  - 连线 = store.connectNodes（真实 pipeline_connect_nodes IPC，后端 DAG 循环检测）
-//  - undo/redo 按钮存在但 undo 栈无入栈路径（产品差距，见 report）——测试仅断言按钮可用
+//  - undo/redo 为真实行为（B5 修复后 pushUndo 由各 mutating action 在变更前
+//    入栈）：undo 恢复变更前快照（store 重放 + setGraph 同步后端），redo 重放
 import { describe, it, expect } from 'vitest';
 import { page, expectVisible, expectCount, expectText, expectPoll } from '../helpers/session';
 import { importFiles, addNode, selectNode, deleteNode } from '../actions';
@@ -74,12 +75,16 @@ describe('A5: Pipeline Editor DAG', () => {
     expect(flowEdges).toBeGreaterThanOrEqual(1);
   });
 
-  it('undo and redo buttons exist and are clickable', async () => {
+  it('undo removes node, redo restores it (B5 pushUndo wired)', async () => {
     const before = await page.locator(SEL.dagNode).count();
     await addNode(page, 'exposure');
+    await expectCount(page, SEL.dagNode, before + 1);
     await expectVisible(page, SEL.undoButton);
     await expectVisible(page, SEL.redoButton);
+    // undo：恢复 addNode 前快照（pushUndo 由 mutating action 入栈，B5 修复）
     await jsClick(page, SEL.undoButton);
+    await expectCount(page, SEL.dagNode, before);
+    // redo：重放被撤销的变更
     await jsClick(page, SEL.redoButton);
     await expectCount(page, SEL.dagNode, before + 1);
   });
