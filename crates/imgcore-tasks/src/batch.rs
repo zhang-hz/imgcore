@@ -100,7 +100,10 @@ impl BatchScheduler {
 
     /// 已写输出路径快照（取消清理测试用）。
     pub fn written_paths(&self) -> Vec<PathBuf> {
-        self.written.lock().unwrap_or_else(|p| p.into_inner()).clone()
+        self.written
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
     }
 
     /// 清理已写文件（取消时调用；返回删除成功的路径）。
@@ -109,13 +112,21 @@ impl BatchScheduler {
         for p in &paths {
             let _ = std::fs::remove_file(p);
         }
-        self.written.lock().unwrap_or_else(|p| p.into_inner()).clear();
+        self.written
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clear();
         paths
     }
 
     /// Run batch: per-file parallel via rayon, per-layer parallel inside DAG.
     /// 每个文件失败隔离；返回失败文件集 `(file_id, error)`（全成功为空 Vec）；
     /// 取消时清理已写文件并返回 `Err(BatchError::Cancelled)`。
+    ///
+    /// 取消语义为**文件粒度**：取消时正在执行的文件继续跑完（不中途打断），
+    /// 尚未启动的文件不再启动；已写产物由 `cleanup_written` 清理。
+    /// 共享 `CancelToken` 为一次性——run 取消返回前会 `reset()`，
+    /// 保证后续批次不受影响（否则 token 保持已取消，所有后续批次立即失败）。
     pub async fn run(
         &self,
         batch_id: Uuid,
@@ -235,6 +246,9 @@ impl BatchScheduler {
                     "cleaned_files": cleaned_list,
                 }),
             );
+            // 共享 CancelToken 为一次性：复位，否则本批次取消后所有后续批次
+            // 都会立即以 Cancelled 失败（直到应用重启）。
+            self.cancel.reset();
             return Err(BatchError::Cancelled);
         }
 
