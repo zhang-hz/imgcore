@@ -152,6 +152,35 @@ async fn cancel_cleans_written_files() {
 }
 
 #[tokio::test]
+async fn tiff_single_item_batch_succeeds() {
+    // B3 回归：真实 TIFF fixture（IFD0 10 条目、无 DNGVersion tag）单文件批处理。
+    // 修复前 FormatDetector 仅凭 "IFD0 count >= 8" 将其误判为 dng → LibRawReader
+    // 解码失败（libraw error: -2）→ 单文件批次 failed。
+    let manifest = PathBuf::from(std::env!("CARGO_MANIFEST_DIR"));
+    let fixture = manifest
+        .parent()
+        .expect("crates/")
+        .parent()
+        .expect("workspace root")
+        .join("frontend/e2e/fixtures/real/gradient-1920x1080.tiff");
+    assert!(fixture.exists(), "fixture 缺失: {fixture:?}");
+    let dir = std::env::temp_dir().join(format!("imgcore-batch-tiff-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let out = dir.join("out.png");
+    let files = vec![(Uuid::new_v4(), fixture, out.clone())];
+    let scheduler = BatchScheduler::new(real_registry());
+    let failed = scheduler
+        .run(Uuid::new_v4(), Arc::new(exposure_preset()), files.clone())
+        .await
+        .unwrap();
+    assert!(failed.is_empty(), "单文件 TIFF 批处理应成功: {failed:?}");
+    assert!(out.exists(), "输出应落盘: {out:?}");
+    let (img, _) = scheduler.registry.read(&out).await.unwrap();
+    assert_eq!((img.width(), img.height()), (1920, 1080));
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[tokio::test]
 async fn output_pixels_real_math() {
     // exposure +1EV ≈ ×2（8-bit PNG 量化后仍应在 1e-4 内），证明非 pass-through
     let dir = std::env::temp_dir().join(format!("imgcore-batch-math-{}", std::process::id()));
