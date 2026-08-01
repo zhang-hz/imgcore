@@ -218,15 +218,16 @@ export const PreviewView: FunctionComponent = () => {
     <div className={styles.root}>
       <div className={styles.toolbar}>
         <Toolbar size="small">
-          <ToolbarButton icon={<ZoomIn24Regular />} onClick={handleZoomIn} title="Zoom in" />
-          <ToolbarButton icon={<ZoomOut24Regular />} onClick={handleZoomOut} title="Zoom out" />
-          <ToolbarButton icon={<ArrowFit24Regular />} onClick={handleFit} title="Fit to window" />
+          <ToolbarButton icon={<ZoomIn24Regular />} onClick={handleZoomIn} title="Zoom in" data-testid="zoom-in" />
+          <ToolbarButton icon={<ZoomOut24Regular />} onClick={handleZoomOut} title="Zoom out" data-testid="zoom-out" />
+          <ToolbarButton icon={<ArrowFit24Regular />} onClick={handleFit} title="Fit to window" data-testid="zoom-fit" />
           <ToolbarDivider />
           <ToolbarButton
             icon={<ImageMultiple24Regular />}
             onClick={() => setShowBeforeAfter((v) => !v)}
             title="Before/After"
             appearance={showBeforeAfter ? 'primary' : 'subtle'}
+            data-testid="before-after-toggle"
           />
         </Toolbar>
         <div className={styles.spacer} />
