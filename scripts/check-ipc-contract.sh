@@ -11,8 +11,8 @@
 #   - 后端：crates/imgcore-tui/src/main.rs 的 generate_handler![...] 列表。
 #
 # 白名单（有意的、有据可查的前端专用命令）：
-#   log_event — 前端生产日志通道（utils/logger.ts），后端无对应 command；
-#   后端日志改经 app_event（log_entry）桥推送。若后端未来注册 log_event，须从白名单移除。
+#   （当前为空——legacy 幽灵命令 log_event 已随 utils/logger.ts 退役：
+#    前端日志统一走 useLogStore + 后端 app_event（log_entry）桥。）
 #
 # 退出码：0 = 一致；1 = 不一致（或解析失败）。
 set -u
@@ -20,7 +20,7 @@ set -u
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 FRONTEND_SRC="$ROOT_DIR/frontend/src"
 MAIN_RS="$ROOT_DIR/crates/imgcore-tui/src/main.rs"
-ALLOWLIST_FRONTEND_ONLY="log_event"
+ALLOWLIST_FRONTEND_ONLY=""
 
 fail=0
 warn() { echo "WARN: $*"; }
