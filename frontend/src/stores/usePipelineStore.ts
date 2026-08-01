@@ -129,7 +129,13 @@ export const usePipelineStore = create<PipelineState>()(
         set((s) => {
           const node = s.nodes.find((n) => n.id === nodeId);
           if (node) {
-            node.data.params = { ...node.data.params, ...params };
+            // 后端 PersistedNode 无 data 字段（与 PipelineEditor/ParameterPanel 同契约修复）：
+            // 顶层 params 为主，data 仅作旧形态回退
+            if (node.data) {
+              node.data.params = { ...node.data.params, ...params };
+            } else {
+              node.params = { ...(node.params ?? {}), ...params };
+            }
           }
         });
         markDirty();

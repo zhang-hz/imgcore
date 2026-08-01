@@ -11,7 +11,9 @@ const useStyles = makeStyles({
   root: {
     display: 'flex',
     flexDirection: 'column',
-    height: '100%',
+    // 修复（E2E 实测）：height:100% 会让进度面板占满中心栏，BatchLog 永久 0 高度
+    // （进度面板应随内容自适应，日志区占剩余空间）
+    flex: '0 0 auto',
     overflow: 'hidden',
   },
   header: {

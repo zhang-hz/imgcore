@@ -14,6 +14,7 @@ import {
 import '@xyflow/react/dist/style.css';
 import { makeStyles, mergeClasses, shorthands } from '@fluentui/react-components';
 import { usePipelineStore } from '../../stores/usePipelineStore';
+import type { PipelineNode } from '../../types/pipeline';
 import { DagNode, type DagNodeData } from './DagNode';
 import { DagEdge } from './DagEdge';
 import { useToastStore } from '../../stores/useToastStore';
@@ -70,21 +71,25 @@ export function PipelineEditor() {
   const moveNode = usePipelineStore((s) => s.moveNode);
 
   // Convert store nodes to ReactFlow format
-  const [nodes, setNodes, onNodesChange] = useNodesState(
-    storeNodes.map((n) => ({
-      id: n.id,
-      type: 'dagNode',
-      position: n.position,
-      data: {
-        ...n.data,
-        op_id: n.op_id ?? n.data.opId,
-        label: n.label ?? n.data.label,
-        enabled: n.enabled ?? n.data.enabled,
-        params: n.params ?? n.data.params,
-        state: n.state,
-      } as unknown as DagNodeData,
-    })) as Node[],
-  );
+  // 注意：后端 PersistedNode 无 data 字段（op_id/label/enabled/params 为顶层），
+  // 旧代码 `n.label ?? n.data.label` 在 label 为 null 时解引用 undefined.data 抛
+  // TypeError（打包应用实测：添加节点后 Develop 视图整体被 ErrorBoundary 兜底）——
+  // 统一改可选链（data 可能不存在，标签等以顶层字段为准）。
+  const toFlowNode = (n: PipelineNode): Node => ({
+    id: n.id,
+    type: 'dagNode',
+    position: n.position,
+    data: {
+      ...n.data,
+      op_id: n.op_id ?? n.data?.opId,
+      label: n.label ?? n.data?.label,
+      enabled: n.enabled ?? n.data?.enabled,
+      params: n.params ?? n.data?.params,
+      state: n.state,
+    } as unknown as DagNodeData,
+  });
+
+  const [nodes, setNodes, onNodesChange] = useNodesState(storeNodes.map(toFlowNode) as Node[]);
   const [edges, setEdges, onEdgesChange] = useEdgesState(
     storeEdges.map((e) => ({
       id: e.id,
@@ -100,21 +105,7 @@ export function PipelineEditor() {
   // Sync store -> ReactFlow when store changes externally
   useEffect(() => {
     if (isDraggingRef.current) return;
-    setNodes(
-      storeNodes.map((n) => ({
-        id: n.id,
-        type: 'dagNode',
-        position: n.position,
-        data: {
-          ...n.data,
-          op_id: n.op_id ?? n.data.opId,
-          label: n.label ?? n.data.label,
-          enabled: n.enabled ?? n.data.enabled,
-          params: n.params ?? n.data.params,
-          state: n.state,
-        } as unknown as DagNodeData,
-      })) as Node[],
-    );
+    setNodes(storeNodes.map(toFlowNode) as Node[]);
     setEdges(
       storeEdges.map((e) => ({
         id: e.id,

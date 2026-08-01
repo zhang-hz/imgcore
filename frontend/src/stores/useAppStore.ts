@@ -4,6 +4,9 @@ import type { FileEntry, FileGroup, AppMode } from '../types/image';
 import { filesApi } from '../api/files';
 import { groupsApi } from '../api/groups';
 import { systemApi } from '../api/system';
+// 延迟引用（仅运行时使用，避免与 usePipelineStore 的循环导入在模块求值期互相访问）
+import { useBatchStore } from './useBatchStore';
+import { usePipelineStore } from './usePipelineStore';
 
 export interface AppState {
   // --- V1 properties (kept for backward compatibility) ---
@@ -191,8 +194,16 @@ export const useAppStore = create<AppState>()(
     sendToBatch: () => {
       const { selectedFileIds } = get();
       if (selectedFileIds.size > 0) {
+        const fileIds = Array.from(selectedFileIds);
+        // 修复（E2E task-11-part2 实测）：事件在 BatchView 挂载前派发即丢失
+        // （BatchQueue 的 imgcore:send-to-batch 监听器此时尚未注册 → 批处理永不启动）。
+        // 改为直接调用 batch store 启动（真实批处理入口），事件保留仅供兼容。
+        useBatchStore.getState().startBatchV2(
+          usePipelineStore.getState().pipelineId ?? '',
+          fileIds,
+        ).catch(() => { /* 失败由 ApiClient toast 提示 */ });
         window.dispatchEvent(new CustomEvent('imgcore:send-to-batch', {
-          detail: { fileIds: Array.from(selectedFileIds) },
+          detail: { fileIds },
         }));
         set({ mode: 'batch' });
       }

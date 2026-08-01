@@ -79,8 +79,9 @@ export function App() {
     });
     setupEventListeners();
 
-    // E2E 测试钩子：暴露 store 供 Playwright spec 访问
-    window.__stores = { useLogStore, useToastStore };
+    // E2E 测试钩子：暴露 store 供 E2E spec 访问（WebDriver 无法注入函数，
+    // 测试经 window.__stores 驱动 store 刷新（files_add 后 loadFiles））
+    window.__stores = { useLogStore, useToastStore, useAppStore, usePipelineStore };
 
     return () => {
       teardownEventListeners();
