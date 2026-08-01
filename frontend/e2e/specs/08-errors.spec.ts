@@ -52,10 +52,9 @@ describe('C6+D1+D2: Error handling, recovery, and edge cases', () => {
     expect((stream as Array<{ code?: string }>).some((e) => e.code === 'invoke_error')).toBe(true);
   });
 
-  it('pipeline cyclic connection is accepted at connect time (no cycle check)', async () => {
-    // 真实行为（探针/后端确认）：pipeline_connect_nodes 仅查节点存在与重复边，
-    // 不执行 DAG 循环检测（imgcore-dag::Graph::connect 有 Cycle 检查但命令未使用，
-    // 产品差距见 report）——断言三连均成功且边渲染
+  it('pipeline cyclic connection is rejected at connect time (backend cycle check)', async () => {
+    // 产品 bug B4 修复后（pipeline_connect_nodes 落边前 Kahn 环检测）：
+    // a→b、b→c 成功；c→a 成环被后端拒绝（cycle_detected）→ ApiClient 失败
     await addNode(page, 'exposure');
     await addNode(page, 'tone-curve');
     await addNode(page, 'levels');
@@ -84,13 +83,20 @@ describe('C6+D1+D2: Error handling, recovery, and edge cases', () => {
       }
       return out.join(',');
     });
-    expect(results).toBe('ok,ok,ok');
-    // 三条边均渲染（React Flow 真实 DOM）
+    expect(results).toBe('ok,ok,rejected');
+    // 仅两条边渲染（成环的第三条被拒绝，React Flow 真实 DOM）
     await expectPoll(
       () => page.evaluate(() => document.querySelectorAll(".react-flow__edge").length),
-      (n) => n >= 3,
+      (n) => n === 2,
       10_000,
     );
+    // 拒绝经 ApiClient 失败链路 → 流内出现 invoke_error
+    const stream = await expectPoll(
+      () => page.evaluate(() => (window as unknown as { __E2E_LOG_STREAM?: Array<{ code?: string }> }).__E2E_LOG_STREAM ?? []),
+      (s) => (s as Array<{ code?: string }>).some((e) => e.code === 'invoke_error'),
+      10_000,
+    );
+    expect((stream as Array<{ code?: string }>).some((e) => e.code === 'invoke_error')).toBe(true);
   });
 
   it('app recovers after error: subsequent operations work', async () => {

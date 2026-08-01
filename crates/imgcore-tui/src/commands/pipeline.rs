@@ -268,6 +268,13 @@ pub async fn pipeline_connect_nodes(
         if pipeline.edges.iter().any(|e| e.src == source_node && e.dst == target_node && e.src_port == source_port && e.dst_port == target_port) {
             return Err(api_err!("duplicate_edge", "edge already exists"));
         }
+        // B4：落边前做 DAG 环检测（Kahn）；成环则拒绝并返回 cycle_detected。
+        if pipeline.would_create_cycle(source_node, target_node) {
+            return Err(api_err!(
+                "cycle_detected",
+                format!("edge {} -> {} would create a cycle", source_node, target_node)
+            ));
+        }
 
         let edge_id = Uuid::new_v4();
         pipeline.edges.push(imgcore_dag::persistence::PersistedEdge {
