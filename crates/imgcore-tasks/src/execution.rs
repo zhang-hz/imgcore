@@ -91,8 +91,14 @@ pub fn build_graph_from_persisted(
             None => return Err(GraphBuildError::OperatorNotFound(node.op_id.clone())),
         };
         let mut op_clone = op.clone_box();
-        op_clone.set_params(node.params.clone())
-            .map_err(|e| GraphBuildError::ParamError { node: node.id, message: e.to_string() })?;
+        op_clone
+            .set_params(node.params.clone())
+            .map_err(|e| GraphBuildError::ParamError {
+                node: node.id,
+                message: e.to_string(),
+            })?;
+        tracing::info!(code = "params_applied", node_id = %node.id, op_id = %node.op_id,
+            "params applied");
         let nid = graph.add_node(op_clone);
         id_map.insert(node.id, nid);
     }
@@ -108,7 +114,8 @@ pub fn build_graph_from_persisted(
     for edge in &persisted.edges {
         match (id_map.get(&edge.src), id_map.get(&edge.dst)) {
             (Some(s), Some(d)) => {
-                graph.connect(*s, 0, *d, 0)
+                graph
+                    .connect(*s, 0, *d, 0)
                     .map_err(|e| GraphBuildError::GraphExec(e.to_string()))?;
                 *in_degree.entry(*d).or_insert(0) += 1;
                 *out_degree.entry(*s).or_insert(0) += 1;
@@ -120,7 +127,10 @@ pub fn build_graph_from_persisted(
                     tracing::warn!(code = "edge_skipped", src = %edge.src, dst = %edge.dst,
                         "edge touching skipped node dropped");
                 } else {
-                    return Err(GraphBuildError::MissingEdgeNode { src: edge.src, dst: edge.dst });
+                    return Err(GraphBuildError::MissingEdgeNode {
+                        src: edge.src,
+                        dst: edge.dst,
+                    });
                 }
             }
         }
@@ -129,9 +139,10 @@ pub fn build_graph_from_persisted(
     // 3. 缺 input 注入 MemoryInput，并连接到所有入度为 0 的节点（数据源）。
     //    注入的 input 无 PersistedNode 对应——不入 id_map（前端图无 input 节点，
     //    不会有 edge 引用它；否则报 MissingEdgeNode，符合缺节点语义）。
-    let has_input = persisted.nodes.iter().any(|n| {
-        resolve_op_id(&n.op_id) == Some("image.input") && n.enabled
-    });
+    let has_input = persisted
+        .nodes
+        .iter()
+        .any(|n| resolve_op_id(&n.op_id) == Some("image.input") && n.enabled);
     let mut injected_input: Option<NodeId> = None;
     if !has_input {
         let op = MemoryInput::new("injected_input", input);
@@ -154,7 +165,8 @@ pub fn build_graph_from_persisted(
             .filter(|n| !in_degree.contains_key(n))
             .collect();
         for s in sources {
-            graph.connect(in_nid, 0, s, 0)
+            graph
+                .connect(in_nid, 0, s, 0)
                 .map_err(|e| GraphBuildError::GraphExec(e.to_string()))?;
         }
     }
@@ -167,16 +179,26 @@ pub fn build_graph_from_persisted(
         // 退化情形：图中没有节点（全 disabled 或空图）——input 直连 output，
         // 保证 execute 仍可产出结果。
         if let Some(in_nid) = injected_input {
-            graph.connect(in_nid, 0, output_nid, 0)
+            graph
+                .connect(in_nid, 0, output_nid, 0)
                 .map_err(|e| GraphBuildError::GraphExec(e.to_string()))?;
         }
     } else {
         for s in sinks {
-            graph.connect(s, 0, output_nid, 0)
+            graph
+                .connect(s, 0, output_nid, 0)
                 .map_err(|e| GraphBuildError::GraphExec(e.to_string()))?;
         }
     }
 
+    tracing::info!(
+        code = "graph_build",
+        node_count = graph.node_count(),
+        edge_count = graph.edge_count(),
+        injected_input = injected_input.is_some(),
+        injected_output = true,
+        "graph built from persisted"
+    );
     Ok(BuiltGraph { graph, output })
 }
 
@@ -185,12 +207,26 @@ pub fn execute_built_graph(
     cancel: &CancelToken,
 ) -> Result<Arc<ImageF32>, GraphBuildError> {
     let t0 = std::time::Instant::now();
-    tracing::info!(code = "evaluate_start", node_count = built.graph.node_count(),
-        "graph evaluation started");
-    execute_layer_parallel(&mut built.graph, cancel)
-        .map_err(|e| GraphBuildError::GraphExec(e.to_string()))?;
-    tracing::info!(code = "evaluate_done", duration_ms = t0.elapsed().as_millis() as u64,
-        "graph evaluation finished");
-    built.output.last()
-        .ok_or_else(|| GraphBuildError::GraphExec("no output produced".into()))
+    tracing::info!(
+        code = "evaluate_start",
+        node_count = built.graph.node_count(),
+        "graph evaluation started"
+    );
+    execute_layer_parallel(&mut built.graph, cancel).map_err(|e| {
+        tracing::error!(code = "evaluate_error", error = %e, "graph evaluation failed");
+        GraphBuildError::GraphExec(e.to_string())
+    })?;
+    tracing::info!(
+        code = "evaluate_done",
+        duration_ms = t0.elapsed().as_millis() as u64,
+        "graph evaluation finished"
+    );
+    built.output.last().ok_or_else(|| {
+        tracing::error!(
+            code = "evaluate_error",
+            error = "no output produced",
+            "graph evaluation failed"
+        );
+        GraphBuildError::GraphExec("no output produced".into())
+    })
 }
