@@ -1,3 +1,0 @@
-{"type":"server-started","port":57791,"host":"127.0.0.1","url_host":"localhost","url":"http://localhost:57791/?key=92fbe7b2c368937cff3777cf77805b7f3febbf19fe509882d3633c4d6c28de3a","screen_dir":"/home/gmw/Code/PhotoPipeline/.superpowers/brainstorm/1628481-1784472999/content","state_dir":"/home/gmw/Code/PhotoPipeline/.superpowers/brainstorm/1628481-1784472999/state","idle_timeout_ms":14400000}
-{"type":"screen-added","file":"/home/gmw/Code/PhotoPipeline/.superpowers/brainstorm/1628481-1784472999/content/main-layout.html"}
-{"type":"server-stopped","reason":"idle timeout"}
