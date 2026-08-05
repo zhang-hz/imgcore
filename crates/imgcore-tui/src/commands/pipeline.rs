@@ -816,9 +816,10 @@ pub async fn pipeline_execute(
     // 2. 并发守卫（audit P0-E-5）：写锁内原子检查 state == running → 拒绝并发
     begin_pipeline_execution(&wrapper.0, execution_id)
         .map_err(|m| api_err!("pipeline_busy", m))?;
-    // 取消令牌注册（与 preview 共用注册表：新 preview_request 取代本执行时可取消它；
+    // 取消令牌注册（与 preview 共用注册表；条目类型为 Execute——取代逻辑
+    // 仅对 Preview 成立，在途 execute 不被新 preview_request 静默取消；
     // 完成回调凭同一令牌的克隆判定取消语义）
-    crate::commands::preview::register_render_cancel(execution_id, cancel.clone());
+    crate::commands::preview::register_render_cancel(execution_id, cancel.clone(), crate::commands::preview::RenderKind::Execute);
 
     // 3. 事件：recomputing（spec §16——事件体附带自上次 preview 事件以来
     //    新落环的日志增量；实现：AppStateHandle::emit_preview_updated 与

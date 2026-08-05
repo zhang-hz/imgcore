@@ -12,11 +12,17 @@ use uuid::Uuid;
 
 static RENDER_STATES: OnceLock<std::sync::Mutex<HashMap<Uuid, PreviewStatus>>> = OnceLock::new();
 
-/// 渲染取消令牌注册表（preview_request 与 pipeline_execute 共用）：
-/// preview_cancel / 新 preview_request 据此置位取消信号（audit P0-E-3）。
-/// 令牌为共享 Arc<AtomicBool>——注册表内的克隆与渲染任务持有的克隆指向
-/// 同一标志，置位即被渲染链各层与算子内检查感知。
-static RENDER_CANCELS: OnceLock<std::sync::Mutex<HashMap<Uuid, CancelToken>>> = OnceLock::new();
+/// 渲染取消令牌注册表（preview_request 与 pipeline_execute 共用）。
+/// 条目携带任务类型：新 preview_request 的取代逻辑仅取消 Preview 类型
+/// （audit 2026-08-03 medium——preview 不得静默取消在途 pipeline_execute）。
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum RenderKind {
+    Preview,
+    Execute,
+}
+
+static RENDER_CANCELS: OnceLock<std::sync::Mutex<HashMap<Uuid, (CancelToken, RenderKind)>>> =
+    OnceLock::new();
 
 /// 渲染条目容量上限（防御性封顶；正常路径每次新请求即清空旧条目）。
 const RENDER_ENTRY_CAP: usize = 64;
@@ -25,7 +31,7 @@ fn render_states() -> &'static std::sync::Mutex<HashMap<Uuid, PreviewStatus>> {
     RENDER_STATES.get_or_init(|| std::sync::Mutex::new(HashMap::new()))
 }
 
-fn render_cancels() -> &'static std::sync::Mutex<HashMap<Uuid, CancelToken>> {
+fn render_cancels() -> &'static std::sync::Mutex<HashMap<Uuid, (CancelToken, RenderKind)>> {
     RENDER_CANCELS.get_or_init(|| std::sync::Mutex::new(HashMap::new()))
 }
 
@@ -60,10 +66,10 @@ pub(crate) fn resolve_preview_pipeline(
     }
 }
 
-/// 注册渲染的取消令牌（pipeline_execute 亦注册——新 preview_request 取代它时可取消）。
-pub(crate) fn register_render_cancel(render_id: Uuid, cancel: CancelToken) {
+/// 注册渲染的取消令牌（pipeline_execute 亦注册——但取代逻辑按类型隔离）。
+pub(crate) fn register_render_cancel(render_id: Uuid, cancel: CancelToken, kind: RenderKind) {
     if let Ok(mut cancels) = render_cancels().lock() {
-        cancels.insert(render_id, cancel);
+        cancels.insert(render_id, (cancel, kind));
     }
 }
 
@@ -74,14 +80,28 @@ pub(crate) fn unregister_render_cancel(render_id: Uuid) {
     }
 }
 
-/// 取代旧渲染：置位旧执行（若在注册表中）的取消信号。
-/// 旧任务完成回调将因取消信号或 execution_id 失配而静默（audit P0-E-3/4）。
+/// 取代判定（audit 2026-08-03 medium）：仅当前渲染为 Preview 类型时
+/// 才可被新 preview_request 取代——Execute 类型条目不受影响。
+fn is_supersedable(
+    cancels: &HashMap<Uuid, (CancelToken, RenderKind)>,
+    current_id: Option<Uuid>,
+) -> bool {
+    matches!(
+        current_id.and_then(|id| cancels.get(&id).map(|(_, kind)| kind)),
+        Some(RenderKind::Preview)
+    )
+}
+
+/// 取代旧渲染：置位旧 Preview 渲染（若在注册表中）的取消信号。
+/// 在途 pipeline_execute 不被取代——完成回调正常写状态并 emit。
 fn supersede_current_render(handle: &AppStateHandle) {
     let old_id = handle.pipeline_state.read().execution_id;
     if let Some(old_id) = old_id {
         if let Ok(cancels) = render_cancels().lock() {
-            if let Some(token) = cancels.get(&old_id) {
-                token.cancel();
+            if is_supersedable(&cancels, Some(old_id)) {
+                if let Some((token, _)) = cancels.get(&old_id) {
+                    token.cancel();
+                }
             }
         }
     }
@@ -115,7 +135,7 @@ pub(crate) fn preview_start_render(
         let mut cancels = render_cancels()
             .lock()
             .map_err(|e| format!("render cancels lock poisoned: {e}"))?;
-        cancels.insert(render_id, cancel.clone());
+        cancels.insert(render_id, (cancel.clone(), RenderKind::Preview));
         while cancels.len() > RENDER_ENTRY_CAP {
             if let Some(k) = cancels.keys().next().copied() {
                 cancels.remove(&k);
@@ -145,7 +165,7 @@ pub(crate) fn preview_start_render(
 pub(crate) fn cancel_render(handle: &AppStateHandle, render_id: Uuid) -> Result<bool, String> {
     let mut found = false;
     if let Ok(mut cancels) = render_cancels().lock() {
-        if let Some(token) = cancels.get_mut(&render_id) {
+        if let Some((token, _)) = cancels.get_mut(&render_id) {
             token.cancel();
             found = true;
         }
@@ -558,5 +578,24 @@ mod tests {
         let states = render_states().lock().unwrap();
         assert!(states.get(&old_id).is_none());
         assert!(states.get(&new_id).is_some());
+    }
+
+    /// audit 2026-08-03 medium：新 preview_request 不得静默取消在途
+    /// pipeline_execute——取代判定仅对 Preview 类型成立。
+    #[test]
+    fn supersede_only_cancels_preview_kind() {
+        let exec_id = Uuid::new_v4();
+        let preview_id = Uuid::new_v4();
+        let mut cancels: HashMap<Uuid, (CancelToken, RenderKind)> = HashMap::new();
+        cancels.insert(exec_id, (CancelToken::new(), RenderKind::Execute));
+        cancels.insert(preview_id, (CancelToken::new(), RenderKind::Preview));
+
+        // 当前执行为 Execute → 不可取代
+        assert!(!is_supersedable(&cancels, Some(exec_id)));
+        // 当前执行为 Preview → 可取代
+        assert!(is_supersedable(&cancels, Some(preview_id)));
+        // 未知 id / 无当前执行 → 不可取代
+        assert!(!is_supersedable(&cancels, Some(Uuid::new_v4())));
+        assert!(!is_supersedable(&cancels, None));
     }
 }
