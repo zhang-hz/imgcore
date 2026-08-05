@@ -19,11 +19,17 @@ describe('A6+B1: Parameter panel', () => {
 
     // audit 2026-08-03 high#3/4/5 回归：参数修改 → preview_request 触发，
     // 且不携带 pipelineId（后端走 active_pipeline）。可观测面：triggerPreview
-    // 本地置 pipelineState='computing'。
-    const ps = await page.evaluate(() => {
-      const s = (window as any).__stores?.usePipelineStore?.getState();
-      return { pipelineState: s?.pipelineState, pipelineId: s?.pipelineId };
-    });
+    // 本地置 pipelineState='computing'。轮询等待防抖 flush 完成，避免
+    // 一次性快照在 flush 前读到 'idle' 的竞态。
+    const ps = await expectPoll(
+      () =>
+        page.evaluate(() => {
+          const s = (window as any).__stores?.usePipelineStore?.getState();
+          return { pipelineState: s?.pipelineState, pipelineId: s?.pipelineId };
+        }),
+      (p) => p.pipelineState === 'computing',
+      10_000,
+    );
     expect(ps.pipelineId).toBeNull();
     expect(ps.pipelineState).toBe('computing');
   });
