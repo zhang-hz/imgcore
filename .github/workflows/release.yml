@@ -28,6 +28,9 @@ jobs:
         # 构建需在该目录执行；产物落在 workspace 根 target/。
         run: cargo install tauri-cli --locked
       - name: Build Tauri release bundle
+        # beforeBuildCommand 经 --prefix 指向 frontend/（tauri-cli v2 以
+        # tauri.conf.json 所在目录为 cwd 执行，此处即 crates/imgcore-tui，
+        # 无 package.json——audit 2026-08-03 high#8 修复为 npm --prefix）
         working-directory: ./crates/imgcore-tui
         run: cargo tauri build --features tauri-backend
       - name: Upload release artifacts
