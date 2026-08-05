@@ -1,6 +1,5 @@
 use imgcore_buffer::SharedImage;
 use imgcore_ops_sdk::ImageOp;
-use serde::Serialize;
 use serde_json::Value;
 
 use crate::graph::NodeId;
@@ -9,17 +8,18 @@ use crate::graph::NodeId;
 ///
 /// Holds the `ImageOp` instance, dirty/cache state, and the last known good
 /// parameter snapshot for undo/redo support.
-#[derive(Serialize)]
+///
+/// 注意（audit F20）：不可序列化——`op`（算子实例）与 `cached`（图像缓存）
+/// 无法序列化，且持久化统一走 [`crate::persistence::PersistedGraph`]。
+/// `last_good_params` 由 `Scheduler::process_node` 在每次成功求值后写入。
 pub struct NodeDescriptor {
     /// Unique identifier of this node within the graph.
     pub id: NodeId,
     /// The image processing operation this node performs.
-    #[serde(skip)]
     pub op: Box<dyn ImageOp>,
     /// Whether this node needs re-evaluation (dirty flag).
     pub dirty: bool,
     /// Cached output images from the last evaluation.
-    #[serde(skip)]
     pub cached: Option<Vec<SharedImage>>,
     /// Snapshot of parameters from the last successful evaluation.
     pub last_good_params: Option<Value>,

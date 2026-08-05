@@ -44,8 +44,11 @@ export function GalleryGrid() {
     gridTemplateColumns: `repeat(${columnCount}, 1fr)`,
   }), [columnCount]);
 
-  // Resize observer for auto column count
+  // Resize observer for auto column count。
+  // F01：空库时容器未挂载（early return 在 observer 建立之前），observer 永不
+  // 建立、列数冻结为 4——依赖 files.length，首次非空后重新 attach
   useEffect(() => {
+    if (files.length === 0) return;
     const node = containerRef.current;
     if (!node) return;
     const observer = new ResizeObserver((entries) => {
@@ -56,7 +59,7 @@ export function GalleryGrid() {
     observer.observe(node);
     setColumnCount(calcColumnCount(node.clientWidth));
     return () => observer.disconnect();
-  }, []);
+  }, [files.length]);
 
   if (files.length === 0) {
     return <div className={styles.empty}>Import images to get started</div>;

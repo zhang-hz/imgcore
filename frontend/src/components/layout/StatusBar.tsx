@@ -1,6 +1,8 @@
+import { useEffect, useState } from 'react';
 import { makeStyles } from '@fluentui/react-components';
 import { useAppStore } from '../../stores/useAppStore';
 import { usePipelineStore } from '../../stores/usePipelineStore';
+import { useBatchStore } from '../../stores/useBatchStore';
 import type { AppMode } from '../../types/image';
 
 const useStyles = makeStyles({
@@ -73,7 +75,26 @@ export function StatusBar() {
   const files = useAppStore((s) => s.files);
   const selectedFileIds = useAppStore((s) => s.selectedFileIds);
   const systemInfo = useAppStore((s) => s.systemInfo);
+  const activeFileId = useAppStore((s) => s.activeFileId);
   const pipelineState = usePipelineStore((s) => s.pipelineState);
+  // F31：Batch 模式队列数（useBatchStore 现有 queue 接口）
+  const batchQueueLength = useBatchStore((s) => s.queue.length);
+  // F31：Develop 模式缩放比——PreviewView 经 imgcore:preview-zoom 事件同步
+  const [previewZoom, setPreviewZoom] = useState<number | null>(null);
+
+  useEffect(() => {
+    const onZoom = (e: Event) => {
+      const detail = (e as CustomEvent<{ zoom: number }>).detail;
+      if (detail && typeof detail.zoom === 'number') setPreviewZoom(detail.zoom);
+    };
+    window.addEventListener('imgcore:preview-zoom', onZoom);
+    return () => window.removeEventListener('imgcore:preview-zoom', onZoom);
+  }, []);
+
+  // F31：色彩空间/位深来自当前图像元数据（files_list 的 image_info；无数据显示 —）
+  const activeFile = files.find((f) => f.id === activeFileId);
+  const colorSpace = activeFile?.image_info?.color_space ?? null;
+  const bitDepth = activeFile?.image_info?.bit_depth ?? null;
 
   const tag = MODE_TAGS[mode];
   const statusLabel = STATUS_LABELS[pipelineState] ?? 'Idle';
@@ -113,9 +134,22 @@ export function StatusBar() {
         {mode === 'develop' && (
           <>
             <span className={styles.separator}>|</span>
-            <span>sRGB</span>
+            {/* F31：真实元数据（无数据时显示 —） */}
+            <span data-testid="status-color-space">{colorSpace ?? '—'}</span>
             <span className={styles.separator}>|</span>
-            <span>32-bit</span>
+            <span data-testid="status-bit-depth">{bitDepth != null ? `${bitDepth}-bit` : '—'}</span>
+            {previewZoom != null && (
+              <>
+                <span className={styles.separator}>|</span>
+                <span data-testid="status-zoom">{Math.round(previewZoom * 100)}%</span>
+              </>
+            )}
+          </>
+        )}
+        {mode === 'batch' && (
+          <>
+            <span className={styles.separator}>|</span>
+            <span data-testid="status-batch-queue">{batchQueueLength} queued</span>
           </>
         )}
       </div>

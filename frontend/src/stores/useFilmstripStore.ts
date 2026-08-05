@@ -1,11 +1,15 @@
 import { create } from 'zustand';
 import { subscribeWithSelector } from 'zustand/middleware';
+import { convertFileSrc } from '@tauri-apps/api/core';
 import type { ImageId, SortMode, SortDirection, ThumbnailSize, FileGroup, ThumbnailEntry } from '../types/image';
 import { filesApi } from '../api/files';
 import { groupsApi } from '../api/groups';
 import { useAppStore } from './useAppStore';
 
-export type FilterMode = 'all' | 'starred' | 'group' | 'recent' | 'format';
+/** 单文件连续失败自动重试上限（audit F24 重试风暴）：RAW 等永不成功的格式
+ *  在连续失败 N 次后停止被 30s 定时器自动重拉（仅手动触发——滚动到可见区
+ *  或 removeThumbnailEntry 后可再次请求）。 */
+export const MAX_THUMBNAIL_AUTO_RETRIES = 3;
 
 export interface FilmstripState {
   // --- V1 properties (kept for backward compatibility) ---
@@ -20,10 +24,6 @@ export interface FilmstripState {
   selectAll: () => void;
   clearSelection: () => void;
 
-  filterMode: FilterMode;
-  setFilterMode: (mode: FilterMode) => void;
-  filterGroupId: string | null;
-  setFilterGroupId: (id: string | null) => void;
   searchQuery: string;
   setSearchQuery: (query: string) => void;
 
@@ -41,7 +41,10 @@ export interface FilmstripState {
 
   // --- V2 properties (filmstrip state + groups API) ---
   thumbnailEntries: Map<string, ThumbnailEntry>;
-  sortBy: 'name' | 'date' | 'rating' | 'size';
+  /** 单文件缩略图连续失败计数（audit F24：达到上限后停止定时自动重试）。 */
+  thumbnailFailures: Map<string, number>;
+  // F03：加入 'type'——SortBar 的 Type 选项此前无对应排序实现（ImageList switch 无 case）
+  sortBy: 'name' | 'date' | 'rating' | 'size' | 'type';
   sortOrder: 'asc' | 'desc';
   filterText: string;
   filterType: 'all' | 'image' | 'raw';
@@ -49,6 +52,8 @@ export interface FilmstripState {
   activeGroupId: string | null;
 
   loadThumbnails: (ids: string[], size: ThumbnailSize) => Promise<void>;
+  /** 移除单条缩略图条目（图片加载失败时由组件调用，触发重试拉取）。 */
+  removeThumbnailEntry: (id: ImageId) => void;
   setSort: (by: string, order: string) => void;
   setFilter: (text: string) => void;
   setFilterType: (type: 'all' | 'image' | 'raw') => void;
@@ -93,10 +98,8 @@ export const useFilmstripStore = create<FilmstripState>()(
     },
     clearSelection: () => set({ selectedIds: [] }),
 
-    filterMode: 'all',
-    setFilterMode: (mode) => set({ filterMode: mode }),
-    filterGroupId: null,
-    setFilterGroupId: (id) => set({ filterGroupId: id }),
+    // F02：filterMode/filterGroupId 死状态已删除——分组过滤统一走 V2
+    // activeGroupId（ContextBar 与 ImageList 同一数据源）
     searchQuery: '',
     setSearchQuery: (query) => set({ searchQuery: query }),
 
@@ -123,6 +126,7 @@ export const useFilmstripStore = create<FilmstripState>()(
 
     // --- V2 state ---
     thumbnailEntries: new Map(),
+    thumbnailFailures: new Map(),
     sortBy: 'name',
     sortOrder: 'asc',
     filterText: '',
@@ -133,9 +137,12 @@ export const useFilmstripStore = create<FilmstripState>()(
     // --- V2 methods ---
     loadThumbnails: async (ids, size) => {
       try {
-        // Phase 1: thumbnails returns JSON {file_id, image_url}[]
-        const images = await filesApi.thumbnails(ids, size);
+        // 后端返回 {file_id, path, error}[]：path 为绝对路径，经 convertFileSrc
+        // 转成 asset 协议 URL；失败条目不写入 map（保持"缺失"状态），由
+        // ImageList 的定时重试再次请求（audit F24：连续失败计数退避）。
+        const items = await filesApi.thumbnails(ids, size);
         const entries = new Map(get().thumbnailEntries);
+        const failures = new Map(get().thumbnailFailures);
         // Clean up old blob URLs
         for (const id of ids) {
           const old = entries.get(id);
@@ -144,13 +151,34 @@ export const useFilmstripStore = create<FilmstripState>()(
           }
         }
         ids.forEach((id, i) => {
-          entries.set(id, { file_id: id, size, image_url: images[i]?.image_url ?? '' });
+          const item = items[i];
+          if (item?.path) {
+            entries.set(id, { file_id: id, size, image_url: convertFileSrc(item.path) });
+            // 成功后清零失败计数（audit F24：退避只针对连续失败）
+            failures.delete(id);
+          } else {
+            // 单文件失败：记录 warn 并保持条目缺失；连续失败计数 +1——
+            // 达到 MAX_THUMBNAIL_AUTO_RETRIES 后停止定时自动重拉
+            //（RAW 等永不成功格式不再形成无限重试风暴）
+            console.warn(`[Filmstrip] thumbnail failed for ${id}:`, item?.error ?? 'no data');
+            failures.set(id, (failures.get(id) ?? 0) + 1);
+          }
         });
-        set({ thumbnailEntries: entries });
+        set({ thumbnailEntries: entries, thumbnailFailures: failures });
       } catch (e) {
         console.warn('Failed to load thumbnails:', e);
       }
     },
+
+    removeThumbnailEntry: (id) =>
+      set((s) => {
+        const entries = new Map(s.thumbnailEntries);
+        entries.delete(id);
+        // 手动重试（组件 onError 触发）视为新的一轮尝试：清零失败计数
+        const failures = new Map(s.thumbnailFailures);
+        failures.delete(id);
+        return { thumbnailEntries: entries, thumbnailFailures: failures };
+      }),
 
     setSort: (by, order) => set({
       sortBy: by as FilmstripState['sortBy'],

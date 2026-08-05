@@ -9,6 +9,7 @@ use crate::cancel::CancelToken;
 use crate::errors::{DagError, DagResult};
 use crate::executor::execute_node_with_cancel;
 use crate::graph::{Graph, NodeId};
+use crate::invalidation::invalidate_downstream;
 use crate::topology;
 use crate::watchdog::Watchdog;
 
@@ -119,6 +120,11 @@ impl Scheduler {
     /// parameters and mark the node dirty — it does **not** block on a
     /// concurrent `evaluate()` that is currently inside `op.process()`.
     ///
+    /// 缓存失效沿依赖边传播（audit F20 HIGH）：参数变更后目标节点及其全部
+    /// 下游节点置 dirty 并清空缓存——否则 evaluate 时清洁节点跳过（跳过仅
+    /// 在 `desc.dirty == false && cached.is_some()` 时发生），下游会继续
+    /// 使用陈旧输出。
+    ///
     /// Returns `DagError::NodeNotFound` if the node does not exist, and the
     /// underlying `SchemaError` if the parameters are rejected.
     pub fn set_param(&self, id: NodeId, params: Value) -> DagResult<()> {
@@ -133,6 +139,8 @@ impl Scheduler {
             .set_params(params)
             .map_err(|e| DagError::Internal(format!("schema: {e}")))?;
         desc.dirty = true;
+        // 沿依赖边失效全部下游（invalidate_downstream 从 root 出发 DFS）。
+        invalidate_downstream(&mut *g, id);
         Ok(())
     }
 
@@ -157,15 +165,21 @@ impl Scheduler {
                 return Ok(());
             }
 
-            // Collect inputs from predecessors' cached outputs (Arc-clone).
-            let mut inputs: Vec<SharedImage> = Vec::new();
-            for pred in g.predecessors(id) {
+            // Collect inputs from predecessors' cached outputs (Arc-clone),
+            // 按边上的 dst_port 路由（audit F20——多输入节点不得按边序拼接）。
+            let mut by_port: Vec<(u8, SharedImage)> = Vec::new();
+            for (pred, dst_port) in g.predecessor_ports(id) {
                 if let Some(p_desc) = g.get_node(pred) {
                     if let Some(ref cached) = p_desc.cached {
-                        inputs.extend(cached.iter().cloned());
+                        for img in cached.iter().cloned() {
+                            by_port.push((dst_port, img));
+                        }
                     }
                 }
             }
+            by_port.sort_by_key(|(port, _)| *port);
+            let inputs: Vec<SharedImage> =
+                by_port.into_iter().map(|(_, img)| img).collect();
 
             Some((desc.op.clone_box(), inputs))
         };
@@ -184,6 +198,9 @@ impl Scheduler {
         if let Some(desc) = g.get_node_mut(id) {
             desc.cached = Some(outputs);
             desc.dirty = false;
+            // last_good_params：按文档语义在 evaluate 成功后写入（audit F20——
+            // 此前从未写入，undo/redo 快照无源可依）。
+            desc.last_good_params = Some(desc.op.params().clone());
         }
         Ok(())
     }

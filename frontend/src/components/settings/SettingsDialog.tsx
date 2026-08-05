@@ -3,7 +3,7 @@ import { Dismiss24Regular } from '@fluentui/react-icons';
 import type { FunctionComponent } from 'react';
 import { useState, useEffect } from 'react';
 import { useSettingsStore } from '../../stores/useSettingsStore';
-import { DefaultSettings, type AppSettings, type GpsProvider, type RawEngine, type OutputFormat, type ThemeMode, type Language } from '../../types/settings';
+import { DefaultSettings, type AppSettings, type GpsProvider, type RawEngine, type OutputFormat, type ThemeMode, type Language, type LogLevelSetting } from '../../types/settings';
 
 const useStyles = makeStyles({
   surface: {
@@ -77,13 +77,18 @@ const useStyles = makeStyles({
 
 export const SettingsDialog: FunctionComponent<{ open: boolean; onClose: () => void }> = ({ open, onClose }) => {
   const styles = useStyles();
-  const { settings, setSettings, saveSettings } = useSettingsStore();
+  const { settings, setSettings, saveSettings, loadSettings, hasLoaded } = useSettingsStore();
   const [tab, setTab] = useState<string>('general');
   const [local, setLocal] = useState<AppSettings>({ ...settings });
 
   useEffect(() => {
-    if (open) setLocal({ ...settings });
-  }, [open, settings]);
+    if (open) {
+      // 打开时若尚未从后端加载过真实配置，先拉取再渲染（审计 F02——
+      // loadSettings 零调用点，对话框恒显默认值，保存会覆盖真实配置）。
+      if (!hasLoaded) loadSettings();
+      setLocal({ ...settings });
+    }
+  }, [open, settings, hasLoaded, loadSettings]);
 
   const handleSave = async () => {
     setSettings(local);
@@ -158,6 +163,56 @@ export const SettingsDialog: FunctionComponent<{ open: boolean; onClose: () => v
                     <option value="ja">日本語</option>
                   </Select>
                   <Text className={styles.fieldDescription}>Interface language (app restart may be required)</Text>
+                </div>
+              </div>
+
+              {/* F31：规格补齐——General 页签 Debounce/Preview Cache/Auto Clear */}
+              <Text className={styles.sectionTitle}>Performance</Text>
+              <div className={styles.fieldRow}>
+                <div className={styles.fieldLabelArea}>
+                  <Label className={styles.fieldLabel}>Debounce (ms)</Label>
+                </div>
+                <div className={styles.fieldControlArea}>
+                  <Slider
+                    min={0}
+                    max={1000}
+                    step={10}
+                    value={local.debounceMs}
+                    onChange={(_e, data) => {
+                      updateField('debounceMs', data.value);
+                      updateField('smartDebounceMs', data.value);
+                    }}
+                  />
+                  <Text size={100}>{local.debounceMs}ms</Text>
+                  <Text className={styles.fieldDescription}>Debounce interval for live preview updates</Text>
+                </div>
+              </div>
+              <div className={styles.fieldRow}>
+                <div className={styles.fieldLabelArea}>
+                  <Label className={styles.fieldLabel}>Preview Cache</Label>
+                </div>
+                <div className={styles.fieldControlArea}>
+                  <Slider
+                    min={0}
+                    max={2048}
+                    step={64}
+                    value={local.previewCacheMb}
+                    onChange={(_e, data) => updateField('previewCacheMb', data.value)}
+                  />
+                  <Text size={100}>{local.previewCacheMb} MB</Text>
+                  <Text className={styles.fieldDescription}>Maximum disk space for preview cache</Text>
+                </div>
+              </div>
+              <div className={styles.fieldRow}>
+                <div className={styles.fieldLabelArea}>
+                  <Label className={styles.fieldLabel}>Auto Clear</Label>
+                </div>
+                <div className={styles.fieldControlArea}>
+                  <Switch
+                    checked={local.autoClearCache}
+                    onChange={(_e, data) => updateField('autoClearCache', data.checked === true)}
+                  />
+                  <Text className={styles.fieldDescription}>Automatically clear expired cache entries</Text>
                 </div>
               </div>
 
@@ -280,20 +335,53 @@ export const SettingsDialog: FunctionComponent<{ open: boolean; onClose: () => v
                   <Text className={styles.fieldDescription}>Debounce interval for live preview updates</Text>
                 </div>
               </div>
+              {/* 审计 F04：Auto-save interval 字段已移除——后端无自动保存
+                  间隔设置，保存该字段零效果（假接线）。 */}
+
+              {/* F31：规格补齐——Backend 页签 Worker Threads/Memory Budget/GPU Acceleration */}
+              <Text className={styles.sectionTitle}>Compute</Text>
               <div className={styles.fieldRow}>
                 <div className={styles.fieldLabelArea}>
-                  <Label className={styles.fieldLabel}>Auto-save interval</Label>
+                  <Label className={styles.fieldLabel}>Worker Threads</Label>
                 </div>
                 <div className={styles.fieldControlArea}>
                   <Slider
-                    min={1000}
-                    max={30000}
-                    step={1000}
-                    value={local.autoSaveIntervalMs}
-                    onChange={(_e, data) => updateField('autoSaveIntervalMs', data.value)}
+                    min={1}
+                    max={32}
+                    step={1}
+                    value={local.workerThreads}
+                    onChange={(_e, data) => updateField('workerThreads', data.value)}
                   />
-                  <Text size={100}>{local.autoSaveIntervalMs / 1000}s</Text>
-                  <Text className={styles.fieldDescription}>Automatic save interval for pipeline changes</Text>
+                  <Text size={100}>{local.workerThreads}</Text>
+                  <Text className={styles.fieldDescription}>Number of worker threads for processing</Text>
+                </div>
+              </div>
+              <div className={styles.fieldRow}>
+                <div className={styles.fieldLabelArea}>
+                  <Label className={styles.fieldLabel}>Memory Budget</Label>
+                </div>
+                <div className={styles.fieldControlArea}>
+                  <Slider
+                    min={128}
+                    max={16384}
+                    step={128}
+                    value={local.memoryBudgetMb}
+                    onChange={(_e, data) => updateField('memoryBudgetMb', data.value)}
+                  />
+                  <Text size={100}>{local.memoryBudgetMb} MB</Text>
+                  <Text className={styles.fieldDescription}>Maximum memory budget for processing pipeline</Text>
+                </div>
+              </div>
+              <div className={styles.fieldRow}>
+                <div className={styles.fieldLabelArea}>
+                  <Label className={styles.fieldLabel}>GPU Acceleration</Label>
+                </div>
+                <div className={styles.fieldControlArea}>
+                  <Switch
+                    checked={local.gpuAcceleration}
+                    onChange={(_e, data) => updateField('gpuAcceleration', data.checked === true)}
+                  />
+                  <Text className={styles.fieldDescription}>Use GPU for accelerated processing when available</Text>
                 </div>
               </div>
 
@@ -428,6 +516,25 @@ export const SettingsDialog: FunctionComponent<{ open: boolean; onClose: () => v
                   <Text className={styles.fieldDescription}>Default HEIF encode quality</Text>
                 </div>
               </div>
+
+              {/* F31：规格补齐——Output 页签 JPEG Quality */}
+              <Text className={styles.sectionTitle}>JPEG Quality</Text>
+              <div className={styles.fieldRow}>
+                <div className={styles.fieldLabelArea}>
+                  <Label className={styles.fieldLabel}>JPEG quality</Label>
+                </div>
+                <div className={styles.fieldControlArea}>
+                  <Slider
+                    className={styles.fieldInput}
+                    min={1}
+                    max={100}
+                    step={1}
+                    value={local.defaultJpegQuality}
+                    onChange={(_e, data) => updateField('defaultJpegQuality', data.value)}
+                  />
+                  <Text className={styles.fieldDescription}>Default JPEG encode quality</Text>
+                </div>
+              </div>
             </div>
           )}
 
@@ -457,6 +564,62 @@ export const SettingsDialog: FunctionComponent<{ open: boolean; onClose: () => v
                   </div>
                 </div>
               ))}
+
+              {/* F31：规格补齐——Advanced 页签 Plugin Directory/Log Level/Max Log Size */}
+              <Text className={styles.sectionTitle}>Plugin</Text>
+              <div className={styles.fieldRow}>
+                <div className={styles.fieldLabelArea}>
+                  <Label className={styles.fieldLabel}>Plugin Directory</Label>
+                </div>
+                <div className={styles.fieldControlArea}>
+                  <Input
+                    className={styles.fieldInput}
+                    value={local.pluginDirectory}
+                    onChange={(_e) => updateField('pluginDirectory', (_e.target as HTMLInputElement).value)}
+                    placeholder="Default plugins directory"
+                    size="small"
+                  />
+                  <Text className={styles.fieldDescription}>Custom directory to load plugins from</Text>
+                </div>
+              </div>
+
+              <Text className={styles.sectionTitle}>Logging</Text>
+              <div className={styles.fieldRow}>
+                <div className={styles.fieldLabelArea}>
+                  <Label className={styles.fieldLabel}>Log Level</Label>
+                </div>
+                <div className={styles.fieldControlArea}>
+                  <Select
+                    className={styles.fieldInput}
+                    value={local.logLevel}
+                    onChange={(_e, data) => updateField('logLevel', data.value as LogLevelSetting)}
+                    size="small"
+                  >
+                    <option value="trace">Trace</option>
+                    <option value="debug">Debug</option>
+                    <option value="info">Info</option>
+                    <option value="warn">Warn</option>
+                    <option value="error">Error</option>
+                  </Select>
+                  <Text className={styles.fieldDescription}>Verbosity of the backend log output</Text>
+                </div>
+              </div>
+              <div className={styles.fieldRow}>
+                <div className={styles.fieldLabelArea}>
+                  <Label className={styles.fieldLabel}>Max Log Size</Label>
+                </div>
+                <div className={styles.fieldControlArea}>
+                  <Slider
+                    min={1}
+                    max={512}
+                    step={1}
+                    value={local.maxLogSizeMb}
+                    onChange={(_e, data) => updateField('maxLogSizeMb', data.value)}
+                  />
+                  <Text size={100}>{local.maxLogSizeMb} MB</Text>
+                  <Text className={styles.fieldDescription}>Maximum size of the log file before rotation</Text>
+                </div>
+              </div>
 
               <Text className={styles.sectionTitle}>Raw Engine Settings</Text>
               <Text className={styles.fieldDescription}>Configure raw decoding engine parameters</Text>

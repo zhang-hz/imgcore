@@ -4,13 +4,19 @@
 //! `(p - black) * inv_range, clamp [0,1]`. The pow(gamma) step uses a scalar
 //! fallback per channel since f32::powf is not vectorizable on SSE2.
 
-use imgcore_buffer::{ImageF32, SharedImage};
-use imgcore_ops_sdk::{ImageOp, OpContext, OpError};
+use imgcore_buffer::{cow_clone_for_write_mut, ColorSpaceTag, ImageF32, SharedImage};
+use imgcore_ops_sdk::{ImageOp, OpContext, OpError, PortMeta};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::any::Any;
-use std::sync::Arc;
 use std::sync::OnceLock;
+
+/// 端口元信息：单输入 `in` / 单输出 `out`（与前端连接约定一致）。
+fn port_meta() -> (Vec<PortMeta>, Vec<PortMeta>) {
+    let input = PortMeta::new("in", 4, ColorSpaceTag::Srgb);
+    let output = PortMeta::new("out", 4, ColorSpaceTag::Srgb);
+    (vec![input], vec![output])
+}
 
 /// Levels operator.
 #[derive(Serialize, Deserialize, Clone)]
@@ -48,12 +54,25 @@ impl ImageOp for Levels {
     fn params(&self) -> &Value {
         &self.params
     }
-    fn set_params(&mut self, params: Value) -> Result<(), imgcore_ops_sdk::SchemaError> {
+    fn set_params(&mut self, mut params: Value) -> Result<(), imgcore_ops_sdk::SchemaError> {
+        // 先合并 schema 默认值再校验（audit F19：set_params 从不执行 schema 校验）。
+        imgcore_schema::fill_defaults(Self::schema_static(), &mut params);
+        imgcore_schema::validate(Self::schema_static(), &params)
+            .map_err(|e| imgcore_ops_sdk::SchemaError::ValidationError(e.to_string()))?;
         self.params = params;
         Ok(())
     }
     fn as_any(&self) -> &dyn Any {
         self
+    }
+
+    fn inputs_meta(&self) -> &[PortMeta] {
+        static META: OnceLock<(Vec<PortMeta>, Vec<PortMeta>)> = OnceLock::new();
+        &META.get_or_init(port_meta).0
+    }
+    fn outputs_meta(&self) -> &[PortMeta] {
+        static META: OnceLock<(Vec<PortMeta>, Vec<PortMeta>)> = OnceLock::new();
+        &META.get_or_init(port_meta).1
     }
 
     fn clone_box(&self) -> Box<dyn imgcore_ops_sdk::ImageOp> {
@@ -73,8 +92,6 @@ impl ImageOp for Levels {
         let img = inputs
             .first()
             .ok_or_else(|| OpError::InvalidInput("no input".into()))?;
-        let mut output = (**img).clone();
-
         let black = self.params["black_point"].as_f64().unwrap_or(0.0) as f32;
         let white = self.params["white_point"].as_f64().unwrap_or(1.0) as f32;
         let gamma = self.params["gamma"].as_f64().unwrap_or(1.0) as f32;
@@ -86,7 +103,12 @@ impl ImageOp for Levels {
         };
         let inv_range = 1.0 / range;
 
-        apply_levels_safe(&mut output, black, inv_range, gamma);
+        // audit F24：按需拷贝——唯一所有权时零拷贝原地写（executor 单消费者
+        // 取所有权后，管线链上除首个算子外全程零拷贝），共享时深拷贝。
+        let (output, _) = cow_clone_for_write_mut(img, |out_mut| {
+            apply_levels_safe(out_mut, black, inv_range, gamma);
+        })
+        .map_err(|e| OpError::internal_msg(format!("cow clone failed: {e}")))?;
 
         let duration_ms = start.elapsed().as_millis() as u64;
         tracing::info!(
@@ -95,7 +117,7 @@ impl ImageOp for Levels {
             duration_ms = duration_ms,
             "operator process",
         );
-        Ok(vec![Arc::new(output)])
+        Ok(vec![output])
     }
 }
 
@@ -159,7 +181,10 @@ unsafe fn apply_levels_sse(img: &mut ImageF32, black: f32, inv_range: f32, gamma
                 arr[0] = arr[0].powf(gamma);
                 arr[1] = arr[1].powf(gamma);
                 arr[2] = arr[2].powf(gamma);
-                // arr[3] is 0 (alpha was masked out). Add back original alpha.
+                // 修复 audit F19：black_point<0（或 white<black）时 v_clamped 的
+                // alpha lane 非 0（(0-black)*inv_range 被 clamp 在 [0,1] 内非 0），
+                // 必须先清零再与原始 alpha 相加，与标量路径一致。
+                arr[3] = 0.0;
                 let v_pow = _mm_loadu_ps(arr.as_ptr());
                 let result = _mm_add_ps(v_pow, v_alpha);
                 _mm_storeu_ps(ptr, result);
@@ -191,6 +216,7 @@ pub fn apply_levels_scalar(img: &mut ImageF32, black: f32, inv_range: f32, gamma
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
     use super::*;
     use imgcore_test_utils::gradient;
 
@@ -264,6 +290,50 @@ mod tests {
                 approx_eq(*a, *b, 1e-6),
                 "scalar vs safe mismatch at {i}: {a} vs {b}"
             );
+        }
+    }
+
+    /// 负 black_point（audit F19 回归）：SSE 路径 alpha 不得被污染，结果与标量一致。
+    #[test]
+    fn test_safe_matches_scalar_negative_black() {
+        let img = gradient(640, 480);
+        let black = -0.2f32;
+        let white = 0.9f32;
+        let gamma = 0.8f32;
+        let inv_range = 1.0 / (white - black);
+
+        let mut scalar_out = (*img).clone();
+        apply_levels_scalar(&mut scalar_out, black, inv_range, gamma);
+
+        let mut safe_out = (*img).clone();
+        apply_levels_safe(&mut safe_out, black, inv_range, gamma);
+
+        let s = scalar_out.as_slice();
+        let d = safe_out.as_slice();
+        for (i, (a, b)) in s.iter().zip(d.iter()).enumerate() {
+            assert!(
+                approx_eq(*a, *b, 1e-6),
+                "scalar vs safe mismatch at {i}: {a} vs {b}"
+            );
+        }
+    }
+
+    /// 负 black_point 时 alpha 保持不变（SSE 路径回归保护）。
+    #[test]
+    fn test_alpha_unchanged_negative_black() {
+        use imgcore_buffer::{ColorSpaceTag, ImageF32};
+        let mut img = ImageF32::new(4, 4, 4, ColorSpaceTag::LinearRgb).unwrap();
+        for y in 0..4 {
+            for x in 0..4 {
+                img.pixel_mut(x, y).copy_from_slice(&[0.5, 0.5, 0.5, 0.42]);
+            }
+        }
+        apply_levels_safe(&mut img, -0.5, 1.0 / 1.5, 1.2);
+        for y in 0..4 {
+            for x in 0..4 {
+                let px = img.pixel(x, y);
+                assert!(approx_eq(px[3], 0.42, 1e-6), "alpha mutated: {}", px[3]);
+            }
         }
     }
 

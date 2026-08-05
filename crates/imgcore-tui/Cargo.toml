@@ -36,6 +36,11 @@ imgcore-schema = { path = "../imgcore-schema" }
 imgcore-meta = { path = "../imgcore-meta" }
 imgcore-buffer = { path = "../imgcore-buffer" }
 imgcore-dag = { path = "../imgcore-dag" }
+# F09 接线：system_geocode 调用 imgcore-gps providers（google/baidu/gaode
+# 正向与反向地理编码）。workspace 既有 crate，非新增大型依赖。
+imgcore-gps = { path = "../imgcore-gps" }
+# files_histogram 解码（与 imgcore-thumb 同源配置：内容嗅探 + 全格式解码）
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "tiff", "webp"] }
 
 [dev-dependencies]
 tempfile = "3"

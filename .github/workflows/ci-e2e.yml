@@ -17,7 +17,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Install system deps
-        run: sudo apt-get update && sudo apt-get install -y lcms2-dev libraw-dev libjxl-dev libheif-dev libdav1d-dev libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libxkbcommon-dev
+        # webkit2gtk-driver 提供 WebKitWebDriver（e2e 自动化链），
+        # xvfb 提供虚拟显示（WebKitGTK 窗口必需）；其余为 tauri 构建与
+        # imgcore-io 默认 features（libraw/libheif）所需。
+        run: sudo apt-get update && sudo apt-get install -y lcms2-dev libraw-dev libjxl-dev libheif-dev libdav1d-dev libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libxkbcommon-dev webkit2gtk-driver xvfb
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -25,29 +28,21 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
         working-directory: ./frontend
-      - name: Install Playwright + tauri-driver
-        run: |
-          npx playwright install chromium
-          cargo install tauri-driver
+      - name: Build frontend (frontendDist)
+        # tauri-backend 构建需要 frontend/dist 存在（tauri-build 编译期校验），
+        # 顺序上必须先于 cargo 构建。
+        working-directory: ./frontend
+        run: npm run build
       - name: Build app
         run: cargo build --release -p imgcore-tui --features tauri-backend
-      - name: Start tauri-driver
-        run: |
-          tauri-driver --port 4444 &
-          for i in $(seq 1 30); do
-            if nc -z localhost 4444 2>/dev/null; then
-              echo "tauri-driver ready on port 4444"
-              break
-            fi
-            echo "Waiting for tauri-driver... ($i)"
-            sleep 0.5
-          done
-      - name: Run E2E tests
+      - name: Install tauri-driver
+        run: cargo install tauri-driver
+      - name: Run E2E tests (vitest)
+        # e2e 套件为 vitest（e2e/vitest.config.ts：globalSetup 自启 tauri-driver
+        # + WebKitWebDriver + 解压应用），xvfb-run 提供虚拟显示。
         id: e2e
         working-directory: ./frontend
-        env:
-          TAURI_BINARY_PATH: ${{ github.workspace }}/target/release/imgcore-tui
-        run: npm run test:e2e:ci
+        run: xvfb-run -a npm run test:e2e
         continue-on-error: true
       - name: Upload E2E artifacts
         if: always()
@@ -56,6 +51,7 @@ jobs:
           name: e2e-report-${{ github.sha }}
           path: |
             frontend/e2e-report/
+            frontend/e2e/.e2e-run/
             frontend/test-results/
           retention-days: 14
       - name: Check E2E result

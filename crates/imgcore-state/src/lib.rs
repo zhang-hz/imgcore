@@ -15,4 +15,4 @@ pub use errors::{StateError, StateResult};
 pub use library::{FileEntry, FileGroup, FileLibrary};
 pub use persist::Persister;
 pub use preset::Preset;
-pub use settings::{GpsProvider, RawEngine, Settings};
+pub use settings::{GpsProvider, RawEngine, Settings, SettingsPatch};

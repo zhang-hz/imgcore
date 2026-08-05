@@ -14,7 +14,8 @@ import {
 import '@xyflow/react/dist/style.css';
 import { makeStyles, mergeClasses, shorthands } from '@fluentui/react-components';
 import { usePipelineStore } from '../../stores/usePipelineStore';
-import type { PipelineNode } from '../../types/pipeline';
+import { useSettingsStore } from '../../stores/useSettingsStore';
+import type { PipelineNode, PipelineEdge } from '../../types/pipeline';
 import { DagNode, type DagNodeData } from './DagNode';
 import { DagEdge } from './DagEdge';
 import { useToastStore } from '../../stores/useToastStore';
@@ -69,6 +70,11 @@ export function PipelineEditor() {
   const connectNodes = usePipelineStore((s) => s.connectNodes);
   const selectNode = usePipelineStore((s) => s.selectNode);
   const moveNode = usePipelineStore((s) => s.moveNode);
+  // F07：网格/吸附设置消费（settings 持久化后真正生效）
+  const pipelineState = usePipelineStore((s) => s.pipelineState);
+  const showGrid = useSettingsStore((s) => s.settings.showGrid);
+  const gridSize = useSettingsStore((s) => s.settings.gridSize);
+  const snapToGrid = useSettingsStore((s) => s.settings.snapToGrid);
 
   // Convert store nodes to ReactFlow format
   // 注意：后端 PersistedNode 无 data 字段（op_id/label/enabled/params 为顶层），
@@ -89,35 +95,64 @@ export function PipelineEditor() {
     } as unknown as DagNodeData,
   });
 
-  const [nodes, setNodes, onNodesChange] = useNodesState(storeNodes.map(toFlowNode) as Node[]);
-  const [edges, setEdges, onEdgesChange] = useEdgesState(
-    storeEdges.map((e) => ({
+  // F31：DagEdge 计算状态数据源——执行期间（pipelineState=computing）给所有
+  // 边标 computing（粗粒度：不做逐节点精细状态，执行结束自动复位）
+  const toFlowEdge = useCallback(
+    (e: PipelineEdge, computing: boolean): Edge => ({
       id: e.id,
       source: e.source,
       target: e.target,
       sourceHandle: e.sourceHandle ?? null,
       targetHandle: e.targetHandle ?? null,
       type: 'dagEdge',
-      data: e as unknown as Record<string, unknown>,
-    })) as Edge[],
+      data: { ...e, computing } as unknown as Record<string, unknown>,
+    }),
+    [],
   );
 
-  // Sync store -> ReactFlow when store changes externally
+  const [nodes, setNodes, onNodesChange] = useNodesState(storeNodes.map(toFlowNode) as Node[]);
+  const [edges, setEdges, onEdgesChange] = useEdgesState(
+    storeEdges.map((e) => toFlowEdge(e, pipelineState === 'computing')),
+  );
+
+  // Sync store -> ReactFlow when store changes externally。
+  // F03：toFlowNode 重建节点会丢 ReactFlow 本地 selected 标志（选中高亮消失）——
+  // 同步时从上一帧节点合并 selected，保证选中态跨 store 更新保持
   useEffect(() => {
     if (isDraggingRef.current) return;
-    setNodes(storeNodes.map(toFlowNode) as Node[]);
-    setEdges(
-      storeEdges.map((e) => ({
-        id: e.id,
-        source: e.source,
-        target: e.target,
-        sourceHandle: e.sourceHandle ?? null,
-        targetHandle: e.targetHandle ?? null,
-        type: 'dagEdge',
-        data: e as unknown as Record<string, unknown>,
-      })) as Edge[],
+    setNodes(
+      (prev) =>
+        storeNodes.map((n) => {
+          const flowNode = toFlowNode(n) as Node;
+          const prevNode = prev.find((p) => p.id === n.id);
+          if (prevNode?.selected) flowNode.selected = true;
+          return flowNode;
+        }) as Node[],
     );
-  }, [storeNodes, storeEdges, setNodes, setEdges]);
+  }, [storeNodes, setNodes]);
+
+  // 边同步：执行状态（computing）变化时刷新流动动画标记
+  useEffect(() => {
+    if (isDraggingRef.current) return;
+    setEdges(
+      (prev) =>
+        storeEdges.map((e) => {
+          const edge = toFlowEdge(e, pipelineState === 'computing');
+          const prevEdge = prev.find((p) => p.id === e.id);
+          if (prevEdge?.selected) edge.selected = true;
+          return edge;
+        }),
+    );
+  }, [storeEdges, pipelineState, setEdges, toFlowEdge]);
+
+  // F07：Ctrl+A（Develop 模式）全选节点——App 派发事件，编辑器内全选
+  useEffect(() => {
+    const onSelectAll = () => {
+      setNodes((prev) => prev.map((n) => ({ ...n, selected: true })));
+    };
+    window.addEventListener('imgcore:select-all-nodes', onSelectAll);
+    return () => window.removeEventListener('imgcore:select-all-nodes', onSelectAll);
+  }, [setNodes]);
 
   // Listen for zoom events from PipelineToolbar
   useEffect(() => {
@@ -259,8 +294,13 @@ export function PipelineEditor() {
           defaultEdgeOptions={{ type: 'dagEdge' }}
           deleteKeyCode="Delete"
           multiSelectionKeyCode="Control"
+          // F07：snapToGrid 设置生效（拖拽吸附网格）
+          snapToGrid={snapToGrid}
+          snapGrid={[gridSize, gridSize]}
         >
-          <Background color="rgba(255,255,255,0.015)" gap={32} />
+          {showGrid && (
+            <Background color="rgba(255,255,255,0.015)" gap={gridSize} />
+          )}
           <Controls showInteractive={false} />
           <MiniMap
             style={{ width: 130, height: 80, bottom: 12, right: 12 }}

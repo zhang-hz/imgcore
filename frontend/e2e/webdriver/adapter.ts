@@ -4,10 +4,12 @@
 // 实现方式：tauri-driver 是标准 WebDriver 服务端（:4444），selenium-webdriver 是官方 WebDriver 客户端；
 // 本文件把 selenium 的 WebElement/WebDriver API 包成 Playwright 风格的 locator/page 表面。
 // 已知差异（有意为之，见 report）：
-//  - page.on('console'|'pageerror'|'crash') 为 no-op：WebDriver 无事件订阅通道，
-//    控制台错误改由 M7 LogMonitor 轮询 __E2E_LOG_STREAM（前端 useLogStore 已把
-//    API 失败写入流）与 __EXPECT_ERRORS 约定兜底。
-//  - page.exposeFunction 为 no-op：WebDriver 无法注入跨进程函数。
+//  - page.on('console'|'pageerror'|'crash') 为 no-op：WebDriver 无事件订阅通道；
+//    控制台/关键字/停滞等监控改经真实可达通道——向页面注入 console 钩子 +
+//    游标轮询 __E2E_LOG_STREAM（M1/M4/M5/M7/M8 同模式），审计 F26 修复后非死监控。
+//  - page.exposeFunction：经 WebDriver execute 注入页面 window 函数（真实注入），
+//    但 WebDriver 无法跨进程回调 Node——注入的函数把调用参数写入
+//    __E2E_LOG_STREAM（code='exposed_fn'），调用方经流轮询观测（审计 F26）。
 //  - page.goto 为 no-op：Tauri 应用已由 global-setup 启动并渲染完毕。
 //  - 断言一律显式轮询（waitForVisible/waitForCount/expectPoll），无 Playwright auto-wait。
 import { By, Builder, Capabilities, Key, WebDriver, WebElement } from 'selenium-webdriver';
@@ -50,7 +52,7 @@ export interface E2EPage {
   keyboard: { press(key: string): Promise<void> };
   on(event: string, handler: unknown): void;           // no-op（WebDriver 无事件订阅）
   removeListener(event: string, handler: unknown): void; // no-op（与 on 对称，ConsoleMonitor 清理用）
-  exposeFunction(name: string, fn: unknown): Promise<void>; // no-op（WebDriver 无法注入函数）
+  exposeFunction(name: string, fn: unknown): Promise<void>; // 审计 F26：真实注入页面 window 函数（参数写入 __E2E_LOG_STREAM）
   driver: WebDriver;                                   // 原始访问（高级用法）
 }
 
@@ -423,9 +425,26 @@ class E2EPageImpl implements E2EPage {
     // no-op：与 on() 对称（ConsoleMonitor.stop 的清理调用）
   }
 
-  async exposeFunction(_name: string, _fn: unknown): Promise<void> {
-    // no-op：WebDriver 无法注入跨进程函数（DOMMonitor 的 MutationObserver 仍注入，
-    // 只是告警回调成为页面内空操作——不会进入 __E2E_LOG_STREAM）
+  async exposeFunction(name: string, _fn: unknown): Promise<void> {
+    // 审计 F26：由 no-op 改为真实注入——WebDriver 经 execute 注入页面 window 函数；
+    // 但 WebDriver 无法跨进程回调 Node，注入函数把调用参数写入 __E2E_LOG_STREAM
+    // （code='exposed_fn'），调用方经流轮询观测（DOMMonitor 已改走 stream 上报，
+    // 此实现供兼容层语义完整：window[name] 真实存在且调用可观测）。
+    await this.evaluate((fnName: string) => {
+      const w = window as unknown as Record<string, unknown>;
+      if (typeof w[fnName] === 'function') return;
+      w[fnName] = (...args: unknown[]) => {
+        const stream = (window as unknown as { __E2E_LOG_STREAM?: Array<Record<string, unknown>> }).__E2E_LOG_STREAM;
+        if (Array.isArray(stream)) {
+          stream.push({
+            ts: Date.now(), source: 'frontend', level: 'warn',
+            code: 'exposed_fn', message: `${fnName}: ${args.map((a) => {
+              try { return JSON.stringify(a); } catch { return String(a); }
+            }).join(',')}`,
+          });
+        }
+      };
+    }, name).catch(() => { /* 页面不可用期间忽略 */ });
   }
 }
 

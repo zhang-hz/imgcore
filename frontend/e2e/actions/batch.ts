@@ -9,10 +9,22 @@ import { expectPoll } from '../webdriver/expect';
 import { SEL } from '../selectors';
 import { selectAllFiles } from './files';
 import { jsClick } from '../helpers/ui';
+import { OUTPUT_DIR } from '../helpers/env';
 
 /** 将全部选中图片发送到批处理（自动启动）；自检：batch-queue-row 数量匹配 */
 export async function sendToBatch(page: Page, count: number): Promise<void> {
   await selectAllFiles(page);
+  // 审计 F25：批处理输出目录显式指向 .e2e-run/output（OUTPUT_DIR）——
+  // 后端 F23 拒绝把输出写入含源文件的目录（默认 output_dir="." = 应用 cwd
+  // = frontend/，其下含 fixtures 副本），显式干净目录避免 batch_output_conflict。
+  // concurrency=1：并行解码的 decode_done 无 file_id，同毫秒条目被
+  // useLogStore 指纹去重合并（计数指纹不可靠）——串行解码保证逐文件指纹可观测。
+  await page.evaluate((outDir: string) => {
+    const w = window as unknown as {
+      __stores?: { useBatchStore?: { getState: () => { updateParams: (p: Record<string, unknown>) => void } } };
+    };
+    w.__stores?.useBatchStore?.getState().updateParams({ outputDir: outDir, concurrency: 1 });
+  }, OUTPUT_DIR);
   // selectFile 自动切 Develop → 回 Library 让 multi-select-bar 可见
   await jsClick(page, SEL.switchLibrary);
   await page.locator(SEL.sendToBatch).waitForVisible(5_000);

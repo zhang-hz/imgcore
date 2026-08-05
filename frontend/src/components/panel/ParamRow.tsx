@@ -6,8 +6,7 @@ import { NumberWidget } from '../widgets/NumberWidget';
 import { EnumWidget } from '../widgets/EnumWidget';
 import { BoolWidget } from '../widgets/BoolWidget';
 import { TextWidget } from '../widgets/TextWidget';
-import { ColorWidget } from '../widgets/ColorWidget';
-import { CurveWidget } from '../widgets/CurveWidget';
+import { CurveWidget, lutToPoints, pointsToLut } from '../widgets/CurveWidget';
 import type { ParamSchema } from '../../types/schema';
 
 export type OverrideMode = 'inherited' | 'override' | 'expression';
@@ -166,22 +165,22 @@ export const ParamRow: FunctionComponent<ParamRowProps> = ({
             onChange={(v) => onChange(v)}
           />
         );
-      case 'color':
-        return (
-          <ColorWidget
-            {...commonProps}
-            value={(value as string) ?? (schema.default_value as string ?? '#000000')}
-            onChange={(v) => onChange(v)}
-          />
-        );
-      case 'curve':
+      // 审计 F04：后端 widget 推断（operators/mod_utils.rs）永不产出
+      // 'color'/'path'——'color' 类型参数回落到 default 分支的 TextWidget
+      // 渲染（与 usePluginStore 的 widgetKindToParamType 映射一致）。
+      case 'curve': {
+        // 审计 F04：后端曲线参数是扁平 LUT 数字数组（tone_curve 算子
+        // curve_* maxItems 256），widget 内部以 {x,y} 控制点编辑——
+        // 加载时 LUT → 控制点，编辑产出时控制点 → LUT
+        const pts = lutToPoints(value as number[] | null | undefined);
         return (
           <CurveWidget
             {...commonProps}
-            value={(value as Array<{ x: number; y: number }>) ?? []}
-            onChange={(v) => onChange(v)}
+            value={pts}
+            onChange={(v) => onChange(pointsToLut(v))}
           />
         );
+      }
       default:
         return (
           <TextWidget
@@ -218,7 +217,9 @@ export const ParamRow: FunctionComponent<ParamRowProps> = ({
         {overrideMode === 'override' && <OverrideDot size="small" />}
         <Text className={labelClass}>{schema.label ?? schema.key}</Text>
       </div>
-      {schema.description && !schema.label?.includes('tone curve') && (
+      {/* 审计 F03：移除 'tone curve' 标签字符串硬编码过滤——
+          所有带 description 的参数正常显示描述 */}
+      {schema.description && (
         <Text className={styles.description}>{schema.description}</Text>
       )}
       {overrideMode !== 'expression' && renderWidget()}

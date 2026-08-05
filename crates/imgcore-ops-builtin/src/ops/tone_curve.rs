@@ -5,13 +5,19 @@
 //! the loop to reduce branch overhead and improve cache locality. The scalar
 //! fallback path is the same loop used cross-platform.
 
-use imgcore_buffer::{ImageF32, SharedImage};
-use imgcore_ops_sdk::{ImageOp, OpContext, OpError};
+use imgcore_buffer::{cow_clone_for_write_mut, ColorSpaceTag, ImageF32, SharedImage};
+use imgcore_ops_sdk::{ImageOp, OpContext, OpError, PortMeta};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::any::Any;
-use std::sync::Arc;
 use std::sync::OnceLock;
+
+/// 端口元信息：单输入 `in` / 单输出 `out`（与前端连接约定一致）。
+fn port_meta() -> (Vec<PortMeta>, Vec<PortMeta>) {
+    let input = PortMeta::new("in", 4, ColorSpaceTag::Srgb);
+    let output = PortMeta::new("out", 4, ColorSpaceTag::Srgb);
+    (vec![input], vec![output])
+}
 
 /// Apply a 1D LUT to a single value `v` in [0, 1] via linear interpolation.
 ///
@@ -84,12 +90,26 @@ impl ImageOp for ToneCurve {
     fn params(&self) -> &Value {
         &self.params
     }
-    fn set_params(&mut self, params: Value) -> Result<(), imgcore_ops_sdk::SchemaError> {
+    fn set_params(&mut self, mut params: Value) -> Result<(), imgcore_ops_sdk::SchemaError> {
+        // 先合并 schema 默认值再校验（audit F19：set_params 从不执行 schema 校验）。
+        // schema 已声明 curve_* minItems 2——单元素 LUT 在此即被拒绝。
+        imgcore_schema::fill_defaults(Self::schema_static(), &mut params);
+        imgcore_schema::validate(Self::schema_static(), &params)
+            .map_err(|e| imgcore_ops_sdk::SchemaError::ValidationError(e.to_string()))?;
         self.params = params;
         Ok(())
     }
     fn as_any(&self) -> &dyn Any {
         self
+    }
+
+    fn inputs_meta(&self) -> &[PortMeta] {
+        static META: OnceLock<(Vec<PortMeta>, Vec<PortMeta>)> = OnceLock::new();
+        &META.get_or_init(port_meta).0
+    }
+    fn outputs_meta(&self) -> &[PortMeta] {
+        static META: OnceLock<(Vec<PortMeta>, Vec<PortMeta>)> = OnceLock::new();
+        &META.get_or_init(port_meta).1
     }
 
     fn clone_box(&self) -> Box<dyn imgcore_ops_sdk::ImageOp> {
@@ -99,6 +119,10 @@ impl ImageOp for ToneCurve {
     /// Process the image: apply 1D LUT linear interpolation curves to R/G/B.
     ///
     /// Alpha channel is preserved unchanged.
+    ///
+    /// 拒绝长度 < 2 的 LUT（audit F19：单元素 LUT 会使全图输出恒为常量）：
+    /// 该检查既覆盖 set_params 已校验的原始参数，也覆盖 as_f64 过滤后
+    /// 长度退化的情况（如数组含非数字元素）。
     fn process(
         &self,
         _ctx: &mut OpContext,
@@ -108,37 +132,34 @@ impl ImageOp for ToneCurve {
         let img = inputs
             .first()
             .ok_or_else(|| OpError::InvalidInput("no input".into()))?;
-        let mut output = (**img).clone();
+        let parse_curve = |key: &str, fallback: Vec<f32>| -> Result<Vec<f32>, OpError> {
+            let curve: Vec<f32> = self.params[key]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_f64())
+                        .map(|v| v as f32)
+                        .collect()
+                })
+                .unwrap_or(fallback);
+            if curve.len() < 2 {
+                return Err(OpError::InvalidParam(format!(
+                    "{key} LUT 至少需要 2 个采样点，实际 {len} 个（单元素 LUT 会使全图输出恒为常量）",
+                    len = curve.len()
+                )));
+            }
+            Ok(curve)
+        };
+        let curve_r = parse_curve("curve_r", vec![0.0, 1.0])?;
+        let curve_g = parse_curve("curve_g", vec![0.0, 1.0])?;
+        let curve_b = parse_curve("curve_b", vec![0.0, 1.0])?;
 
-        let curve_r: Vec<f32> = self.params["curve_r"]
-            .as_array()
-            .map(|a| {
-                a.iter()
-                    .filter_map(|v| v.as_f64())
-                    .map(|v| v as f32)
-                    .collect()
-            })
-            .unwrap_or_else(|| vec![0.0, 1.0]);
-        let curve_g: Vec<f32> = self.params["curve_g"]
-            .as_array()
-            .map(|a| {
-                a.iter()
-                    .filter_map(|v| v.as_f64())
-                    .map(|v| v as f32)
-                    .collect()
-            })
-            .unwrap_or_else(|| vec![0.0, 1.0]);
-        let curve_b: Vec<f32> = self.params["curve_b"]
-            .as_array()
-            .map(|a| {
-                a.iter()
-                    .filter_map(|v| v.as_f64())
-                    .map(|v| v as f32)
-                    .collect()
-            })
-            .unwrap_or_else(|| vec![0.0, 1.0]);
-
-        apply_tone_curve_safe(&mut output, &curve_r, &curve_g, &curve_b);
+        // audit F24：按需拷贝——唯一所有权时零拷贝原地写（executor 单消费者
+        // 取所有权后，管线链上除首个算子外全程零拷贝），共享时深拷贝。
+        let (output, _) = cow_clone_for_write_mut(img, |out_mut| {
+            apply_tone_curve_safe(out_mut, &curve_r, &curve_g, &curve_b);
+        })
+        .map_err(|e| OpError::internal_msg(format!("cow clone failed: {e}")))?;
 
         let duration_ms = start.elapsed().as_millis() as u64;
         tracing::info!(
@@ -147,7 +168,7 @@ impl ImageOp for ToneCurve {
             duration_ms = duration_ms,
             "operator process",
         );
-        Ok(vec![Arc::new(output)])
+        Ok(vec![output])
     }
 }
 
@@ -229,6 +250,7 @@ pub fn apply_tone_curve_optimised(img: &mut ImageF32, r: &[f32], g: &[f32], b: &
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
     use super::*;
     use imgcore_test_utils::gradient;
 
@@ -338,5 +360,33 @@ mod tests {
                 assert!(approx_eq(px[3], 0.42, 1e-6), "alpha mutated: {}", px[3]);
             }
         }
+    }
+
+    /// 单元素 LUT 必须被拒绝（audit F19：单元素 LUT 使全图输出恒为常量）。
+    #[test]
+    fn test_single_element_lut_rejected() {
+        use imgcore_buffer::{ColorSpaceTag, ImageF32};
+        let img = ImageF32::new(4, 4, 4, ColorSpaceTag::Srgb).unwrap();
+        let mut op = ToneCurve::new("t");
+        // set_params 层：schema minItems 2 校验拒绝
+        assert!(
+            op.set_params(serde_json::json!({"curve_r": [0.5]})).is_err(),
+            "set_params must reject single-element LUT"
+        );
+        // 绕过 set_params 直写 params（模拟 as_f64 过滤退化），process 层同样拒绝
+        op.set_params(serde_json::json!({
+            "curve_r": [0.0, 1.0], "curve_g": [0.0, 1.0], "curve_b": [0.0, 1.0]
+        }))
+        .unwrap();
+        op.params = serde_json::json!({
+            "curve_r": [0.5], "curve_g": [0.0, 1.0], "curve_b": [0.0, 1.0]
+        });
+        let err = op
+            .process(&mut OpContext::default(), &[Arc::new(img)])
+            .unwrap_err();
+        assert!(
+            matches!(err, OpError::InvalidParam(_)),
+            "process must reject single-element LUT: {err}"
+        );
     }
 }

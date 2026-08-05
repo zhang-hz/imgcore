@@ -61,7 +61,11 @@ describe('A5: Pipeline Editor DAG', () => {
       };
       const s = w.__stores?.usePipelineStore?.getState();
       if (!s) return -1;
-      const [a, b] = s.nodes;
+      // 审计 F25：连接本测试最后添加的两个节点（前序 spec 残留节点
+      // 不得参与本测试的连线断言）
+      const nodes = s.nodes;
+      const a = nodes[nodes.length - 2];
+      const b = nodes[nodes.length - 1];
       await s.connectNodes(a.id, 'output', b.id, 'input');
       return (await w.__stores!.usePipelineStore!.getState().nodes.length);
     });

@@ -5,9 +5,10 @@ import {
   ArrowFit24Regular,
   ImageMultiple24Regular,
   Eye24Regular,
+  FullScreenMaximize24Regular,
 } from '@fluentui/react-icons';
 import { convertFileSrc } from '@tauri-apps/api/core';
-import type { FunctionComponent } from 'react';
+import type { FunctionComponent, CSSProperties } from 'react';
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { useAppStore } from '../../stores/useAppStore';
 import { usePipelineStore } from '../../stores/usePipelineStore';
@@ -131,27 +132,38 @@ const useStyles = makeStyles({
 
 type FitMode = 'fit' | 'fill' | 'original';
 
+/** F07：缩放/平移应用到对比模式两个窗格的共享变换（original 模式）。 */
+function zoomPanTransform(zoom: number, pan: { x: number; y: number }): CSSProperties {
+  return { transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: 'top left' };
+}
+
 export const PreviewView: FunctionComponent = () => {
   const styles = useStyles();
   const activeFileId = useAppStore((s) => s.activeFileId);
+  const files = useAppStore((s) => s.files);
   const pipelineState = usePipelineStore((s) => s.pipelineState);
   const previewImageUrl = usePipelineStore((s) => s.previewImageUrl);
   const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
   const [fitMode, setFitMode] = useState<FitMode>('fit');
   const [showBeforeAfter, setShowBeforeAfter] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [previewHovered, setPreviewHovered] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
-  const [_containerSize, setContainerSize] = useState({ w: 0, h: 0 });
+  const panDragRef = useRef<{ startX: number; startY: number; panX: number; panY: number } | null>(null);
 
+  const activeFile = activeFileId ? (files.find((f) => f.id === activeFileId) ?? null) : null;
+
+  // F07：缩放比同步给 StatusBar（自定义事件，不改 store 契约）
   useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-    const observer = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        setContainerSize({ w: entry.contentRect.width, h: entry.contentRect.height });
-      }
-    });
-    observer.observe(container);
-    return () => observer.disconnect();
+    window.dispatchEvent(new CustomEvent('imgcore:preview-zoom', { detail: { zoom } }));
+  }, [zoom]);
+
+  // 全屏状态同步（Esc 退出由浏览器 Fullscreen API 处理，fullscreenchange 驱动 UI）
+  useEffect(() => {
+    const onChange = () => setIsFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
   }, []);
 
   const handleZoomIn = useCallback(() => {
@@ -168,6 +180,82 @@ export const PreviewView: FunctionComponent = () => {
     setFitMode('fit');
   }, []);
 
+  // F07：滚轮缩放——以光标为中心（平移补偿保证光标下的内容位置不变）
+  const handleWheel = useCallback((e: React.WheelEvent) => {
+    e.preventDefault();
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const cx = e.clientX - rect.left - rect.width / 2;
+    const cy = e.clientY - rect.top - rect.height / 2;
+    const factor = e.deltaY < 0 ? 1.1 : 1 / 1.1;
+    setZoom((prev) => {
+      const next = Math.max(0.1, Math.min(4, prev * factor));
+      const ratio = next / prev;
+      // 以光标为锚点：旧平移按比例缩放 + 光标偏移补偿
+      setPan((p) => ({ x: p.x * ratio + cx * (1 - ratio), y: p.y * ratio + cy * (1 - ratio) }));
+      return next;
+    });
+    setFitMode('original');
+  }, []);
+
+  // F07：中键拖拽平移（preventDefault 同时抑制浏览器自动滚动）
+  const handleMouseDown = useCallback(
+    (e: React.MouseEvent) => {
+      if (e.button !== 1) return;
+      e.preventDefault();
+      panDragRef.current = { startX: e.clientX, startY: e.clientY, panX: pan.x, panY: pan.y };
+    },
+    [pan],
+  );
+
+  useEffect(() => {
+    const handleMove = (e: MouseEvent) => {
+      if (!panDragRef.current) return;
+      setPan({
+        x: panDragRef.current.panX + (e.clientX - panDragRef.current.startX),
+        y: panDragRef.current.panY + (e.clientY - panDragRef.current.startY),
+      });
+    };
+    const handleUp = () => { panDragRef.current = null; };
+    window.addEventListener('mousemove', handleMove);
+    window.addEventListener('mouseup', handleUp);
+    return () => {
+      window.removeEventListener('mousemove', handleMove);
+      window.removeEventListener('mouseup', handleUp);
+    };
+  }, []);
+
+  const handleFullscreen = useCallback(async () => {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        await containerRef.current?.requestFullscreen();
+      }
+    } catch {
+      // Fullscreen API 可能被环境拒绝，静默忽略
+    }
+  }, []);
+
+  // F07：←/→ 切换图像——仅预览画布悬停时生效（避免与 DAG 编辑器方向键/滚动冲突）
+  useEffect(() => {
+    if (!previewHovered) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      const state = useAppStore.getState();
+      const idx = state.files.findIndex((f) => f.id === state.activeFileId);
+      if (idx === -1 || state.files.length === 0) return;
+      e.preventDefault();
+      const nextIdx =
+        e.key === 'ArrowRight'
+          ? (idx + 1) % state.files.length
+          : (idx - 1 + state.files.length) % state.files.length;
+      state.selectFile(state.files[nextIdx].id);
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [previewHovered]);
+
   // Derive preview state from pipeline state
   const previewState: PreviewImageState = useMemo(() => {
     if (!activeFileId) return 'idle';
@@ -183,7 +271,12 @@ export const PreviewView: FunctionComponent = () => {
     }
   }, [pipelineState, previewImageUrl, activeFileId]);
 
-  const originalImageUrl = activeFileId ? `/api/files/${activeFileId}/original` : null;
+  // F07/F31：后端无 /api/files/{id}/original 路由——原图经 convertFileSrc
+  // 加载 FileEntry 的文件绝对路径（files_list 返回 path 字段）
+  const originalImageUrl = useMemo(() => {
+    if (!activeFile?.path) return null;
+    return convertFileSrc(activeFile.path);
+  }, [activeFile]);
 
   // 后端事件携带渲染缓存绝对路径（asset:// 或 http(s) 原样保留，其余转 convertFileSrc）
   const previewSrc = useMemo(() => {
@@ -229,6 +322,13 @@ export const PreviewView: FunctionComponent = () => {
             appearance={showBeforeAfter ? 'primary' : 'subtle'}
             data-testid="before-after-toggle"
           />
+          <ToolbarButton
+            icon={<FullScreenMaximize24Regular />}
+            onClick={handleFullscreen}
+            title={isFullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen'}
+            appearance={isFullscreen ? 'primary' : 'subtle'}
+            data-testid="fullscreen-toggle"
+          />
         </Toolbar>
         <div className={styles.spacer} />
         <Slider
@@ -241,25 +341,37 @@ export const PreviewView: FunctionComponent = () => {
         />
         <Text className={styles.zoomLabel}>{Math.round(zoom * 100)}%</Text>
       </div>
-      <div ref={containerRef} className={styles.canvas} data-testid="preview-canvas">
+      <div
+        ref={containerRef}
+        className={styles.canvas}
+        data-testid="preview-canvas"
+        onWheel={handleWheel}
+        onMouseDown={handleMouseDown}
+        onMouseEnter={() => setPreviewHovered(true)}
+        onMouseLeave={() => setPreviewHovered(false)}
+      >
         {showBeforeAfter ? (
           <div className={styles.splitContainer}>
             <div className={styles.beforePane}>
               <span className={styles.splitLabel}>Before</span>
               <div
                 className={styles.originalImage}
-                style={{ backgroundImage: originalImageUrl ? `url(${originalImageUrl})` : undefined }}
+                style={{
+                  backgroundImage: originalImageUrl ? `url(${originalImageUrl})` : undefined,
+                  // F07：缩放/平移应用到对比模式两个窗格
+                  ...(fitMode === 'original' ? zoomPanTransform(zoom, pan) : {}),
+                }}
               />
             </div>
             <div className={styles.splitDivider} />
             <div className={styles.afterPane}>
               <span className={styles.afterLabel}>After</span>
-              <PreviewImage state={previewState} imageUrl={previewSrc} zoom={zoom} fitMode={fitMode} />
+              <PreviewImage state={previewState} imageUrl={previewSrc} zoom={zoom} fitMode={fitMode} pan={pan} />
             </div>
           </div>
         ) : (
           <>
-            <PreviewImage state={previewState} imageUrl={previewSrc} zoom={zoom} fitMode={fitMode} />
+            <PreviewImage state={previewState} imageUrl={previewSrc} zoom={zoom} fitMode={fitMode} pan={pan} />
             <div className={styles.badge}>
               {Math.round(zoom * 100)}%
             </div>

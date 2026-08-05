@@ -34,14 +34,18 @@ const useStyles = makeStyles({
 
 export function FilmstripEmptyState() {
   const styles = useStyles();
-  const addFilePaths = useAppStore((s) => s.addFilePaths);
+  const loadFiles = useAppStore((s) => s.loadFiles);
 
   const handleImport = useCallback(async () => {
     try {
-      const paths = await filesApi.openDialog(true);
-      if (paths.length > 0) await addFilePaths(paths);
+      const ids = await filesApi.openDialog(true);
+      if (ids.length > 0) {
+        // F05/F09：openDialog 已入库并持久化，返回值是 id 列表而非路径——
+        // 不回灌 files_add，直接刷新列表。
+        await loadFiles();
+      }
     } catch { /* dialog cancelled */ }
-  }, [addFilePaths]);
+  }, [loadFiles]);
 
   return (
     <div className={styles.container} data-testid="filmstrip-empty">

@@ -30,12 +30,15 @@ export interface BatchStartRequest {
   params: BatchParams;
 }
 
+// 传输契约：后端 BatchParamsInput #[serde(rename_all = "camelCase")]——
+// 发出的键必须是 retryCount/retryDelaySec/onError/outputDir，snake_case
+// 键会被 serde 静默忽略（F11 修复）。
 export interface BatchParams {
   concurrency: number;
-  retry_count: number;
-  retry_delay_sec: number;
-  on_error: 'pause' | 'skip' | 'continue';
-  output_dir?: string;
+  retryCount: number;
+  retryDelaySec: number;
+  onError: 'pause' | 'skip' | 'continue';
+  outputDir?: string;
 }
 
 export interface BatchFullStatus {

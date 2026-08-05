@@ -1,11 +1,25 @@
 use async_trait::async_trait;
-use imgcore_buffer::{ColorSpaceTag, ImageF32, SharedImage};
+use imgcore_buffer::{ColorSpaceTag, ImageF32, Orientation, SharedImage};
 use imgcore_meta::MetaDataBag;
 use serde_json::Value;
 use std::path::Path;
 use std::sync::Arc;
 
 use crate::{ImageReader, IoError, IoResult};
+
+/// 将 imgcore_buffer::Orientation 映射为 image crate 的 EXIF 方向（8 向变换）。
+fn to_image_orientation(o: Orientation) -> image::metadata::Orientation {
+    match o {
+        Orientation::Identity => image::metadata::Orientation::NoTransforms,
+        Orientation::Rotate90 => image::metadata::Orientation::Rotate90,
+        Orientation::Rotate180 => image::metadata::Orientation::Rotate180,
+        Orientation::Rotate270 => image::metadata::Orientation::Rotate270,
+        Orientation::FlipHorizontal => image::metadata::Orientation::FlipHorizontal,
+        Orientation::FlipVertical => image::metadata::Orientation::FlipVertical,
+        Orientation::Transpose => image::metadata::Orientation::Rotate90FlipH,
+        Orientation::Transverse => image::metadata::Orientation::Rotate270FlipH,
+    }
+}
 
 /// 基于 `image` crate 的标准图像解码器。
 ///
@@ -54,13 +68,21 @@ impl ImageReader for StdImageReader {
     async fn read(&self, path: &Path, _params: &Value) -> IoResult<(SharedImage, MetaDataBag)> {
         let start = std::time::Instant::now();
         tracing::info!(code = "decode_start", path = %path.display(), "decode started");
-        let img = image::open(path).map_err(|e| {
+        let mut img = image::open(path).map_err(|e| {
             tracing::error!(code = "decode_error", error = %e, "decode failed");
             IoError::Decode {
                 format: "standard",
                 reason: e.to_string(),
             }
         })?;
+        // 审计 F21：读取真实 EXIF 方向并应用——image::open 只解码原始像素，
+        // 不自动应用方向；竖拍照片主图解码也需转正。同时把方向写入
+        // MetaDataBag 供下游（缩略图生成等）使用。
+        let orientation =
+            crate::metadata::exif::read_orientation(path).unwrap_or(Orientation::Identity);
+        if orientation != Orientation::Identity {
+            img.apply_orientation(to_image_orientation(orientation));
+        }
         let f32_img = Self::dynamic_to_f32(&img).map_err(|e| {
             tracing::error!(code = "decode_error", error = %e, "decode failed");
             e
@@ -80,6 +102,8 @@ impl ImageReader for StdImageReader {
             duration_ms = duration_ms,
             "decoded in {duration_ms}ms",
         );
-        Ok((Arc::new(f32_img), MetaDataBag::new()))
+        let mut meta = MetaDataBag::new();
+        meta.orientation = orientation;
+        Ok((Arc::new(f32_img), meta))
     }
 }

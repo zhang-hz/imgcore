@@ -2,7 +2,7 @@
 import type { E2EPage as Page } from '../webdriver/adapter';
 import type { TerminateReason } from '../watchdog/Watchdog';
 import { importFiles, selectFile } from '../actions/files';
-import { addNode, executePipeline } from '../actions/pipeline';
+import { addNode, executePipeline, wireExecutablePipeline } from '../actions/pipeline';
 import { FIXTURE_NAMES } from './presets';
 
 export interface Step { name: string; run: (page: Page) => Promise<void>; timeoutMs?: number; }
@@ -80,6 +80,9 @@ export async function runRandomSequence(page: Page, opts: {
         ? [{ name: `round${r}-select-first`, run: (p: Page) => selectFile(p, 0) }]
         : []),
       ...ops.map((op): Step => ({ name: `round${r}-add-${op}`, run: (p: Page) => addNode(p, op) })),
+      // 审计 F25：后端执行要求图中含输入节点（image.input→算子 链），
+      // 每轮装配可执行管线后再 execute
+      { name: `round${r}-wire-input`, run: (p: Page) => wireExecutablePipeline(p, ops.length) },
       { name: `round${r}-execute`, run: (p: Page) => executePipeline(p) },
       ...(opts.pipelineSteps ?? []),
       ...(opts.batchSteps ?? []),

@@ -9,6 +9,9 @@ export interface SettingsState {
   isDirty: boolean;
   activeTab: 'general' | 'backend' | 'output' | 'advanced';
   isLoading: boolean;
+  /** 是否已从后端加载过真实配置（审计 F02——loadSettings 零调用点时
+   *  对话框恒显默认值；成功加载后才置 true，失败保持 false 以便下次重试）。 */
+  hasLoaded: boolean;
 
   loadSettings: () => Promise<void>;
   saveSettings: () => Promise<void>;
@@ -25,13 +28,14 @@ export const useSettingsStore = create<SettingsState>()(
     isDirty: false,
     activeTab: 'general',
     isLoading: false,
+    hasLoaded: false,
 
     loadSettings: async () => {
       set({ isLoading: true });
       try {
         const raw = await settingsApi.get();
         const settings = toFrontend(raw);
-        set({ settings, isDirty: false });
+        set({ settings, isDirty: false, hasLoaded: true });
       } catch (e) {
         console.warn('Failed to load settings from backend, using defaults:', e);
       } finally {

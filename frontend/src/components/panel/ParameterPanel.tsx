@@ -50,9 +50,11 @@ const useStyles = makeStyles({
 
 export interface ParameterPanelProps {
   onTogglePluginBrowser?: () => void;
+  /** F03：Collapse panel 按钮接线（透传给 ContextBar，宿主面板折叠） */
+  onTogglePanel?: () => void;
 }
 
-export const ParameterPanel: FunctionComponent<ParameterPanelProps> = ({ onTogglePluginBrowser }) => {
+export const ParameterPanel: FunctionComponent<ParameterPanelProps> = ({ onTogglePluginBrowser, onTogglePanel }) => {
   const styles = useStyles();
   const selectedNodeId = usePipelineStore((s) => s.selectedNodeId);
   const nodes = usePipelineStore((s) => s.nodes);
@@ -76,19 +78,21 @@ export const ParameterPanel: FunctionComponent<ParameterPanelProps> = ({ onToggl
   }, [setOverrideEnabled]);
 
   const handleResetOverrides = useCallback(() => {
-    // Clear overrides for active image and restore original values
-    if (!activeFileId) return;
+    // 清除当前节点+当前图片的覆盖，并把各覆盖参数恢复到原始值。
+    // 覆盖按 (nodeId, imageId) 键控（审计 F03）——只取本节点的覆盖，
+    // 避免把其他节点的 originalValue 写进本节点参数。
+    if (!activeFileId || !selectedNodeId) return;
 
     const state = useOverrideStore.getState();
-    const imageOverrides = state.images[activeFileId];
+    const imageOverrides = state.images[selectedNodeId]?.[activeFileId];
     if (imageOverrides) {
-      // Restore each overridden param to its original value
+      // 逐参数恢复原始值
       for (const [key, override] of Object.entries(imageOverrides.overrides)) {
-        updateNodeParams(selectedNodeId!, { [key]: override.originalValue });
+        updateNodeParams(selectedNodeId, { [key]: override.originalValue });
       }
     }
-    clearOverrides(activeFileId);
-  }, [activeFileId, clearOverrides, updateNodeParams, selectedNodeId]);
+    clearOverrides(selectedNodeId, activeFileId);
+  }, [activeFileId, selectedNodeId, clearOverrides, updateNodeParams]);
 
   const selectedNode = nodes.find((n) => n.id === selectedNodeId);
 
@@ -99,6 +103,7 @@ export const ParameterPanel: FunctionComponent<ParameterPanelProps> = ({ onToggl
           onTogglePluginBrowser={onTogglePluginBrowser}
           overrideEnabled={overrideEnabled}
           onToggleOverride={() => setOverrideEnabled(!overrideEnabled)}
+          onTogglePanel={onTogglePanel}
         />
         <div className={styles.emptyState} data-testid="params-empty">
           <Text>Select a node in the pipeline to edit its parameters</Text>
@@ -119,6 +124,7 @@ export const ParameterPanel: FunctionComponent<ParameterPanelProps> = ({ onToggl
         onTogglePluginBrowser={onTogglePluginBrowser}
         overrideEnabled={overrideEnabled}
         onToggleOverride={() => setOverrideEnabled(!overrideEnabled)}
+        onTogglePanel={onTogglePanel}
       />
       <PluginHeader
         name={nodeLabel}

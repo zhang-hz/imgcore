@@ -143,3 +143,64 @@ html, body, #root {
   background: var(--brandFg1);
   color: var(--neutralFg1);
 }
+
+/* ===== Light Theme ===== */
+/* F07：主题设置生效——main.tsx 按 effectiveTheme 设置 <html data-theme="light|dark">，
+   本块覆盖 Design Tokens 为亮色值（与 webLightTheme 一致的配色层次）。 */
+
+:root[data-theme='light'] {
+  /* Background hierarchy (bottom to top) */
+  --neutralBg1: #fafafa;
+  --neutralBg2: #f3f3f3;
+  --neutralBg3: #e8e8e8;
+  --neutralBg4: #dcdcdc;
+
+  /* Border */
+  --neutralStroke1: #d0d0d0;
+  --neutralStroke2: #b8b8b8;
+
+  /* Foreground */
+  --neutralFg1: #1a1a1a;
+  --neutralFg2: #4a4a4a;
+  --neutralFg3: #8a8a8a;
+  --neutralFg4: #b0b0b0;
+
+  /* Semantic */
+  --brandFg1:  #0f6cbd;
+  --successFg: #2e8b3c;
+  --dangerFg:  #b3261e;
+  --warningFg: #a06a00;
+  --expressionFg: #7c4fd0;
+
+  /* Shadows */
+  --shadow2:  0 1px 4px rgba(0,0,0,0.08);
+  --shadow4:  0 2px 8px rgba(0,0,0,0.10);
+  --shadow8:  0 4px 16px rgba(0,0,0,0.12);
+  --shadow16: 0 8px 32px rgba(0,0,0,0.16);
+
+  /* Legacy tokens */
+  --color-bg-primary: #fafafa;
+  --color-bg-secondary: #f3f3f3;
+  --color-bg-tertiary: #e8e8e8;
+  --color-bg-surface: #dcdcdc;
+  --color-bg-hover: #e0e0e0;
+  --color-bg-active: #d4d4d4;
+  --color-text-primary: #1a1a1a;
+  --color-text-secondary: #4a4a4a;
+  --color-text-tertiary: #8a8a8a;
+  --color-text-disabled: #b0b0b0;
+  --color-accent: #0f6cbd;
+  --color-accent-hover: #0a5ba3;
+  --color-accent-active: #084e8f;
+  --color-accent-subtle: rgba(15, 108, 189, 0.12);
+  --color-success: #2e8b3c;
+  --color-warning: #a06a00;
+  --color-error: #b3261e;
+  --color-info: #0f7cbf;
+  --color-border-default: #d0d0d0;
+  --color-border-hover: #b8b8b8;
+  --color-border-focus: #0f6cbd;
+  --color-border-error: #b3261e;
+  --color-canvas-dot: #e0e0e0;
+  --color-canvas-grid: #d8d8d8;
+}

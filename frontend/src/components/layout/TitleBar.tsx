@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { makeStyles } from '@fluentui/react-components';
 import { useAppStore } from '../../stores/useAppStore';
 import { SettingsDialog } from '../settings/SettingsDialog';
@@ -133,6 +133,14 @@ export function TitleBar() {
   const setMode = useAppStore((s) => s.setMode);
   const backendStatus = useAppStore((s) => s.backendStatus);
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  // F07：Ctrl+, 派发 imgcore:open-settings——本组件监听打开设置对话框
+  // （此前事件全仓无监听者，快捷键无效）
+  useEffect(() => {
+    const onOpenSettings = () => setSettingsOpen(true);
+    window.addEventListener('imgcore:open-settings', onOpenSettings);
+    return () => window.removeEventListener('imgcore:open-settings', onOpenSettings);
+  }, []);
 
   return (
     <>

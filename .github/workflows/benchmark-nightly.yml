@@ -8,4 +8,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - name: Install system deps
+        # imgcore-io 默认 features（libraw/libheif）与 imgcore-color（lcms2）
+        run: sudo apt-get update && sudo apt-get install -y lcms2-dev libraw-dev libjxl-dev libheif-dev libdav1d-dev
       - run: cargo bench

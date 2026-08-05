@@ -38,7 +38,7 @@ export interface ControlPanelProps {
 }
 
 export const ControlPanel: FunctionComponent<ControlPanelProps> = ({
-  nodeId: _nodeId,
+  nodeId,
   params,
   opId,
   onParamChange,
@@ -69,23 +69,27 @@ export const ControlPanel: FunctionComponent<ControlPanelProps> = ({
     return map;
   }, [opId, schemas]);
 
+  // 覆盖键含节点维度：(nodeId, imageId, paramKey)（审计 F03——同一参数 key
+  // 跨节点不得串值，同 key 的覆盖只在本节点内生效）
   const getParamValue = (key: string, defaultValue: unknown): unknown => {
-    if (overrideEnabled && activeImageId && hasOverride(activeImageId, key)) {
-      return useOverrideStore.getState().getEffectiveValue(activeImageId, key, defaultValue);
+    if (overrideEnabled && activeImageId && hasOverride(nodeId, activeImageId, key)) {
+      return useOverrideStore.getState().getEffectiveValue(nodeId, activeImageId, key, defaultValue);
     }
     return params[key] ?? defaultValue;
   };
 
   const getOverrideMode = (key: string): OverrideMode => {
     if (!overrideEnabled) return 'inherited';
-    if (activeImageId && hasOverride(activeImageId, key)) return 'override';
+    if (activeImageId && hasOverride(nodeId, activeImageId, key)) return 'override';
     return 'inherited';
   };
 
   const handleParamChange = (key: string, value: unknown) => {
     if (overrideEnabled && activeImageId) {
       const originalValue = params[key] ?? null;
-      setOverride(activeImageId, key, value, originalValue);
+      // 编辑即创建覆盖：覆盖模式下首次修改某参数即创建该参数的覆盖，
+      // 未覆盖参数行不再被禁用（审计 F03——覆盖模式必须有创建覆盖的入口）
+      setOverride(nodeId, activeImageId, key, value, originalValue);
     }
     onParamChange(key, value);
   };
@@ -107,7 +111,7 @@ export const ControlPanel: FunctionComponent<ControlPanelProps> = ({
                 value={getParamValue(schema.key, schema.default_value)}
                 hasOverride={mode === 'override'}
                 overrideMode={mode}
-                disabled={mode === 'inherited' && overrideEnabled}
+                // 覆盖模式下未覆盖参数行保持可编辑：编辑即创建覆盖
                 onChange={(v) => handleParamChange(schema.key, v)}
               />
             );

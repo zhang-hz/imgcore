@@ -1,7 +1,7 @@
 //! ImageInput 算子:支持文件来源与内存来源两种模式。
 
-use imgcore_buffer::SharedImage;
-use imgcore_ops_sdk::{ImageOp, InputOp, OpContext, OpError};
+use imgcore_buffer::{ColorSpaceTag, SharedImage};
+use imgcore_ops_sdk::{ImageOp, InputOp, OpContext, OpError, PortMeta};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::any::Any;
@@ -57,13 +57,23 @@ impl ImageOp for ImageInput {
         &self.params
     }
 
-    fn set_params(&mut self, params: Value) -> Result<(), imgcore_ops_sdk::SchemaError> {
+    fn set_params(&mut self, mut params: Value) -> Result<(), imgcore_ops_sdk::SchemaError> {
+        // 先合并 schema 默认值再校验（audit F19：set_params 从不执行 schema 校验）。
+        imgcore_schema::fill_defaults(Self::schema_static(), &mut params);
+        imgcore_schema::validate(Self::schema_static(), &params)
+            .map_err(|e| imgcore_ops_sdk::SchemaError::ValidationError(e.to_string()))?;
         self.params = params;
         Ok(())
     }
 
     fn as_any(&self) -> &dyn Any {
         self
+    }
+
+    /// 输入算子无输入端口，单输出端口 `out`。
+    fn outputs_meta(&self) -> &[PortMeta] {
+        static OUT: OnceLock<Vec<PortMeta>> = OnceLock::new();
+        OUT.get_or_init(|| vec![PortMeta::new("out", 4, ColorSpaceTag::Srgb)])
     }
 
     fn clone_box(&self) -> Box<dyn imgcore_ops_sdk::ImageOp> {

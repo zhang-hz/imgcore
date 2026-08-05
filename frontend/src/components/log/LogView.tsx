@@ -99,12 +99,14 @@ export const LogView: FunctionComponent = () => {
   );
   const listRef = useRef<HTMLDivElement>(null);
 
-  // 自动滚动到底部
+  // 自动滚动到底部。
+  // F01：依赖 logs.length 在达到 1000 上限后（slice 截断）恒为 1000 不再变化，
+  // 新日志到达永不触发——改用 filteredLogs 数组引用（store 每次追加都是新数组）
   useEffect(() => {
     if (listRef.current) {
       listRef.current.scrollTop = listRef.current.scrollHeight;
     }
-  }, [logs.length]);
+  }, [filteredLogs]);
 
   const fmtTime = (ts: number): string => {
     const d = new Date(ts);

@@ -10,6 +10,16 @@ pub enum ThumbnailSize {
 }
 
 impl ThumbnailSize {
+    /// 稳定的小写标签（磁盘缓存文件名、事件负载使用）。
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Tiny => "tiny",
+            Self::Small => "small",
+            Self::Medium => "medium",
+            Self::Large => "large",
+        }
+    }
+
     pub fn pixels(self) -> u32 {
         match self {
             Self::Tiny => 16,    // 16x16

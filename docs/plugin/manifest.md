@@ -1,10 +1,23 @@
 # 插件清单与打包
 
+> [!WARNING]
+> **实现现状标注（审计 F22，2026-08-02）**：本文档描述的是**设计规格**中的
+> `plugin.toml` 清单格式，与当前代码实现**不一致**。现状：
+> - `crates/imgcore-plugin` 实现读取的是 **`manifest.json`**（serde_json 解析，
+>   见 `loader.rs` 的 `plugin_dir.join("manifest.json")` 与 `manifest.rs` 的
+>   `PluginManifest::from_json`），文件格式为 JSON 而非 TOML。
+> - 插件子系统**未在生产中接线**：`main.rs` 的 `invoke_handler` 未加载
+>   `imgcore-plugin`，前端 `operators.` 命令消费的是内置 `OpRegistry`
+>   （imgcore-ops-builtin），动态插件加载/权限模型（dlopen、permissions 检查）
+>   尚无调用点。
+> 下文 `plugin.toml` 的字段语义仍可作为设计参考，但以
+> `crates/imgcore-plugin/src/manifest.rs`（JSON 结构）为权威实现。
+
 ## 概述
 
-每个 imgcore 插件通过一个 `plugin.toml` 清单文件描述自身信息、ABI 兼容性和权限需求。插件打包为一个目录，包含编译好的动态链接库和清单文件，放置在指定的插件搜索路径下即可被 imgcore 自动发现和加载。
+每个 imgcore 插件通过一个清单文件描述自身信息、ABI 兼容性和权限需求。插件打包为一个目录，包含编译好的动态链接库和清单文件，放置在指定的插件搜索路径下即可被 imgcore 自动发现和加载。
 
-本文将详细介绍 `plugin.toml` 的格式规范、插件目录结构、打包分发流程和安装路径约定。
+本文将详细介绍清单文件的格式规范、插件目录结构、打包分发流程和安装路径约定。
 
 ---
 

@@ -44,11 +44,14 @@ impl std::fmt::Debug for OpContext {
 impl OpContext {
     /// 创建一个新的 `OpContext` 实例。
     ///
-    /// 使用零线程的 rayon 线程池初始化；调用者应按需配置并发数。
+    /// 线程池为单线程的占位配置（audit F22 修正：`num_threads(0)` 实际由
+    /// rayon 自动选择 CPU 数——每图执行每节点各建一个全 CPU 线程池，且该池
+    /// 当前不被任何算子直接使用）。算子内部并行由任务层受限并发统一管理
+    /// （imgcore-tasks::parallel，COW 与并发上限，P2-D），此处最小化资源占用。
     /// 如果线程池构建失败，返回 [`OpError::InternalError`]。
     pub fn new() -> OpContextResult<Self> {
         let pool = rayon::ThreadPoolBuilder::new()
-            .num_threads(0)
+            .num_threads(1)
             .build()
             .map_err(|e| OpError::internal_msg(format!("rayon pool: {e}")))?;
         Ok(Self {

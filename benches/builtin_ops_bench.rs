@@ -89,7 +89,7 @@ fn bench_contrast(c: &mut Criterion) {
     c.bench_function("contrast_1920x1080_scalar", |b| {
         b.iter(|| {
             let mut img = (*template).clone();
-            imgcore_ops_builtin::ops::contrast::apply_contrast_sat_scalar(&mut img, 0.25, 0.15);
+            imgcore_ops_builtin::ops::contrast::apply_contrast_sat_scalar(&mut img, 0.25, 0.15, 0.0);
             black_box(img);
         })
     });
@@ -98,9 +98,16 @@ fn bench_contrast(c: &mut Criterion) {
 fn bench_tone_curve(c: &mut Criterion) {
     let template = make_rgba_1920x1080();
     let mut ctx = imgcore_ops_sdk::OpContext::new().unwrap();
-    let op = ToneCurve::new("tone_curve");
-    // Slightly non-trivial curve to avoid identity shortcut.
-    let _curve: [f32; 7] = [0.0, 0.1, 0.25, 0.5, 0.75, 0.9, 1.0];
+    let mut op = ToneCurve::new("tone_curve");
+    // audit F28：此前 _curve 死变量从未使用——实际构造非恒等 LUT 参数
+    //（非平凡曲线），使基准测量真实的 LUT 插值开销而非恒等捷径。
+    let curve: [f32; 7] = [0.0, 0.1, 0.25, 0.5, 0.75, 0.9, 1.0];
+    op.set_params(serde_json::json!({
+        "curve_r": curve,
+        "curve_g": curve,
+        "curve_b": curve,
+    }))
+    .expect("tone curve params must validate");
 
     c.bench_function("tone_curve_1920x1080_safe", |b| {
         b.iter(|| {

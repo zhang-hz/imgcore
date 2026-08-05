@@ -9,6 +9,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: rust-src
+      - name: Install system deps
+        # imgcore-io 默认 features 需系统 libraw/libheif（其余与 ci-linux 对齐）
+        run: sudo apt-get update && sudo apt-get install -y lcms2-dev libraw-dev libjxl-dev libheif-dev libdav1d-dev
       - run: cargo install cargo-fuzz
       - name: "Run fuzz target: schema_parser"
         run: cargo fuzz run schema_parser -- -runs=100000
@@ -28,3 +33,9 @@ jobs:
         run: cargo fuzz run icc_parser -- -runs=100000
       - name: "Run fuzz target: cube_lut_parser"
         run: cargo fuzz run cube_lut_parser -- -runs=100000
+      - name: "Run fuzz target: batch_executor"
+        run: cargo fuzz run batch_executor -- -runs=100000
+      - name: "Run fuzz target: app_state_persistence"
+        run: cargo fuzz run app_state_persistence -- -runs=100000
+      - name: "Run fuzz target: preset_serde"
+        run: cargo fuzz run preset_serde -- -runs=100000

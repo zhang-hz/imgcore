@@ -129,9 +129,3 @@ export const paramRowInput = (kind: 'range' | 'number'): string =>
 
 /** 参数行内的开关（BoolWidget 的 checkbox） */
 export const paramRowBoolInput = `${SEL.paramRow} input[type="checkbox"]`;
-
-/**
- * 按显示名定位插件卡片（真实 DOM 无 per-plugin testid / data-op-id；
- * 卡片以 display_name 文本区分，如 "Exposure" / "Tone Curve"）。
- */
-export const pluginCardByName = (displayName: string): string => SEL.pluginCard;

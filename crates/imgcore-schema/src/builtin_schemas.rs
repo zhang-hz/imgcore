@@ -169,17 +169,20 @@ pub fn contrast_sat_vibrance_schema() -> Value {
                 "maximum": 1.0,
                 "default": 0.0
             },
+            // 默认 0.0 为中性（与实现一致：factor = 1.0 + saturation）；
+            // 下限 -1.0 使 UI 滑块能表达去饱和（factor 0 = 全灰）。
             "saturation": {
                 "type": "number",
-                "minimum": 0.0,
+                "minimum": -1.0,
                 "maximum": 2.0,
-                "default": 1.0
+                "default": 0.0
             },
+            // 默认 0.0 为中性（与实现一致：per-pixel 系数 1.0 + vibrance*(1-sat)）。
             "vibrance": {
                 "type": "number",
-                "minimum": 0.0,
+                "minimum": -1.0,
                 "maximum": 2.0,
-                "default": 1.0
+                "default": 0.0
             }
         }
     })
@@ -198,10 +201,13 @@ pub fn crop_rotate_flip_schema() -> Value {
         "properties": {
             // maximum 绑定滑块语义（无界 Number 控件在 WebKitGTK 下输入事件
             // 不可驱动——E2E 07 实测；且 x/y/width/height 物理上应有上界）
+            // width/height minimum 0：0 表示"自动/全图"（执行时回退输入尺寸，
+            // audit F19——默认 0 曾导致裁剪 0x0 的 ZeroDimension 崩溃路径）。
+            // 默认值 0 与 new() 默认参数一致：未显式设置裁剪尺寸时恒为全图。
             "x": { "type": "integer", "minimum": 0, "maximum": 10000, "default": 0 },
             "y": { "type": "integer", "minimum": 0, "maximum": 10000, "default": 0 },
-            "width": { "type": "integer", "minimum": 1, "maximum": 10000, "default": 1920 },
-            "height": { "type": "integer", "minimum": 1, "maximum": 10000, "default": 1080 },
+            "width": { "type": "integer", "minimum": 0, "maximum": 10000, "default": 0 },
+            "height": { "type": "integer", "minimum": 0, "maximum": 10000, "default": 0 },
             "angle": {
                 "type": "number",
                 "minimum": 0.0,

@@ -5,6 +5,14 @@
 > **框架**: Tauri 2.0 (Rust backend + TypeScript frontend)  
 > **通信模式**: JSON-RPC over Tauri `invoke` / `event`  
 
+> [!WARNING]
+> **已弃用（审计 F32，2026-08-02）**：本文档与代码现状存在多处矛盾
+> （命令总数、`files.open_dialog`/`settings_get`/`pipeline_execute`/`preview_request`
+> 等实现描述均已过时——文中"骨架实现/not_implemented/sleep 模拟"等表述不再反映
+> 真实实现）。**权威参考请以 [commands.md](./commands.md)（58 个命令的注册清单、
+> 签名与错误码）与 `crates/imgcore-tui/src/commands/` 源码为准**。本文档仅保留
+> 概念性内容，矛盾之处以下文修正后的描述为准。
+
 ---
 
 ## 目录
@@ -81,7 +89,7 @@ graph TB
 
     subgraph "后端层 (Rust)"
         Cmd["命令处理器
-(56 个 #[tauri::command])"]
+(58 个 #[tauri::command])"]
         Domain["域服务层
 (9 个域模块)"]
         Engine["引擎层
@@ -161,9 +169,9 @@ API v2 采用 `{domain}.{action}` 的 REST-style 命名模式：
 
 | 域 | 命令数 | 职责 | 对应 GUI 组件 |
 |----|--------|------|--------------|
-| `files.` | 10 | 文件管理（增删改查 + 元数据） | Filmstrip, Preview, Info |
+| `files.` | 11 | 文件管理（增删改查 + 元数据） | Filmstrip, Preview, Info |
 | `operators.` | 3 | 算子/插件注册与 Schema | PluginBrowser, ParameterPanel |
-| `pipeline.` | 16 | DAG 管线构建与执行 | DAG Editor, PipelineToolbar |
+| `pipeline.` | 18 | DAG 管线构建与执行 | DAG Editor, PipelineToolbar |
 | `groups.` | 7 | 文件分组管理 | GroupChips |
 | `presets.` | 3 | 管线预设保存与加载 | BatchParams |
 | `batch.` | 7 | 批处理调度与状态 | BatchControls, BatchProgress |
@@ -173,7 +181,7 @@ API v2 采用 `{domain}.{action}` 的 REST-style 命名模式：
 
 ### 1.4 新旧命令映射
 
-旧版 22 个扁平命令全部废弃，替换为 56 个域分组命令：
+旧版 22 个扁平命令全部废弃，替换为 58 个域分组命令（F32：以 `main.rs` 注册为准）：
 
 | 旧命令（已废弃） | 新命令（v2） | 状态 |
 |-----------------|-------------|------|
@@ -274,7 +282,8 @@ const paths: string[] = await invoke('files.open_dialog', {
     filters: [{ name: 'Images', extensions: ['arw', 'dng', 'jpg', 'png', 'tiff'] }]
   }
 });
-// 注意: files.open_dialog 当前为骨架实现，返回 not_implemented
+// F32：files.open_dialog 为真实实现（原生对话框 + 自动加入文件库并返回
+// 新文件 ID）；参数以平铺形式传入（multiple），返回 Vec<Uuid>，见 6.1 节。
 // 替代方案: 使用 @tauri-apps/plugin-dialog 直接调用
 
 // 2. 导入文件到库
@@ -406,13 +415,13 @@ Rust 函数名     = {domain}_{action}
 **Tauri 命令注册**（在 `main.rs` 中）:
 ```rust
 tauri::generate_handler![
-    // files. (10)
+    // files. (11)
     files_list, files_add, files_remove, files_read,
     files_thumbnails, files_metadata, files_histogram,
     files_set_rating, files_set_tags, files_open_dialog,
     // operators. (3)
     operators_list, operators_categories, operators_schema,
-    // ... (共 56 个命令)
+    // ... (共 58 个命令，F32：以 main.rs 注册为准)
 ]
 ```
 
@@ -435,15 +444,17 @@ tauri::generate_handler![
 所有 v2 命令在 `crates/imgcore-tui/src/main.rs` 中通过 `tauri::generate_handler!` 宏注册：
 
 ```rust
-// 56 个命令完整列表
+// 58 个命令完整列表（F32：files 11 / operators 3 / pipeline 18 / groups 7 /
+// presets 3 / batch 7 / preview 3 / settings 2 / system 4，以 main.rs
+// generate_handler 注册为准）
 tauri::generate_handler![
-    // files. (10)
+    // files. (11)
     files_list, files_add, files_remove, files_read,
     files_thumbnails, files_metadata, files_histogram,
     files_set_rating, files_set_tags, files_open_dialog,
     // operators. (3)
     operators_list, operators_categories, operators_schema,
-    // pipeline. (16)
+    // pipeline. (18)
     pipeline_save, pipeline_load,
     pipeline_add_node, pipeline_remove_node,
     pipeline_connect_nodes, pipeline_disconnect_nodes,
@@ -451,7 +462,7 @@ tauri::generate_handler![
     pipeline_duplicate_node, pipeline_toggle_node,
     pipeline_set_params, pipeline_get_params,
     pipeline_execute, pipeline_validate,
-    pipeline_status, pipeline_logs,
+    pipeline_status, pipeline_logs, pipeline_get_graph, pipeline_set_graph,
     // groups. (7)
     groups_list, groups_create, groups_remove, groups_rename,
     groups_add_files, groups_remove_files, groups_set_color,
@@ -463,13 +474,13 @@ tauri::generate_handler![
     // preview. (3)
     preview_request, preview_status, preview_cancel,
     // settings. (2)
-    settings_get, // settings_set (待实现)
+    settings_get, settings_set,
     // system. (4)
     system_ping, system_info, system_diagnostics, system_geocode,
 ]
 ```
 
-**注意**: `pipeline.get_graph` 和 `pipeline.set_graph` 目前在 v2 模块中尚未注册——其功能通过 `pipeline_save`/`pipeline_load` 和 `AppState.active_pipeline` 实现。`settings_set` 尚未在 v2 模块中重新实现（旧版在 `mod.rs` 中可用）。
+**注意（F32 修正）**: `pipeline.get_graph` / `pipeline.set_graph` 与 `settings_set` 均已注册实现——分别对应 `pipeline_get_graph` / `pipeline_set_graph` 与 `settings_set`（`settings_set` 合并写入 `AppState.settings` 并持久化、发射 `SettingsChanged` 事件）。
 
 ---
 
@@ -545,7 +556,7 @@ try {
 | `render_not_found` | preview | 渲染 ID 不存在 | 404 |
 | `not_found` | pipeline/presets | 通用未找到 | 404 |
 | `internal_error` | 通用 | 内部错误 | 500 |
-| `not_implemented` | 通用 | 功能未实现（骨架方法） | 501 |
+| `not_implemented` | 通用 | 功能未实现（当前仅 `system.geocode` 在未配置 GPS key 时使用） | 501 |
 
 ### 4.3 客户端错误处理策略
 
@@ -562,7 +573,7 @@ async function safeInvoke<T>(command: string, args?: unknown): Promise<T | null>
     switch (apiError.code) {
       case 'not_implemented':
         console.warn(`[API] ${command} not implemented yet`);
-        return null; // 骨架方法静默降级
+        return null; // 未实现功能静默降级（F32：仅 system.geocode 未配置 key 时触发）
       case 'file_not_found':
       case 'node_not_found':
         // 通知用户刷新列表
@@ -584,7 +595,7 @@ async function safeInvoke<T>(command: string, args?: unknown): Promise<T | null>
 
 | 错误码 | 降级行为 |
 |--------|----------|
-| `not_implemented` | 静默降级，显示骨架 UI |
+| `not_implemented` | 静默降级（当前仅 `system.geocode` 未配置 key 时触发，F32） |
 | `file_not_found` | 移除失效条目，提示刷新 |
 | `no_active_pipeline` / `graph_empty` | 显示空状态提示 |
 | `duplicate` | 跳过重复项 |
@@ -892,18 +903,19 @@ pub async fn files_add(
 
 **Return Value — `Vec<FileEntry>`**: 新创建的 `FileEntry` 列表（与 `files.list` 相同的字段）。
 
-**Errors**:
+**Errors**（F32 修正）:
 
 | 错误码 | 条件 |
 |--------|------|
-| `file_not_found` | 路径不存在（骨架实现暂不验证） |
+| `file_not_found` | 路径不存在 |
 | `unsupported_format` | 格式不受支持 |
 | `duplicate` | 文件已在库中 |
+| `save_error` | 持久化失败 |
 
-**Discussion**:
-- 当前骨架实现不做文件存在性验证，创建 `FileEntry` 时 `size` 设为 0，`mtime` 设为当前时间。
-- 正式实现应验证路径存在性、文件格式，并读取实际文件元数据。
-- 导入后应触发缩略图后台生成。
+**Discussion**（F32 修正）:
+- **真实实现**：存在性校验 + `canonicalize` + canonical 路径去重（F14）；
+  `size`/`mtime` 取真实文件系统值，成功后持久化（`save()`）。
+- 导入后经事件流触发缩略图后台生成。
 
 **Example**:
 ```json
@@ -1097,11 +1109,11 @@ pub async fn files_metadata(
 | `path` | `String` | 文件路径 |
 | `size` | `u64` | 文件大小（字节） |
 | `mtime` | `i64` | 修改时间 |
-| `image_info` | `Option<ImageInfoResponse>` | 图像信息（**当前为 `None`**，骨架实现） |
-| `exif` | `ExifSummary` | EXIF 摘要（**所有字段为 `None`**，骨架实现） |
+| `image_info` | `Option<ImageInfoResponse>` | 图像信息（F32：真实解析） |
+| `exif` | `ExifSummary` | EXIF 摘要（F32：真实解析，无数据字段为 `None`） |
 | `rating` | `Option<i8>` | 用户评分 |
 | `tags` | `Vec<String>` | 用户标签 |
-| `gps` | `Option<GpsCoordResponse>` | GPS 坐标（**当前为 `None`**，骨架实现） |
+| `gps` | `Option<GpsCoordResponse>` | GPS 坐标（F32：真实解析） |
 
 **ImageInfoResponse**:
 | 字段 | 类型 | 说明 |
@@ -1139,10 +1151,11 @@ pub async fn files_metadata(
 | `file_not_found` | 文件 ID 不存在 |
 | `metadata_error` | 元数据解析失败 |
 
-**Discussion**:
-- **重要**: 当前的 `image_info`、`exif` 和 `gps` 字段为骨架实现，全部返回 `None`。真正的 EXIF 解析和 GPS 坐标提取将在后续迭代中实现。
+**Discussion**（F32 修正）:
+- **真实实现**：`metadata_for_id` 在 `spawn_blocking` 内实时读取文件系统元数据并
+  解析 EXIF / GPS / 图像信息（`imgcore-meta`），不再是全 `None` 骨架；
+  无对应数据的字段仍为 `None`，前端需处理空值。
 - `rating` 和 `tags` 字段来自 `FileEntry` 的运行时数据，是即时生效的。
-- 建议前端使用此接口填充 Info 面板，但需处理字段为空的情况。
 
 **Example**:
 ```json
@@ -1211,10 +1224,9 @@ pub async fn files_histogram(
 |--------|------|
 | `file_not_found` | 文件 ID 不存在 |
 
-**Discussion**:
-- **当前为骨架实现**: 返回 256 个全零数据的直方图。仅验证文件存在性。
-- 设计规格中 `bins: Option<u32>` 参数（默认 256）尚未实现。
-- 正式实现应使用 `imgcore-meta` 或 `imgcore-ops-sdk` 的直方图计算能力。
+**Discussion**（F32 修正）:
+- **真实实现**：通过 `histogram_for_id` 计算真实直方图，`bins` 参数已实现
+  （范围校验 `[16, 1024]`，默认 256），不再返回全零数据。
 - 直方图数据通常用于 Info 面板的迷你图表显示（约 60px 高度）。
 
 **Example**:
@@ -1353,45 +1365,36 @@ pub async fn files_open_dialog(
 ) -> ApiResult<Vec<String>>
 ```
 
-**Parameters — `OpenDialogRequest`**:
+**Parameters — 平铺参数（F32 修正，与注册签名一致）**:
 
 | 字段 | 类型 | 必需 | 说明 |
 |------|------|:----:|------|
-| `multiple` | `bool` | 是 | 是否允许多选 |
-| `filters` | `Option<Vec<FileFilterDef>>` | 否 | 文件类型过滤器 |
+| `multiple` | `Option<bool>` | 否 | 是否允许多选（默认 `true`） |
 
-**FileFilterDef**:
-| 字段 | 类型 | 说明 |
-|------|------|------|
-| `name` | `String` | 过滤器显示名称（如 `"Images"`） |
-| `extensions` | `Vec<String>` | 扩展名列表（如 `["arw", "dng", "jpg"]`） |
-
-**Return Value — `Vec<String>`**: 选中的文件路径列表。
+**Return Value — `Vec<Uuid>`**: 新加入文件库的文件 ID 列表（用户取消对话框时返回空数组，非错误）。选中的路径经 `add_path_to_library` 直接加入文件库并去重。
 
 **Errors**:
 
 | 错误码 | 条件 |
 |--------|------|
-| `not_implemented` | **当前返回此错误** — 需要 Tauri plugin-dialog 集成 |
+| `internal_error` | 对话框任务失败或路径转换失败 |
 
-**Discussion**:
-- **当前为骨架实现**: 始终返回 `not_implemented` 错误。
-- 正式实现需要集成 `@tauri-apps/plugin-dialog` 并代理到它的 `open()` 函数。
-- 替代方案：前端直接使用 `@tauri-apps/plugin-dialog`，选中路径后调用 `files.add`。
+**Discussion**（F32 修正）:
+- **真实实现**：通过 Tauri 2.0 内置 `app.dialog()`（tauri-plugin-dialog）打开
+  原生系统文件选择对话框，过滤器固定为图片扩展名
+  （`png/jpg/jpeg/tiff/webp/raw/arw/cr2/dng/jxl/avif/heif`），不再返回
+  `not_implemented`。
+- 对话框为原生阻塞式；WebDriver 无法驱动原生窗口，E2E 仅断言
+  `dialog_opened` 日志（见 commands.md 中的说明）。
 
 **Example**:
 ```json
 // Request:
-{
-  "req": {
-    "multiple": true,
-    "filters": [{ "name": "Images", "extensions": ["arw", "dng", "jpg", "png"] }]
-  }
-}
+{ "multiple": true }
 ```
 ```json
-// Response (when implemented):
-["/photos/DSC00001.ARW", "/photos/DSC00002.ARW"]
+// Response:
+["3f2a1c9e-...", "7b6d4e2a-..."]
 ```
 
 **See Also**: `files.add`
@@ -1621,9 +1624,13 @@ pub async fn operators_schema(op_id: String) -> ApiResult<OperatorSchema>
 |--------|------|
 | `operator_not_found` | 算子 ID 不存在 |
 
-**Discussion**:
-- **当前实现仅为骨架**: 只有 `builtin:exposure` 和 `builtin:tone_curve` 有完整的 Schema 定义。其他算子请求会返回 `operator_not_found`。
-- 设计规格中规划了 `WidgetKind` 枚举（Slider, Number, Enum, Bool, Color, Curve, Path）共 7 种 Widget，但实际代码使用 `String` 类型表示。
+**Discussion**（F32 修正）:
+- **真实实现**：全部内置算子（input/output/exposure/tone_curve/levels/
+  color_space/contrast/crop_rotate_flip/white_balance/metadata 等，注册于
+  `imgcore-ops-builtin::registry`）均有完整 JSON Schema；未知 `op_id` 返回
+  `operator_not_found`。
+- 设计规格中规划了 `WidgetKind` 枚举（Slider, Number, Enum, Bool, Color, Curve, Path）共 7 种 Widget，但实际代码使用 `String` 类型表示；前端经
+  `widgetKindToParamType` 映射（'color'/'path' 分支保留但指向 TextWidget，F04）。
 - 此接口是 ParameterPanel 零硬编码渲染的核心——前端不预设任何控件类型，完全由后端 Schema 驱动。
 - 参数的分组能力（`groups` + `ParamDef.group`）在 Exposure 算子中只有一个 `"Basic"` 组，但设计上支持多组折叠展开。
 
@@ -2070,18 +2077,19 @@ pub async fn pipeline_connect_nodes(
 | `target_node` | `u64` | 目标节点 ID |
 | `target_port` | `u8` | 目标端口索引 |
 
-**Errors**:
+**Errors**（F32 修正）:
 
 | 错误码 | 条件 |
 |--------|------|
 | `no_active_pipeline` | 没有活跃管线 |
 | `not_found` | 源或目标节点不存在 |
 | `duplicate_edge` | 相同的边已存在 |
-| `incompatible_ports` | 端口类型不兼容（待实现） |
-| `would_create_cycle` | 会导致循环依赖（当前待实现：TODO） |
+| `incompatible_ports` | 端口类型不兼容 |
+| `would_create_cycle` | 会导致循环依赖 |
 
-**Discussion**:
-- **循环检测当前为 TODO**: 代码中标记了 `// TODO: Cycle detection via topological sort`。当前不会阻止创建循环。
+**Discussion**（F32 修正）:
+- **循环检测已实现**：`connect_nodes` 通过 `would_create_cycle`（拓扑检查）
+  阻止产生循环的连边，不再返回成功。
 - 端口使用 `u8` 索引而非字符串 ID，与前端 ReactFlow 的端口句柄映射需约定一致。
 
 **Example**:
@@ -2315,7 +2323,9 @@ pub async fn pipeline_set_params(
 - 当前实现执行参数合并（插入/更新已有键），不是全量替换。这意味着：
   - 传入 `{ "ev": 1.5 }` 时，节点上已有的其他参数不受影响。
   - 要清除参数，前端需要显式传入 `null` 或 `Value::Null`。
-- **未实现**: 设计规格中的"标记脏节点 + 触发重算"尚未实现。当前仅更新参数存储。
+- 参数写入后经 `validate_node_params`（以算子 schema 为准）校验，
+  非法参数返回 `invalid_params`（audit F19 命令层兜底，UI 保存路径即拒绝）。
+- 脏节点标记/主动重算由执行层事件流驱动（`preview_updated`），此处不重复实现。
 - `_label` 和 `_enabled` 元数据参数不会被 `get_params` 返回（被 `_` 前缀过滤），但 `set_params` 可以覆盖它们。
 
 **Example**:
@@ -2416,13 +2426,15 @@ pub async fn pipeline_execute(
 |--------|------|
 | `graph_empty` | 没有活跃管线或管线为空 |
 
-**Discussion**:
-- **当前实现为骨架**: 实际 DAG 执行被 TODO 标记。当前实现：
-  1. 检查活跃管线是否存在
-  2. 发射 `preview_updated` 事件（status: `"recomputing"`）
-  3. 在 tokio 后台任务中 sleep 100ms 模拟计算
-  4. 发射 `preview_updated` 事件（status: `"ok"`）
-- 正式实现应使用 `imgcore-dag` 引擎执行拓扑排序和并行节点执行。
+**Discussion**（F32 修正）:
+- **真实实现**：不再 sleep 模拟。执行流程：
+  1. 校验活跃管线与活动文件（`graph_empty` / `no_active_file` 错误）
+  2. 并发守卫：写锁内原子检查执行状态，运行中 → `pipeline_busy` 拒绝并发
+  3. 取消令牌注册（与 preview 共用注册表）
+  4. 发射 `preview_updated`（status: `"recomputing"`，附带日志增量）
+  5. `tokio::spawn` 后台执行 `render_pipeline_for_file`（spawn_blocking +
+     rayon 内层并行），完成回调驱动终态事件（取消 → 静默、过期 → 不覆写）
+- 返回 `{ "execution_id": "uuid" }`。
 
 **数据流**:
 ```mermaid
@@ -2489,15 +2501,15 @@ pub async fn pipeline_validate(
 
 **Errors**: 无（空管线返回 `{ valid: true, issues: [] }`）
 
-**当前验证规则**:
+**当前验证规则**（F32 修正）:
 1. 如果管线为空，产生一条 `warning` 级别问题（code: `empty_graph`）
 2. 检查所有边的源节点是否存在
 3. 检查所有边的目标节点是否存在
 4. 如指定了 `node_id`，验证该节点是否存在
 
-**待实现验证规则**（设计规格）:
+**补充验证规则**（设计规格）:
 1. 所有必须端口已连接
-2. 无循环依赖（拓扑排序检查）
+2. 无循环依赖（拓扑排序检查——`connect_nodes` 阶段已前置拦截）
 3. 所有 `op_id` 有效（在 `operators.list` 中）
 4. 输入节点存在 / 输出节点存在
 
@@ -2591,13 +2603,15 @@ pub async fn pipeline_logs(
 |------|------|:----:|------|
 | `max_count` | `Option<u32>` | 否 | 最大返回条数 |
 
-**Return Value — `Vec<serde_json::Value>`**: 日志条目列表（**当前始终返回空数组**）。
+**Return Value — `Vec<serde_json::Value>`**: 日志条目列表。
 
 **Errors**: 无
 
-**Discussion**:
-- **当前为骨架实现**: 始终返回空数组 `[]`。日志收集和存储将在后续迭代中实现。
-- 设计规格中的 `LogEntry` 结构（含 `timestamp`, `level`, `node_id`, `message`）尚未实现。
+**Discussion**（F32 修正）:
+- **真实实现**：按当前执行 `execution_id` 从统一日志环（`log_buffer`）过滤返回，
+  默认最多 50 条；**无活跃执行时返回空列表**（该行为是真实语义，非骨架）。
+- 日志条目与 `app_event` 的 `log_entry`/`batch_progress.logs` 同源
+  （`types/log.ts` 的 `LogEntry` 结构）。
 
 **Example**:
 ```json
@@ -3032,11 +3046,12 @@ pub async fn batch_retry(
 | `batch_id` | `Uuid` | 是 | 批处理 ID |
 | `file_ids` | `Vec<Uuid>` | 是 | 要重试的文件 ID 列表 |
 
-**Errors**: `not_failed`（文件不处于失败状态）
+**Errors**: `batch_not_found`、`not_failed`（文件不处于失败状态）
 
-**Discussion**:
-- **当前为骨架实现**: 返回 `Ok(())` 但无实际操作。
-- 正式实现应将文件重新加入调度队列。
+**Discussion**（F32 修正）:
+- **真实实现**：从批处理历史查找 `batch_id`（无 → `batch_not_found`）；
+  指定 `file_ids`（空 → 全部 failed 项；无 failed 项 → `batch_retry_empty`）
+  并重新入队调度，返回新的批次 ID。
 
 ---
 
@@ -3108,14 +3123,14 @@ pub async fn preview_request(
 
 **Errors**: `file_not_found`, `pipeline_not_found`
 
-**Discussion**:
-- **当前实现为骨架**: 实际 DAG 渲染被 TODO 标记。
-  - 验证文件存在
-  - 在全局 `RENDER_STATES` 中插入初始状态（`"rendering"`, progress: 0.0）
-  - 发射 `preview_updated` 事件（status: `"recomputing"`）
-  - 在 tokio 后台任务中 sleep 50ms 模拟计算
-  - 更新状态为 `"done"` 并发射完成事件
-- 正式实现应执行实际的管线计算。
+**Discussion**（F32 修正）:
+- **真实实现**：不再 sleep 模拟。流程：
+  - 校验文件存在，注册取消令牌（`register_render_cancel`）
+  - 在 `RENDER_STATES` 中插入初始状态（`"rendering"`, progress: 0.0）
+  - 发射 `preview_updated` 事件（status: `"recomputing"`，附带日志增量）
+  - `tokio::spawn` 后台执行 `render_pipeline_for_file`（spawn_blocking +
+    rayon 内层并行），完成回调更新状态为 `"done"` 并发射完成事件；
+    取消 → 静默、过期 → 不覆写状态、不 emit（P0-E-3/4）
 
 ---
 
@@ -3168,18 +3183,15 @@ pub async fn preview_cancel(
 
 #### `settings.get` — 获取所有设置
 
-**Declaration**:
+**Declaration**（F32 修正）:
 ```rust
-pub async fn settings_get() -> ApiResult<serde_json::Value>
+pub async fn settings_get(wrapper: State<'_, AppStateWrapper>) -> ApiResult<Settings>
 ```
 
 **Parameters**: 无
 
-**Return Value — `serde_json::Value`**:
-
-**当前返回**: `{ "stub": true }`（骨架实现）
-
-**完整 `Settings` 结构（设计规格 + 代码实现）**:
+**Return Value — `Settings`**（F32 修正：真实返回持久化的 `AppState.settings`，
+非 stub。以下为完整结构）:
 
 **Base settings**:
 | 字段 | 类型 | 默认值 | 说明 |
@@ -3212,9 +3224,10 @@ pub async fn settings_get() -> ApiResult<serde_json::Value>
 
 **Errors**: 无
 
-**Discussion**:
-- **当前为骨架实现**: `settings_get` 返回 `{ "stub": true }`。设计规格中的 `Settings` 结构已定义，但 v2 命令尚未接入 `AppState.settings`。
-- 旧版命令 `get_settings`（在 `mod.rs` 中）正常工作，返回完整的 `Settings` 结构。
+**Discussion**（F32 修正）:
+- **真实实现**：读取 `AppState.settings`（`RwLock<AppSettings>`）并完整返回——
+  与 `frontend/src/types/settings.ts` 的 `AppSettings` 一一对应（snake_case）。
+- 前端 `settingsApi.get()` 经 `toFrontend` 映射使用，不再有 stub 值。
 
 **前端类型对照** (`frontend/src/types/settings.ts`):
 ```typescript
@@ -3244,22 +3257,24 @@ export interface AppSettings {
 
 #### `settings.set` — 更新设置
 
-**Declaration**:
+**Declaration**（F32 修正）:
 ```rust
-// v2 模块中当前未实现。旧版在 mod.rs 中:
-pub async fn set_settings(
-    value: Settings,
+pub async fn settings_set(
+    value: SettingsPatch,
     wrapper: State<'_, AppStateWrapper>,
-) -> Result<(), String>
+    app: tauri::AppHandle,
+) -> ApiResult<()>
 ```
 
-**Parameters**: `value: Settings`（完整设置对象）
+**Parameters**: `value: SettingsPatch`（**合并载荷**——只覆盖出现的字段，未出现/
+`null` 字段保留现值；F15 修复前会清零未管理字段）
 
-**Errors**: 无
+**Errors**: `save_error`（持久化失败）
 
-**Discussion**:
-- `settings_set` 在 v2 模块中尚未定义，但旧版 `set_settings` 在 `mod.rs` 中可用。
-- 设置变更后应 emit `SettingsChanged` 事件。
+**Discussion**（F32 修正）:
+- **真实实现**：合并写入 `AppState.settings` 并持久化（`save()`），随后发射
+  `SettingsChanged` 事件（`app_event` 单通道）——前端
+  `onSettingsChanged → loadSettings` 刷新设置面板。
 
 ---
 
@@ -3363,11 +3378,12 @@ pub async fn system_geocode(
 | `lon` | `Option<f64>` | 反向时需要 | 经度 |
 | `address` | `Option<String>` | 正向时需要 | 地址 |
 
-**Errors**: `not_implemented`
+**Errors**: `not_implemented`（未配置 GPS API key 时的真实行为）
 
-**Discussion**:
-- **当前为骨架实现**: 始终返回 `not_implemented` 错误。
-- 正式实现需要集成 `imgcore-gps` crate 的 GPS 服务商（高德、百度、Google）。
+**Discussion**（F32 修正）:
+- **真实行为**：当前实现要求 `imgcore-gps` 的服务商 API key 配置，未配置即返回
+  `not_implemented`（非临时骨架）。配置后按 `GeocodeRequest.mode` 走
+  高德/百度/Google 反向/正向地理编码。
 - v2 将旧版两个独立命令（`geocode_query` 和 `geocode_search`）合并为一个。
 
 ---

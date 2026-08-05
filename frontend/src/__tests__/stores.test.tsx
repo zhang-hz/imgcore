@@ -1,13 +1,16 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { render, fireEvent } from '@testing-library/react';
+import { GroupChips } from '../components/filmstrip/GroupChips';
 import { useAppStore } from '../stores/useAppStore';
 import { useFilmstripStore } from '../stores/useFilmstripStore';
 import { usePipelineStore } from '../stores/usePipelineStore';
 import { useSettingsStore } from '../stores/useSettingsStore';
 import { useOverrideStore } from '../stores/useOverrideStore';
 import { useBatchStore } from '../stores/useBatchStore';
+import { useLogStore } from '../stores/useLogStore';
 import { usePluginStore } from '../stores/usePluginStore';
 import { useToastStore } from '../stores/useToastStore';
+import type { PipelineStatus } from '../types/pipeline';
 
 const mockOperatorsApi = vi.hoisted(() => ({
   list: vi.fn(),
@@ -42,6 +45,11 @@ const mockPreviewApi = vi.hoisted(() => ({
   cancel: vi.fn(),
 }));
 
+const mockSettingsApi = vi.hoisted(() => ({
+  get: vi.fn(),
+  set: vi.fn(),
+}));
+
 vi.mock('../api/operators', () => ({
   operatorsApi: mockOperatorsApi,
 }));
@@ -53,6 +61,55 @@ vi.mock('../api/pipeline', () => ({
 vi.mock('../api/preview', () => ({
   previewApi: mockPreviewApi,
 }));
+
+// 保留真实 toFrontend/toBackend 映射，仅替换 settingsApi（后端调用）
+vi.mock('../api/settings', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('../api/settings')>();
+  return { ...mod, settingsApi: mockSettingsApi };
+});
+
+// P1-A：files_thumbnails 契约（{file_id, path, error}[]）+ convertFileSrc 包装
+const mockFilesApi = vi.hoisted(() => ({
+  thumbnails: vi.fn(),
+  // 其余方法默认返回 resolved Promise（现有测试会调用 filesApi.select(...).catch）
+  list: vi.fn(() => Promise.resolve([])),
+  add: vi.fn(() => Promise.resolve([])),
+  remove: vi.fn(() => Promise.resolve()),
+  select: vi.fn(() => Promise.resolve()),
+  read: vi.fn(() => Promise.resolve()),
+  metadata: vi.fn(() => Promise.resolve()),
+  histogram: vi.fn(() => Promise.resolve()),
+  setRating: vi.fn(() => Promise.resolve()),
+  setTags: vi.fn(() => Promise.resolve()),
+  openDialog: vi.fn(() => Promise.resolve([])),
+}));
+
+const mockCore = vi.hoisted(() => ({
+  convertFileSrc: vi.fn((p: string) => `asset://${p}`),
+  invoke: vi.fn(),
+}));
+
+vi.mock('../api/files', () => ({
+  filesApi: mockFilesApi,
+}));
+
+// GroupChips 真实组件测试（审计 F28）需要 groupsApi（store 的 createGroup 等
+// 动作会调用它；其余测试不触碰该模块，mock 无副作用）
+const mockGroupsApi = vi.hoisted(() => ({
+  list: vi.fn(() => Promise.resolve([])),
+  create: vi.fn(() => Promise.resolve('new-group-1')),
+  remove: vi.fn(() => Promise.resolve()),
+  rename: vi.fn(() => Promise.resolve()),
+  addFiles: vi.fn(() => Promise.resolve()),
+  removeFiles: vi.fn(() => Promise.resolve()),
+  setColor: vi.fn(() => Promise.resolve()),
+}));
+
+vi.mock('../api/groups', () => ({
+  groupsApi: mockGroupsApi,
+}));
+
+vi.mock('@tauri-apps/api/core', () => mockCore);
 
 
 describe('sort state delegation', () => {
@@ -133,15 +190,46 @@ describe('useAppStore', () => {
     expect(useAppStore.getState().selectedFileId).toBe('test-file-1');
   });
 
+  it('removeFiles 同步清理 selectedFileIds，无幽灵选中（审计 F02）', () => {
+    useAppStore.getState().addFiles([
+      { id: '1', path: '/a.jpg', name: 'a.jpg', size: 0, mtime: 0 },
+      { id: '2', path: '/b.jpg', name: 'b.jpg', size: 0, mtime: 0 },
+    ]);
+    useAppStore.getState().selectFile('1');
+    useAppStore.getState().selectFile('2', true);
+    expect(useAppStore.getState().selectedFileIds.has('1')).toBe(true);
+    expect(useAppStore.getState().selectedFileIds.has('2')).toBe(true);
+
+    useAppStore.getState().removeFiles(['1']);
+    const selectedFileIds = useAppStore.getState().selectedFileIds;
+    expect(selectedFileIds.has('1')).toBe(false);
+    expect(selectedFileIds.has('2')).toBe(true);
+    // 移除的文件也从 selectedFileId/activeFileId 清除
+    expect(useAppStore.getState().selectedFileId).toBe('2');
+    expect(useAppStore.getState().activeFileId).toBe('2');
+  });
+
+  it('selectRange 同步写 activeFileId（审计 F02）', () => {
+    useAppStore.getState().addFiles([
+      { id: '1', path: '/a.jpg', name: 'a.jpg', size: 0, mtime: 0 },
+      { id: '2', path: '/b.jpg', name: 'b.jpg', size: 0, mtime: 0 },
+      { id: '3', path: '/c.jpg', name: 'c.jpg', size: 0, mtime: 0 },
+    ]);
+    useAppStore.getState().selectRange('1', '3');
+    expect(useAppStore.getState().selectedFileIds.size).toBe(3);
+    expect(useAppStore.getState().selectedFileId).toBe('3');
+    // 预览/覆盖目标与选中集一致（旧实现遗漏 activeFileId）
+    expect(useAppStore.getState().activeFileId).toBe('3');
+  });
+
 });
 
 describe('useFilmstripStore', () => {
   beforeEach(() => {
+    // F02：filterMode/filterGroupId 死状态已删除（分组过滤统一 activeGroupId）
     useFilmstripStore.setState({
       thumbnails: {},
       selectedIds: [],
-      filterMode: 'all',
-      filterGroupId: null,
       searchQuery: '',
       sortMode: 'name',
       sortDirection: 'asc',
@@ -174,6 +262,91 @@ describe('useFilmstripStore', () => {
     expect(useFilmstripStore.getState().sortDirection).toBe('desc');
     useFilmstripStore.getState().toggleSortDirection();
     expect(useFilmstripStore.getState().sortDirection).toBe('asc');
+  });
+});
+
+describe('useFilmstripStore loadThumbnails (P1-A 契约)', () => {
+  beforeEach(() => {
+    useFilmstripStore.setState(useFilmstripStore.getInitialState());
+    vi.clearAllMocks();
+  });
+
+  it('路径经 convertFileSrc 包装写入条目；失败条目不写入（可重试）', async () => {
+    // 后端按请求顺序逐条回显（f1 成功 / f2 失败）
+    mockFilesApi.thumbnails.mockImplementation(async (ids: string[]) =>
+      ids.map((id) =>
+        id === 'f1'
+          ? { file_id: id, path: '/tmp/thumb_f1_small.jpg', error: null }
+          : { file_id: id, path: null, error: 'decode error: unsupported format' },
+      ),
+    );
+
+    await useFilmstripStore.getState().loadThumbnails(['f1', 'f2'], 'small');
+
+    expect(mockFilesApi.thumbnails).toHaveBeenCalledWith(['f1', 'f2'], 'small');
+    const entries = useFilmstripStore.getState().thumbnailEntries;
+    // 成功条目：convertFileSrc(path) 结果（非空 URL）
+    const e1 = entries.get('f1');
+    expect(e1?.image_url).toBe('asset:///tmp/thumb_f1_small.jpg');
+    expect(e1?.image_url.length).toBeGreaterThan(0);
+    // 失败条目保持缺失——ImageList 定时重试会再次请求
+    expect(entries.get('f2')).toBeUndefined();
+    // 失败有 warn 日志（前端可据此观测并重试）
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await useFilmstripStore.getState().loadThumbnails(['f2'], 'small');
+    expect(warnSpy).toHaveBeenCalled();
+    expect(warnSpy.mock.calls[0][0]).toContain('thumbnail failed for f2');
+    warnSpy.mockRestore();
+  });
+
+  it('请求整体失败：记录 warn，不写入任何条目', async () => {
+    mockFilesApi.thumbnails.mockRejectedValue(new Error('IPC failed'));
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await useFilmstripStore.getState().loadThumbnails(['f1'], 'small');
+
+    expect(useFilmstripStore.getState().thumbnailEntries.size).toBe(0);
+    expect(warnSpy).toHaveBeenCalled();
+    warnSpy.mockRestore();
+  });
+
+  it('removeThumbnailEntry 删除单条（组件 img onError 触发重试用）', () => {
+    useFilmstripStore.setState((s) => {
+      const entries = new Map(s.thumbnailEntries);
+      entries.set('f1', { file_id: 'f1', size: 'small', image_url: 'asset://x' });
+      return { thumbnailEntries: entries };
+    });
+    useFilmstripStore.getState().removeThumbnailEntry('f1');
+    expect(useFilmstripStore.getState().thumbnailEntries.has('f1')).toBe(false);
+  });
+
+  it('失败计数：连续失败 +1、成功清零、removeThumbnailEntry 重置（audit F24 退避）', async () => {
+    // 连续失败：f2 每次请求都失败
+    mockFilesApi.thumbnails.mockImplementation(async (ids: string[]) =>
+      ids.map((id) =>
+        id === 'f1'
+          ? { file_id: id, path: '/tmp/thumb_f1.jpg', error: null }
+          : { file_id: id, path: null, error: 'decode error: unsupported format' },
+      ),
+    );
+
+    await useFilmstripStore.getState().loadThumbnails(['f1', 'f2'], 'small');
+    expect(useFilmstripStore.getState().thumbnailFailures.get('f2')).toBe(1);
+    // 成功条目不产生失败计数
+    expect(useFilmstripStore.getState().thumbnailFailures.has('f1')).toBe(false);
+
+    await useFilmstripStore.getState().loadThumbnails(['f1', 'f2'], 'small');
+    expect(useFilmstripStore.getState().thumbnailFailures.get('f2')).toBe(2);
+
+    // f1 失败一次后成功 → 计数清零
+    await useFilmstripStore.getState().loadThumbnails(['f1'], 'small');
+    expect(useFilmstripStore.getState().thumbnailFailures.has('f1')).toBe(false);
+
+    // removeThumbnailEntry（手动重试入口）重置失败计数
+    await useFilmstripStore.getState().loadThumbnails(['f2'], 'small');
+    expect(useFilmstripStore.getState().thumbnailFailures.get('f2')).toBe(3);
+    useFilmstripStore.getState().removeThumbnailEntry('f2');
+    expect(useFilmstripStore.getState().thumbnailFailures.has('f2')).toBe(false);
   });
 });
 
@@ -296,6 +469,98 @@ describe('usePipelineStore', () => {
     vi.useRealTimers();
   });
 
+  it('setNodeParams 防抖逐节点队列：跨节点变更互不覆盖（审计 F02）', async () => {
+    vi.useFakeTimers();
+    mockPipelineApi.setParams.mockResolvedValue(undefined);
+    const idA = usePipelineStore.getState().addNode({
+      id: '', opId: 'exposure', x: 0, y: 0, params: {}, enabled: true,
+    });
+    const idB = usePipelineStore.getState().addNode({
+      id: '', opId: 'gamma', x: 100, y: 100, params: {}, enabled: true,
+    });
+
+    // 同节点连续两次变更 + 另一节点一次变更（50ms 内）
+    usePipelineStore.getState().setNodeParams(idA, { exposure: 1.0 });
+    usePipelineStore.getState().setNodeParams(idA, { exposure: 2.0 });
+    usePipelineStore.getState().setNodeParams(idB, { gamma: 0.5 });
+
+    expect(mockPipelineApi.setParams).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(60);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // 两个节点的 pending 都被 flush：旧实现单槽覆盖只会发出最后一条
+    expect(mockPipelineApi.setParams).toHaveBeenCalledTimes(2);
+    expect(mockPipelineApi.setParams).toHaveBeenCalledWith(idA, { exposure: 2.0 });
+    expect(mockPipelineApi.setParams).toHaveBeenCalledWith(idB, { gamma: 0.5 });
+    vi.useRealTimers();
+  });
+
+  it('moveNode 入 undo 栈并 markDirty（审计 F02）', () => {
+    useAppStore.getState().setIsDirty(false);
+    const id = usePipelineStore.getState().addNode({
+      id: '', opId: 'exposure', x: 0, y: 0, params: {}, enabled: true,
+    });
+    expect(usePipelineStore.getState().undoStack.length).toBe(1);
+
+    usePipelineStore.getState().moveNode(id, { x: 50, y: 60 });
+    expect(usePipelineStore.getState().nodes[0].position).toEqual({ x: 50, y: 60 });
+    // 入 undo 栈：undo 可回到拖拽前位置
+    expect(usePipelineStore.getState().undoStack.length).toBe(2);
+    expect(useAppStore.getState().isDirty).toBe(true);
+    usePipelineStore.getState().undo();
+    expect(usePipelineStore.getState().nodes[0].position).toEqual({ x: 0, y: 0 });
+  });
+
+  it('onPreviewUpdated 按 image_id 关联：不匹配当前活动文件时不应用（审计 F02）', () => {
+    // 无 image_id（旧事件/本地合成）保持兼容直接应用
+    usePipelineStore.getState().onPreviewUpdated({ status: 'ok', image_url: 'http://x/1.png' });
+    expect(usePipelineStore.getState().previewImageUrl).toBe('http://x/1.png');
+
+    // 活动文件为 file-1，file-2 的渲染结果不应用（切换文件后不显示旧文件渲染图）
+    useAppStore.getState().setActiveFileId('file-1');
+    usePipelineStore.getState().onPreviewUpdated({
+      status: 'ok', image_id: 'file-2', image_url: 'http://x/2.png',
+    });
+    expect(usePipelineStore.getState().previewImageUrl).toBe('http://x/1.png');
+    expect(usePipelineStore.getState().previewFileId).toBeNull();
+
+    // 匹配当前活动文件时应用并记录 previewFileId
+    usePipelineStore.getState().onPreviewUpdated({
+      status: 'ok', image_id: 'file-1', image_url: 'http://x/3.png',
+    });
+    expect(usePipelineStore.getState().previewImageUrl).toBe('http://x/3.png');
+    expect(usePipelineStore.getState().previewFileId).toBe('file-1');
+  });
+
+  it('clearPreview 清空预览缓存（文件切换时调用，审计 F02）', () => {
+    usePipelineStore.setState({ previewImageUrl: 'http://x/1.png', previewFileId: 'file-1' });
+    usePipelineStore.getState().clearPreview();
+    expect(usePipelineStore.getState().previewImageUrl).toBeNull();
+    expect(usePipelineStore.getState().previewFileId).toBeNull();
+  });
+
+  it('execute 提交后不立即置 done：完成态由 preview_updated 事件驱动（审计 F11）', async () => {
+    mockPipelineApi.execute.mockResolvedValue({ execution_id: 'exec-1' });
+    usePipelineStore.setState({ pipelineState: 'idle' });
+
+    await usePipelineStore.getState().execute();
+
+    // 后端仍在渲染（事件未到）——状态保持 computing，不提前 done
+    expect(usePipelineStore.getState().pipelineState).toBe('computing');
+    // 事件驱动完成
+    usePipelineStore.getState().onPreviewUpdated({ status: 'ok', image_url: 'http://x/done.png' });
+    expect(usePipelineStore.getState().pipelineState).toBe('done');
+  });
+
+  it('execute 失败置 error 并抛出', async () => {
+    mockPipelineApi.execute.mockRejectedValue(new Error('graph_empty'));
+    usePipelineStore.setState({ pipelineState: 'idle' });
+    await expect(usePipelineStore.getState().execute()).rejects.toThrow('graph_empty');
+    expect(usePipelineStore.getState().pipelineState).toBe('error');
+  });
+
   it('onPreviewUpdated updates pipelineState and previewImageUrl', () => {
     usePipelineStore.getState().onPreviewUpdated({ status: 'ok', image_url: 'http://example.com/preview.png' });
     expect(usePipelineStore.getState().pipelineState).toBe('done');
@@ -393,11 +658,229 @@ describe('usePipelineStore', () => {
     expect(node?.data?.enabled).toBe(false);
     expect(useAppStore.getState().isDirty).toBe(true);
   });
+
+  // --- F06/F11 序列化契约回归：saveGraph/savePipelineAs 发送 PersistedGraph 形状 ---
+
+  it("saveGraph sends PersistedGraph shape: format_version + src/dst edges (F06/F11)", async () => {
+    mockPipelineApi.setGraph.mockResolvedValue("ok");
+    usePipelineStore.setState({
+      pipelineName: "My Pipeline",
+      pipelineCreatedAt: 1000,
+      nodes: [
+        {
+          id: "n1", type: "operator", position: { x: 10, y: 20 },
+          data: { id: "n1", opId: "exposure", x: 10, y: 20, params: { exposure: 1.5 }, enabled: true },
+          op_id: "exposure", params: { exposure: 1.5 }, enabled: true, label: "Exposure",
+        },
+      ],
+      edges: [
+        { id: "e1", source: "n1", target: "n2", sourceHandle: "out", targetHandle: "in" },
+      ],
+    });
+
+    await usePipelineStore.getState().saveGraph();
+
+    expect(mockPipelineApi.setGraph).toHaveBeenCalledTimes(1);
+    const arg = mockPipelineApi.setGraph.mock.calls[0][0];
+    // format_version 必填（后端 serde 无默认值，缺失即反序列化失败）
+    expect(arg.format_version).toBe(1);
+    // 节点为 PersistedNode 形状（顶层 op_id/params/label/enabled/position）
+    expect(arg.nodes[0]).toEqual(expect.objectContaining({
+      id: "n1", op_id: "exposure", params: { exposure: 1.5 },
+      label: "Exposure", enabled: true, position: { x: 10, y: 20 },
+    }));
+    // 不携带 React Flow 专属字段
+    expect(arg.nodes[0]).not.toHaveProperty("type");
+    expect(arg.nodes[0]).not.toHaveProperty("data");
+    // 边为 PersistedEdge 形状（src/dst），非 React Flow 的 source/target
+    expect(arg.edges[0]).toEqual(expect.objectContaining({
+      id: "e1", src: "n1", src_port: "out", dst: "n2", dst_port: "in",
+    }));
+    expect(arg.edges[0]).not.toHaveProperty("source");
+    expect(arg.edges[0]).not.toHaveProperty("target");
+    expect(useAppStore.getState().isDirty).toBe(false);
+  });
+
+  it("saveGraph falls back to data fields when top-level node fields are absent", async () => {
+    mockPipelineApi.setGraph.mockResolvedValue("ok");
+    // 旧形态节点：仅 data（V1 addNode 产物，无顶层 op_id/enabled/params）
+    usePipelineStore.setState({
+      nodes: [
+        {
+          id: "legacy", type: "operator", position: { x: 1, y: 2 },
+          data: { id: "legacy", opId: "gamma", x: 1, y: 2, params: { gamma: 0.8 }, enabled: false },
+        },
+      ],
+      edges: [],
+    });
+
+    await usePipelineStore.getState().saveGraph();
+
+    const arg = mockPipelineApi.setGraph.mock.calls[0][0];
+    expect(arg.nodes[0]).toEqual(expect.objectContaining({
+      id: "legacy", op_id: "gamma", params: { gamma: 0.8 }, enabled: false, position: { x: 1, y: 2 },
+    }));
+  });
+
+  it("savePipelineAs sends PersistedGraph shape (F06/F11)", async () => {
+    mockPipelineApi.save.mockResolvedValue("preset-1");
+    usePipelineStore.setState({
+      nodes: [
+        {
+          id: "n1", type: "operator", position: { x: 0, y: 0 },
+          data: { id: "n1", opId: "exposure", x: 0, y: 0, params: {}, enabled: true },
+          op_id: "exposure", enabled: true,
+        },
+      ],
+      edges: [{ id: "e1", source: "n1", target: "n2" }],
+    });
+
+    await usePipelineStore.getState().savePipelineAs("Copy");
+
+    expect(mockPipelineApi.save).toHaveBeenCalledTimes(1);
+    const [name, , graph] = mockPipelineApi.save.mock.calls[0] as [
+      string, unknown,
+      { format_version: number; nodes: Array<Record<string, unknown>>; edges: Array<Record<string, unknown>> },
+    ];
+    expect(name).toBe("Copy");
+    expect(graph.format_version).toBe(1);
+    expect(graph.nodes[0]).toEqual(expect.objectContaining({ id: "n1", op_id: "exposure", enabled: true }));
+    expect(graph.edges[0]).toEqual(expect.objectContaining({ src: "n1", dst: "n2" }));
+  });
+
+  it("undo sends PersistedGraph shape like saveGraph (F06/F11)", async () => {
+    mockPipelineApi.setGraph.mockResolvedValue("ok");
+    usePipelineStore.setState({
+      nodes: [
+        {
+          id: "n1", type: "operator", position: { x: 0, y: 0 },
+          data: { id: "n1", opId: "exposure", x: 0, y: 0, params: {}, enabled: true },
+          op_id: "exposure", enabled: true,
+        },
+      ],
+      edges: [{ id: "e1", source: "n1", target: "n2", sourceHandle: "out" }],
+    });
+    usePipelineStore.getState().pushUndo();
+    usePipelineStore.getState().addNode({
+      id: '', opId: 'exposure', x: 100, y: 100, params: {}, enabled: true,
+    });
+    await usePipelineStore.getState().undo();
+
+    expect(mockPipelineApi.setGraph).toHaveBeenCalledTimes(1);
+    const arg = mockPipelineApi.setGraph.mock.calls[0][0];
+    expect(arg.format_version).toBe(1);
+    expect(arg.edges[0]).toEqual(expect.objectContaining({ src: "n1", src_port: "out", dst: "n2" }));
+    expect(arg.nodes[0]).not.toHaveProperty("type");
+  });
+
+  it("loadGraph converts PersistedGraph nodes/edges to frontend shape (F11)", async () => {
+    mockPipelineApi.getGraph.mockResolvedValue({
+      format_version: 1,
+      nodes: [
+        { id: "n1", op_id: "exposure", params: { exposure: 1.5 }, label: "Exposure", enabled: true, position: { x: 10, y: 20 } },
+        { id: "n2", op_id: "gamma", params: {}, label: null, enabled: false, position: null },
+      ],
+      edges: [{ id: "e1", src: "n1", src_port: "out", dst: "n2", dst_port: "in" }],
+    });
+    useAppStore.getState().setIsDirty(true);
+
+    await usePipelineStore.getState().loadGraph();
+
+    // 节点补上 React Flow 必需 type/data（PipelineNode 契约）
+    const nodes = usePipelineStore.getState().nodes;
+    expect(nodes).toHaveLength(2);
+    expect(nodes[0].type).toBe("operator");
+    expect(nodes[0].data).toEqual(expect.objectContaining({
+      id: "n1", opId: "exposure", params: { exposure: 1.5 }, enabled: true, x: 10, y: 20,
+    }));
+    expect(nodes[0].position).toEqual({ x: 10, y: 20 });
+    expect(nodes[0].label).toBe("Exposure");
+    // position 缺失 → 回退 (0,0)，label null → undefined
+    expect(nodes[1].position).toEqual({ x: 0, y: 0 });
+    expect(nodes[1].label).toBeUndefined();
+    expect(nodes[1].enabled).toBe(false);
+    // 边转换为 React Flow 形状（source/target），src/dst 双写保留
+    const edges = usePipelineStore.getState().edges;
+    expect(edges[0]).toEqual(expect.objectContaining({
+      source: "n1", target: "n2", sourceHandle: "out", targetHandle: "in",
+      source_node: "n1", target_node: "n2",
+    }));
+    expect(useAppStore.getState().isDirty).toBe(false);
+  });
+
+  it("loadPipeline converts PersistedGraph nodes to frontend shape (F11)", async () => {
+    mockPipelineApi.load.mockResolvedValue({
+      format_version: 1,
+      nodes: [{ id: "p1", op_id: "denoise", params: {}, label: "Denoise", enabled: true, position: { x: 5, y: 6 } }],
+      edges: [],
+    });
+
+    await usePipelineStore.getState().loadPipeline("preset-1");
+
+    const nodes = usePipelineStore.getState().nodes;
+    expect(nodes[0].type).toBe("operator");
+    expect(nodes[0].data.opId).toBe("denoise");
+    expect(nodes[0].op_id).toBe("denoise");
+    expect(usePipelineStore.getState().pipelineId).toBe("preset-1");
+  });
+
+  it("getStatus 透传后端形状：state='running' + node_count/edge_count、无 node_states（审计 F11）", async () => {
+    // 后端 PipelineStatusResponse（pipeline.rs）实际形状：state 取 idle|running|done|error，
+    // 字段为 node_count/edge_count——node_states 从不返回
+    mockPipelineApi.status.mockResolvedValue({
+      state: "running", node_count: 3, edge_count: 2, execution_time_ms: 12, error_summary: null,
+    });
+
+    const s = await usePipelineStore.getState().getStatus();
+
+    expect(mockPipelineApi.status).toHaveBeenCalledTimes(1);
+    expect(s.state).toBe("running");
+    expect(s.node_count).toBe(3);
+    expect(s.edge_count).toBe(2);
+    // 类型契约：node_states 为可选（后端响应无此字段）
+    expect(s.node_states).toBeUndefined();
+    expect(s).not.toHaveProperty("node_states");
+  });
+
+  it("PipelineStatus 类型接受后端形状（'running' 合法、node_states 可缺省）（审计 F11）", () => {
+    // 编译期契约：'running' 在联合类型内、node_states 可缺省、补 node_count/edge_count
+    const backendShape: PipelineStatus = {
+      state: "running",
+      node_count: 2,
+      edge_count: 1,
+      execution_time_ms: 5,
+    };
+    expect(backendShape.state).toBe("running");
+    expect(backendShape.node_states).toBeUndefined();
+    // 兼容：前端本地状态机的 'computing' 仍合法
+    const localShape: PipelineStatus = { state: "computing", progress: 50 };
+    expect(localShape.state).toBe("computing");
+  });
+
+  it("getLogs passes through backend LogEntry shape (ts/code contract, F11)", async () => {
+    const backendEntry = {
+      ts: 1710000000000, level: "info", code: "op_process",
+      message: "processed", node_id: "n1", duration_ms: 12,
+    };
+    mockPipelineApi.logs.mockResolvedValue([backendEntry]);
+
+    const logs = await usePipelineStore.getState().getLogs(10);
+
+    expect(mockPipelineApi.logs).toHaveBeenCalledWith(10);
+    expect(logs).toEqual([backendEntry]);
+    // 契约断言：后端形状为 ts/code（非 timestamp）
+    expect(logs[0].ts).toBe(1710000000000);
+    expect(logs[0].code).toBe("op_process");
+    expect(logs[0]).not.toHaveProperty("timestamp");
+  });
 });
 
 describe('useSettingsStore', () => {
   beforeEach(() => {
+    mockSettingsApi.get.mockReset();
+    mockSettingsApi.set.mockReset();
     useSettingsStore.getState().resetSettings();
+    useSettingsStore.setState({ hasLoaded: false });
   });
 
   it('updates settings', () => {
@@ -422,6 +905,63 @@ describe('useSettingsStore', () => {
     expect(s.defaultOutputFormat).toBe('avif');
     expect(s.showGrid).toBe(false);
   });
+
+  it('loadSettings 从后端拉取真实配置并标记 hasLoaded（审计 F02）', async () => {
+    mockSettingsApi.get.mockResolvedValue({
+      gps_provider: 'google',
+      gps_api_keys: { google: 'key-1' },
+      smart_debounce_ms: 250,
+      thumbnail_cache_mb: 200,
+      raw_engine: 'lib_raw',
+      default_output_format: 'avif',
+      default_output_dir: null,
+      default_jxl_effort: 5,
+      default_jxl_distance: 2.0,
+      default_avif_quality: 80,
+      default_heif_quality: 70,
+      theme: 'light',
+      language: 'zh-CN',
+      preview_cache_mb: null,
+      auto_clear_cache: null,
+      worker_threads: null,
+      gpu_acceleration: null,
+      default_jpeg_quality: null,
+      plugin_directory: null,
+      log_level: null,
+      max_log_size_mb: null,
+    });
+    await useSettingsStore.getState().loadSettings();
+    const s = useSettingsStore.getState().settings;
+    expect(s.smartDebounceMs).toBe(250);
+    expect(s.thumbnailCacheMb).toBe(200);
+    expect(s.rawEngine).toBe('libraw');
+    expect(s.themeMode).toBe('light');
+    expect(s.language).toBe('zh-CN');
+    expect(useSettingsStore.getState().hasLoaded).toBe(true);
+  });
+
+  it('loadSettings 失败保持 hasLoaded=false 以便下次重试（审计 F02）', async () => {
+    mockSettingsApi.get.mockRejectedValue(new Error('backend down'));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await useSettingsStore.getState().loadSettings();
+    expect(useSettingsStore.getState().hasLoaded).toBe(false);
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('saveSettings 只发送管理字段（审计 F15 合并语义 + F31 补齐字段纳入管理）', async () => {
+    mockSettingsApi.set.mockResolvedValue(undefined);
+    useSettingsStore.getState().updateSetting('themeMode', 'light');
+    await useSettingsStore.getState().saveSettings();
+    const patch = mockSettingsApi.set.mock.calls[0][0];
+    expect(patch.theme).toBe('light');
+    // F31：规格补齐后 worker_threads/preview_cache_mb/log_level 已纳入
+    // SettingsDialog 管理列表（toBackend 发送），不再是省略字段
+    expect(patch).toHaveProperty('worker_threads');
+    expect(patch).toHaveProperty('preview_cache_mb');
+    expect(patch).toHaveProperty('log_level');
+    expect(useSettingsStore.getState().isDirty).toBe(false);
+  });
 });
 
 describe('useOverrideStore', () => {
@@ -430,75 +970,92 @@ describe('useOverrideStore', () => {
   });
 
   it('should set and remove overrides', () => {
-    useOverrideStore.getState().setOverride('img1', 'exposure', 2.0, 0.0);
-    expect(useOverrideStore.getState().hasOverride('img1', 'exposure')).toBe(true);
-    useOverrideStore.getState().removeOverride('img1', 'exposure');
-    expect(useOverrideStore.getState().hasOverride('img1', 'exposure')).toBe(false);
+    useOverrideStore.getState().setOverride('node1', 'img1', 'exposure', 2.0, 0.0);
+    expect(useOverrideStore.getState().hasOverride('node1', 'img1', 'exposure')).toBe(true);
+    useOverrideStore.getState().removeOverride('node1', 'img1', 'exposure');
+    expect(useOverrideStore.getState().hasOverride('node1', 'img1', 'exposure')).toBe(false);
   });
 
   it('should get effective value', () => {
-    useOverrideStore.getState().setOverride('img1', 'exposure', 1.5, 0.0);
-    const val = useOverrideStore.getState().getEffectiveValue('img1', 'exposure', 0.0);
+    useOverrideStore.getState().setOverride('node1', 'img1', 'exposure', 1.5, 0.0);
+    const val = useOverrideStore.getState().getEffectiveValue('node1', 'img1', 'exposure', 0.0);
     expect(val).toBe(1.5);
-    const noVal = useOverrideStore.getState().getEffectiveValue('img1', 'gamma', 1.0);
+    const noVal = useOverrideStore.getState().getEffectiveValue('node1', 'img1', 'gamma', 1.0);
     expect(noVal).toBe(1.0);
   });
 
   it('should clear overrides for an image', () => {
-    useOverrideStore.getState().setOverride('img1', 'exposure', 2.0, 0.0);
-    useOverrideStore.getState().setOverride('img1', 'gamma', 1.5, 1.0);
-    useOverrideStore.getState().clearOverrides('img1');
-    expect(useOverrideStore.getState().hasOverride('img1', 'exposure')).toBe(false);
-    expect(useOverrideStore.getState().hasOverride('img1', 'gamma')).toBe(false);
+    useOverrideStore.getState().setOverride('node1', 'img1', 'exposure', 2.0, 0.0);
+    useOverrideStore.getState().setOverride('node1', 'img1', 'gamma', 1.5, 1.0);
+    useOverrideStore.getState().clearOverrides('node1', 'img1');
+    expect(useOverrideStore.getState().hasOverride('node1', 'img1', 'exposure')).toBe(false);
+    expect(useOverrideStore.getState().hasOverride('node1', 'img1', 'gamma')).toBe(false);
+  });
+
+  it('should keep overrides isolated by nodeId（审计 F03）', () => {
+    // 同一参数 key 在不同节点上各自键控，互不串值
+    useOverrideStore.getState().setOverride('nodeA', 'img1', 'exposure', 2.0, 0.0);
+    useOverrideStore.getState().setOverride('nodeB', 'img1', 'exposure', 3.0, 0.0);
+    expect(useOverrideStore.getState().getEffectiveValue('nodeA', 'img1', 'exposure', 0.0)).toBe(2.0);
+    expect(useOverrideStore.getState().getEffectiveValue('nodeB', 'img1', 'exposure', 0.0)).toBe(3.0);
+    expect(useOverrideStore.getState().hasOverride('nodeA', 'img1', 'gamma')).toBe(false);
+    // 清除 nodeA 不影响 nodeB
+    useOverrideStore.getState().clearOverrides('nodeA', 'img1');
+    expect(useOverrideStore.getState().hasOverride('nodeA', 'img1', 'exposure')).toBe(false);
+    expect(useOverrideStore.getState().hasOverride('nodeB', 'img1', 'exposure')).toBe(true);
+  });
+
+  it('should keep overrides isolated by imageId', () => {
+    useOverrideStore.getState().setOverride('node1', 'imgA', 'exposure', 2.0, 0.0);
+    useOverrideStore.getState().setOverride('node1', 'imgB', 'exposure', 4.0, 0.0);
+    expect(useOverrideStore.getState().getEffectiveValue('node1', 'imgA', 'exposure', 0.0)).toBe(2.0);
+    expect(useOverrideStore.getState().getEffectiveValue('node1', 'imgB', 'exposure', 0.0)).toBe(4.0);
   });
 });
 
+// 审计 F02：V1 前端模拟批处理子系统（jobs/createJob/addToQueue/startBatch/
+// pauseBatch/cancelBatch/retryFailed/getJobProgress/logEntries）已整体删除——
+// 生产零消费者（仅测试引用）。以下为 V2 批处理契约的冒烟回归：
 describe('useBatchStore', () => {
   beforeEach(() => {
-    useBatchStore.setState({ jobs: {}, activeJobId: null, logEntries: [], isRunning: false });
-  });
-
-  it('should create job and add items', () => {
-    const id = useBatchStore.getState().createJob('Test batch');
-    expect(useBatchStore.getState().jobs[id]).toBeDefined();
-    useBatchStore.getState().addItems(id, [{ id: 'item1', fileId: 'f1', fileName: 'a.jpg', state: 'queued' }]);
-    expect(useBatchStore.getState().jobs[id].items.length).toBe(1);
-  });
-
-  it('updates item state', () => {
-    const id = useBatchStore.getState().createJob('Test');
-    useBatchStore.getState().addItems(id, [{ id: 'item1', fileId: 'f1', fileName: 'a.jpg', state: 'queued' }]);
-    useBatchStore.getState().updateItemState(id, 'item1', 'done');
-    expect(useBatchStore.getState().jobs[id].items[0].state).toBe('done');
-  });
-
-  it('should add log entries', () => {
-    useBatchStore.getState().addLogEntry({
-      id: 'log1', timestamp: Date.now(), level: 'info', message: 'test entry',
+    useBatchStore.setState({
+      queue: [], status: null, isRunning: false, isPaused: false,
+      isLoading: false, error: null, params: { concurrency: 4, retryCount: 3, retryDelaySec: 5, onError: 'pause' },
     });
-    expect(useBatchStore.getState().logEntries.length).toBe(1);
-    useBatchStore.getState().clearLog();
-    expect(useBatchStore.getState().logEntries.length).toBe(0);
   });
 
-  it('updates job state', () => {
-    const id = useBatchStore.getState().createJob('Test');
-    useBatchStore.getState().updateJobState(id, 'running');
-    expect(useBatchStore.getState().jobs[id].state).toBe('running');
-    useBatchStore.getState().pauseBatch(id);
-    expect(useBatchStore.getState().jobs[id].state).toBe('paused');
+  it('onBatchProgress 驱动队列状态（终态标注与补全）', () => {
+    const store = useBatchStore.getState();
+    store.onBatchProgress({
+      state: 'running', done: 1, total: 2, success: 1, failed: 0,
+      current_file: 'f2', elapsed_sec: 1, eta_sec: 5,
+      stages: [{ name: 'decode', state: 'done', progress: 100 }],
+      item_statuses: [{ file_id: 'f1', status: 'done' }],
+    });
+    let s = useBatchStore.getState();
+    expect(s.isRunning).toBe(true);
+    expect(s.status?.done).toBe(1);
+    // 队列初始为空：事件中的 current_file 会补全进队列（processing 态）
+    expect(s.queue.map((i) => i.file_id)).toEqual(['f2']);
+    expect(s.queue[0]?.status).toBe('processing');
+
+    // 终态：current_file 未标注项按完成处理（completed 批）
+    store.onBatchProgress({
+      state: 'completed', done: 2, total: 2, success: 2, failed: 0,
+      current_file: 'f2', elapsed_sec: 2, eta_sec: null,
+      stages: [], item_statuses: [],
+    });
+    s = useBatchStore.getState();
+    expect(s.isRunning).toBe(false);
+    expect(s.isPaused).toBe(false);
+    expect(s.queue.every((i) => i.status === 'success')).toBe(true);
   });
 
-  it('should compute progress', () => {
-    const id = useBatchStore.getState().createJob('Progress test');
-    useBatchStore.getState().addItems(id, [
-      { id: 'a', fileId: 'f1', fileName: 'a.jpg', state: 'queued' },
-      { id: 'b', fileId: 'f2', fileName: 'b.jpg', state: 'queued' },
-    ]);
-    useBatchStore.getState().incrementCompleted(id);
-    const progress = useBatchStore.getState().getJobProgress(id);
-    expect(progress.total).toBe(2);
-    expect(progress.success).toBe(1);
+  it('addLog 写入统一日志通道 useLogStore（无镜像 logs 数组）', () => {
+    const before = useBatchStore.getState();
+    expect((before as unknown as Record<string, unknown>).logs).toBeUndefined();
+    useBatchStore.getState().addLog({ level: 'info', code: 'test', message: 'hello' });
+    expect(useLogStore.getState().byCode('test').length).toBeGreaterThan(0);
   });
 });
 
@@ -562,6 +1119,23 @@ describe('usePluginStore', () => {
     await usePluginStore.getState().loadPlugins();
     expect(usePluginStore.getState().plugins).toEqual(initial);
     expect(usePluginStore.getState().plugins).toEqual([]);
+  });
+
+  it('loadPlugins 正确设置 isLoading（成功/失败都复位，审计 F02）', async () => {
+    usePluginStore.setState({ isLoading: false });
+    mockOperatorsApi.list.mockResolvedValue([]);
+    const pending = usePluginStore.getState().loadPlugins();
+    // 请求在途时 loading 为 true（PluginBrowser 的 Spinner 由此驱动）
+    expect(usePluginStore.getState().isLoading).toBe(true);
+    await pending;
+    expect(usePluginStore.getState().isLoading).toBe(false);
+
+    // 失败路径同样复位
+    mockOperatorsApi.list.mockRejectedValue(new Error('API error'));
+    const pending2 = usePluginStore.getState().loadPlugins();
+    expect(usePluginStore.getState().isLoading).toBe(true);
+    await pending2;
+    expect(usePluginStore.getState().isLoading).toBe(false);
   });
 
   it('loads schema via loadSchema', async () => {
@@ -665,36 +1239,81 @@ describe('useToastStore', () => {
   });
 });
 
+/**
+ * 审计 F28：旧测试渲染硬编码 div 自证自答——GroupChips 组件从未被测。
+ * 以下真渲染 frontend/src/components/filmstrip/GroupChips.tsx，
+ * 断言真实行为：组列表渲染（名称+文件计数）、点击切换选中、空态、添加按钮。
+ */
 describe('GroupChips', () => {
   beforeEach(() => {
     useFilmstripStore.setState({
       ...useFilmstripStore.getInitialState(),
-      groups: [
-        { id: 'g1', name: 'Favorites', fileIds: [], file_ids: [], createdAt: Date.now(), created_at: Date.now() },
-      ],
+      groups: [],
+      activeGroupId: null,
     });
+    vi.clearAllMocks();
   });
 
-  it('should render group chips when groups exist', () => {
-    const { getByTestId } = render(
-      <div data-testid="group-chips">
-        <button data-testid="group-chip-g1">Favorites</button>
-      </div>
-    );
-    expect(getByTestId('group-chip-g1')).toBeTruthy();
+  const group = (id: string, name: string, fileIds: string[] = []) => ({
+    id,
+    name,
+    fileIds,
+    file_ids: fileIds,
+    createdAt: Date.now(),
+    created_at: Date.now(),
   });
 
-  it('should show add button when no groups', () => {
+  it('组列表真实渲染：chip 显示组名与文件计数', () => {
     useFilmstripStore.setState({
       ...useFilmstripStore.getInitialState(),
-      groups: [],
+      groups: [group('g1', 'Favorites', ['f1', 'f2']), group('g2', 'RAW')],
     });
-    const { getByTestId } = render(
-      <div data-testid="group-chips">
-        <button data-testid="group-add">+</button>
-      </div>
-    );
+    const { getByTestId } = render(<GroupChips />);
+
+    const chip1 = getByTestId('group-chip-g1');
+    expect(chip1).toBeTruthy();
+    expect(chip1.textContent).toContain('Favorites');
+    // 文件计数（group.file_ids.length）
+    expect(chip1.textContent).toContain('2');
+    const chip2 = getByTestId('group-chip-g2');
+    expect(chip2.textContent).toContain('RAW');
+    expect(chip2.textContent).toContain('0');
+  });
+
+  it('点击 chip 切换 activeGroupId（store 真实状态），再点取消', () => {
+    useFilmstripStore.setState({
+      ...useFilmstripStore.getInitialState(),
+      groups: [group('g1', 'Favorites')],
+    });
+    const { getByTestId } = render(<GroupChips />);
+
+    fireEvent.click(getByTestId('group-chip-g1'));
+    expect(useFilmstripStore.getState().activeGroupId).toBe('g1');
+
+    // 再次点击同一 chip → 取消选中
+    fireEvent.click(getByTestId('group-chip-g1'));
+    expect(useFilmstripStore.getState().activeGroupId).toBeNull();
+  });
+
+  it('空态：无分组时显示添加按钮', () => {
+    const { getByTestId, queryByTestId } = render(<GroupChips />);
     expect(getByTestId('group-add')).toBeTruthy();
+    expect(queryByTestId('group-chip-')).toBeNull();
+  });
+
+  it('添加按钮：prompt 取名 → createGroup 走 groupsApi 并渲染新组', async () => {
+    mockGroupsApi.create.mockResolvedValue('new-group-1');
+    const promptSpy = vi.spyOn(window, 'prompt').mockReturnValue('Trip 2026');
+    const { getByTestId, findByTestId } = render(<GroupChips />);
+
+    fireEvent.click(getByTestId('group-add'));
+
+    expect(promptSpy).toHaveBeenCalledWith('Group name:');
+    expect(mockGroupsApi.create).toHaveBeenCalledWith('Trip 2026', []);
+    // store 异步追加后新 chip 出现（真实组件渲染新组）
+    const chip = await findByTestId('group-chip-new-group-1');
+    expect(chip.textContent).toContain('Trip 2026');
+    promptSpy.mockRestore();
   });
 });
 

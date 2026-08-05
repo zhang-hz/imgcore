@@ -10,13 +10,19 @@
 //! - SSE2 path: ~1.4-1.7x speedup (one pixel per SIMD round).
 //! - Scalar fallback: ~1.05-1.2x speedup (less indirection, better unrolling).
 
-use imgcore_buffer::{ImageF32, SharedImage};
-use imgcore_ops_sdk::{ImageOp, OpContext, OpError};
+use imgcore_buffer::{cow_clone_for_write_mut, ColorSpaceTag, ImageF32, SharedImage};
+use imgcore_ops_sdk::{ImageOp, OpContext, OpError, PortMeta};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::any::Any;
-use std::sync::Arc;
 use std::sync::OnceLock;
+
+/// 端口元信息：单输入 `in` / 单输出 `out`（与前端连接约定一致）。
+fn port_meta() -> (Vec<PortMeta>, Vec<PortMeta>) {
+    let input = PortMeta::new("in", 4, ColorSpaceTag::Srgb);
+    let output = PortMeta::new("out", 4, ColorSpaceTag::Srgb);
+    (vec![input], vec![output])
+}
 
 /// Exposure operator.
 #[derive(Serialize, Deserialize, Clone)]
@@ -50,12 +56,25 @@ impl ImageOp for Exposure {
     fn params(&self) -> &Value {
         &self.params
     }
-    fn set_params(&mut self, params: Value) -> Result<(), imgcore_ops_sdk::SchemaError> {
+    fn set_params(&mut self, mut params: Value) -> Result<(), imgcore_ops_sdk::SchemaError> {
+        // 先合并 schema 默认值再校验（audit F19：set_params 从不执行 schema 校验）。
+        imgcore_schema::fill_defaults(Self::schema_static(), &mut params);
+        imgcore_schema::validate(Self::schema_static(), &params)
+            .map_err(|e| imgcore_ops_sdk::SchemaError::ValidationError(e.to_string()))?;
         self.params = params;
         Ok(())
     }
     fn as_any(&self) -> &dyn Any {
         self
+    }
+
+    fn inputs_meta(&self) -> &[PortMeta] {
+        static META: OnceLock<(Vec<PortMeta>, Vec<PortMeta>)> = OnceLock::new();
+        &META.get_or_init(port_meta).0
+    }
+    fn outputs_meta(&self) -> &[PortMeta] {
+        static META: OnceLock<(Vec<PortMeta>, Vec<PortMeta>)> = OnceLock::new();
+        &META.get_or_init(port_meta).1
     }
 
     fn clone_box(&self) -> Box<dyn imgcore_ops_sdk::ImageOp> {
@@ -75,12 +94,15 @@ impl ImageOp for Exposure {
         let img = inputs
             .first()
             .ok_or_else(|| OpError::InvalidInput("exposure missing input".into()))?;
-        let mut output = (**img).clone();
-
+        // audit F24：按需拷贝——唯一所有权时零拷贝原地写（executor 单消费者
+        // 取所有权后，管线链上除首个算子外全程零拷贝），共享时深拷贝。
         let ev = self.params["ev"].as_f64().unwrap_or(0.0) as f32;
         let factor = 2f32.powf(ev);
 
-        apply_exposure_safe(&mut output, factor);
+        let (output, _) = cow_clone_for_write_mut(img, |out_mut| {
+            apply_exposure_safe(out_mut, factor);
+        })
+        .map_err(|e| OpError::internal_msg(format!("cow clone failed: {e}")))?;
 
         let duration_ms = start.elapsed().as_millis() as u64;
         tracing::info!(
@@ -89,7 +111,7 @@ impl ImageOp for Exposure {
             duration_ms = duration_ms,
             "operator process",
         );
-        Ok(vec![Arc::new(output)])
+        Ok(vec![output])
     }
 }
 
@@ -184,6 +206,7 @@ pub fn apply_exposure_scalar(img: &mut ImageF32, factor: f32) {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
     use super::*;
     use imgcore_buffer::{ColorSpaceTag, ImageF32};
     use imgcore_test_utils::gradient;
@@ -268,6 +291,90 @@ mod tests {
                 let px = img.pixel(x, y);
                 assert!(approx_eq(px[3], 0.42, 1e-6), "alpha mutated: {}", px[3]);
             }
+        }
+    }
+
+    // ==== audit F24：COW 按需拷贝（唯一所有权零拷贝 / 共享时深拷贝）====
+
+    fn exposure_input_img() -> ImageF32 {
+        let mut img = ImageF32::new(16, 12, 4, ColorSpaceTag::Srgb).unwrap();
+        for y in 0..12 {
+            for x in 0..16 {
+                let fx = x as f32 / 16.0;
+                img.pixel_mut(x, y).copy_from_slice(&[0.2 + fx * 0.5, 0.4, 0.6, 0.42]);
+            }
+        }
+        img
+    }
+
+    /// 唯一所有权路径（强计数 == 1）：零拷贝——输出复用输入底层缓冲区
+    /// （image_id 相同），像素原地修改。
+    #[test]
+    fn cow_unique_ownership_zero_copy_reuses_buffer() {
+        let mut op = Exposure::new("t");
+        op.set_params(serde_json::json!({"ev": 1.0})).unwrap();
+        let img = exposure_input_img();
+        let input_id = img.image_id();
+        // 移动所有权进切片：process 期间无其他句柄 → 强计数 == 1
+        let inputs = [Arc::new(img)];
+        let out = op.process(&mut OpContext::default(), &inputs).unwrap();
+        assert_eq!(
+            out[0].image_id(),
+            input_id,
+            "唯一所有权路径必须零拷贝复用输入缓冲区"
+        );
+        // 像素确实被修改（0.2 * 2 = 0.4）
+        assert!((out[0].pixel(0, 0)[0] - 0.4).abs() < 1e-5);
+        assert!((out[0].pixel(0, 0)[3] - 0.42).abs() < 1e-6, "alpha mutated");
+    }
+
+    /// 共享所有权路径（强计数 >= 2）：深拷贝——输出为新分配（image_id 不同），
+    /// 输入保持不变，输出像素正确。
+    #[test]
+    fn cow_shared_ownership_clones_and_preserves_input() {
+        let mut op = Exposure::new("t");
+        op.set_params(serde_json::json!({"ev": 1.0})).unwrap();
+        let input = Arc::new(exposure_input_img());
+        let input_id = input.image_id();
+        // 调用方保留句柄 + 切片内句柄 → 强计数 == 2 → 深拷贝
+        let inputs = [SharedImage::clone(&input)];
+        let out = op.process(&mut OpContext::default(), &inputs).unwrap();
+        assert_ne!(
+            out[0].image_id(),
+            input_id,
+            "共享所有权路径必须深拷贝出新分配"
+        );
+        // 输入保持不变（深拷贝语义）
+        assert!((input.pixel(0, 0)[0] - 0.2).abs() < 1e-6, "input mutated");
+        // 输出像素正确（0.2 * 2 = 0.4）
+        assert!((out[0].pixel(0, 0)[0] - 0.4).abs() < 1e-5);
+        assert!((out[0].pixel(0, 0)[3] - 0.42).abs() < 1e-6, "alpha mutated");
+    }
+
+    /// 唯一所有权与共享所有权路径输出逐像素一致（同参数、同输入）。
+    #[test]
+    fn cow_unique_and_shared_pixels_identical() {
+        let mut op = Exposure::new("t");
+        op.set_params(serde_json::json!({"ev": 0.7})).unwrap();
+        // 唯一路径
+        let inputs_unique = [Arc::new(exposure_input_img())];
+        let out_unique = op
+            .process(&mut OpContext::default(), &inputs_unique)
+            .unwrap();
+        // 共享路径
+        let shared = Arc::new(exposure_input_img());
+        let inputs_shared = [SharedImage::clone(&shared)];
+        let out_shared = op
+            .process(&mut OpContext::default(), &inputs_shared)
+            .unwrap();
+        let a = out_unique[0].as_slice();
+        let b = out_shared[0].as_slice();
+        assert_eq!(a.len(), b.len());
+        for (i, (x, y)) in a.iter().zip(b.iter()).enumerate() {
+            assert!(
+                approx_eq(*x, *y, 1e-6),
+                "unique vs shared mismatch at {i}: {x} vs {y}"
+            );
         }
     }
 

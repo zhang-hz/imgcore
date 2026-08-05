@@ -3,6 +3,7 @@ import { subscribeWithSelector } from 'zustand/middleware';
 import type { FileEntry, FileGroup, AppMode } from '../types/image';
 import { filesApi } from '../api/files';
 import { groupsApi } from '../api/groups';
+import { previewApi } from '../api/preview';
 import { systemApi } from '../api/system';
 // 延迟引用（仅运行时使用，避免与 usePipelineStore 的循环导入在模块求值期互相访问）
 import { useBatchStore } from './useBatchStore';
@@ -76,12 +77,20 @@ export const useAppStore = create<AppState>()(
         };
       }),
     removeFiles: (ids) =>
-      set((s) => ({
-        library: s.library.filter((f) => !ids.includes(f.id)),
-        files: s.files.filter((f) => !ids.includes(f.id)),
-        activeFileId: s.activeFileId && ids.includes(s.activeFileId) ? null : s.activeFileId,
-        selectedFileId: s.selectedFileId && ids.includes(s.selectedFileId) ? null : s.selectedFileId,
-      })),
+      set((s) => {
+        // F02：与 removeFilesById 同样清理 selectedFileIds Set（旧实现只清
+        // activeFileId/selectedFileId，残留幽灵选中——MultiSelectBar 计数
+        // 与实际高亮不一致）
+        const fileIds = new Set(s.selectedFileIds);
+        ids.forEach((id) => fileIds.delete(id));
+        return {
+          library: s.library.filter((f) => !ids.includes(f.id)),
+          files: s.files.filter((f) => !ids.includes(f.id)),
+          activeFileId: s.activeFileId && ids.includes(s.activeFileId) ? null : s.activeFileId,
+          selectedFileId: s.selectedFileId && ids.includes(s.selectedFileId) ? null : s.selectedFileId,
+          selectedFileIds: fileIds,
+        };
+      }),
     setGroups: (groups) => set({ groups }),
 
     isDirty: false,
@@ -148,6 +157,7 @@ export const useAppStore = create<AppState>()(
     },
 
     selectFile: (id, multi = false) => {
+      const prevActive = get().activeFileId;
       set((s) => {
         if (multi) {
           const next = new Set(s.selectedFileIds);
@@ -176,6 +186,22 @@ export const useAppStore = create<AppState>()(
       // 后端记录活动文件（pipeline_execute 的 no_active_file 错误路径来源）；
       // fire-and-forget：失败由 ApiClient toast 提示，不影响本地选择状态
       void filesApi.select(id).catch(() => {});
+      // F02：切换文件时清空旧文件渲染缓存并为新文件重取预览——
+      // 否则预览区显示上一个文件的渲染图（previewImageUrl 不按文件区分）
+      if (id !== prevActive) {
+        const pipeline = usePipelineStore.getState();
+        pipeline.clearPreview();
+        const pipelineId = pipeline.pipelineId;
+        if (pipelineId) {
+          void (async () => {
+            try {
+              await previewApi.request(id, pipelineId);
+            } catch {
+              // 失败由 ApiClient toast 提示，不影响本地选择状态
+            }
+          })();
+        }
+      }
     },
 
     selectRange: (fromId, toId) => {
@@ -187,7 +213,9 @@ export const useAppStore = create<AppState>()(
         const start = Math.min(fromIdx, toIdx);
         const end = Math.max(fromIdx, toIdx);
         const range = new Set(ids.slice(start, end + 1));
-        return { selectedFileIds: range, selectedFileId: toId, mode: 'develop' };
+        // F02：与 selectFile 同步写 activeFileId（旧实现遗漏——预览/覆盖
+        // 目标与选中集不一致）
+        return { selectedFileIds: range, selectedFileId: toId, activeFileId: toId, mode: 'develop' };
       });
     },
 

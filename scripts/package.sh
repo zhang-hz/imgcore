@@ -12,6 +12,12 @@ echo "📦 Packaging imgcore v$VERSION"
 mkdir -p release
 
 # 2. 构建 release（前端资源嵌入二进制）
+# frontendDist（../../frontend/dist）缺失时 tauri-backend 构建会在编译期失败
+# （tauri-build 校验配置路径），clean 检出必须先构建前端；已存在则跳过。
+if [[ ! -d "frontend/dist" ]] || [[ -z "$(ls -A frontend/dist 2>/dev/null)" ]]; then
+  echo "📦 frontend/dist 缺失，先构建前端"
+  (cd frontend && npm run build)
+fi
 cargo build --release -p imgcore-tui --features tauri-backend
 
 # 3. 组装目录

@@ -40,11 +40,30 @@ impl CodecRegistry {
     }
 
     /// 写入文件(根据扩展名选择格式)。
+    ///
+    /// 不带编码参数（等效 `write_with_params(path, image, meta, json!({}))`）。
+    /// F21：编码参数透传请用 [`CodecRegistry::write_with_params`]——
+    /// 旧实现硬编码空参数，导致 quality 等在注册表路径完全失效。
     pub async fn write(
         &self,
         path: &Path,
         image: &SharedImage,
         meta: &MetaDataBag,
+    ) -> IoResult<()> {
+        self.write_with_params(path, image, meta, &serde_json::json!({}))
+            .await
+    }
+
+    /// 写入文件（带编码参数，透传给目标 writer）。
+    ///
+    /// F21 修复：quality / compression / progressive 等参数经此方法直达
+    /// writer（如 `StdImageWriter` 的 JPEG quality 钳制与 PNG compression）。
+    pub async fn write_with_params(
+        &self,
+        path: &Path,
+        image: &SharedImage,
+        meta: &MetaDataBag,
+        params: &serde_json::Value,
     ) -> IoResult<()> {
         let ext = path
             .extension()
@@ -53,7 +72,7 @@ impl CodecRegistry {
             .to_lowercase();
         for w in self.writers.values() {
             if w.supported_extensions().contains(&ext.as_str()) {
-                return w.write(path, image, meta, &serde_json::json!({})).await;
+                return w.write(path, image, meta, params).await;
             }
         }
         Err(IoError::Unsupported { format: ext })

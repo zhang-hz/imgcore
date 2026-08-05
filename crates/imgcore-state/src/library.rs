@@ -2,7 +2,7 @@ use crate::StateResult;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -82,6 +82,12 @@ impl FileLibrary {
 
     pub fn file_mut(&mut self, id: Uuid) -> Option<&mut FileEntry> {
         self.entries.get_mut(&id)
+    }
+
+    /// 按存储路径查找既有条目（files_add 幂等去重辅助：canonical 路径已存在
+    /// 时返回既有条目，不再重复添加）。
+    pub fn find_by_path(&self, path: &Path) -> Option<&FileEntry> {
+        self.entries.values().find(|e| e.path == path)
     }
 
     pub fn create_group(

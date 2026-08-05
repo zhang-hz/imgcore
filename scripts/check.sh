@@ -29,6 +29,7 @@ STEPS+=("TS typecheck")
 [[ -z "$SKIP_LINT" ]] && STEPS+=("ESLint")
 STEPS+=("Frontend test")
 STEPS+=("Frontend build")
+[[ -z "$SKIP_IPC" ]] && STEPS+=("IPC contract")
 
 TOTAL=${#STEPS[@]}
 
@@ -49,6 +50,7 @@ for name in "${STEPS[@]}"; do
     "ESLint")        cmd="cd \"$SCRIPT_DIR/../frontend\" && npx eslint src/" ;;
     "Frontend test") cmd="cd \"$SCRIPT_DIR/../frontend\" && npx vitest run" ;;
     "Frontend build") cmd="cd \"$SCRIPT_DIR/../frontend\" && npx vite build" ;;
+    "IPC contract") cmd="bash \"$SCRIPT_DIR/check-ipc-contract.sh\"" ;;
   esac
   check_step "$num" "$name" "$cmd"
 done

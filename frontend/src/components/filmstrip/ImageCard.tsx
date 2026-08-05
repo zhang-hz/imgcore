@@ -134,6 +134,7 @@ function formatFileSize(bytes: number): string {
 export function ImageCard({ file, selected, multiSelected }: ImageCardProps) {
   const styles = useStyles();
   const thumbnail = useFilmstripStore((s) => s.thumbnailEntries.get(file.id));
+  const removeThumbnailEntry = useFilmstripStore((s) => s.removeThumbnailEntry);
   const selectFile = useAppStore((s) => s.selectFile);
   const selectRange = useAppStore((s) => s.selectRange);
   const [showStars, setShowStars] = useState(false);
@@ -162,7 +163,9 @@ export function ImageCard({ file, selected, multiSelected }: ImageCardProps) {
   }, [file.id]);
 
   const contextItems: ContextMenuItem[] = [
-    { label: 'Remove from Library', icon: '🗑', action: () => useAppStore.getState().removeFiles([file.id]) },
+    // F03：Remove from Library 必须调后端（removeFilesById → filesApi.remove），
+    // 仅改本地状态（removeFiles）重载后文件会复活
+    { label: 'Remove from Library', icon: '🗑', action: () => { void useAppStore.getState().removeFilesById([file.id]); } },
     { type: 'separator' as const },
     {
       label: 'Add to Group',
@@ -219,7 +222,16 @@ export function ImageCard({ file, selected, multiSelected }: ImageCardProps) {
       >
         <div className={styles.thumbnail}>
           {thumbnail
-            ? <img src={thumbnail.image_url} alt={file.path.split('/').pop() ?? ''} />
+            ? <img
+                src={thumbnail.image_url}
+                alt={file.path.split('/').pop() ?? ''}
+                onError={() => {
+                  // 缩略图加载失败（如磁盘缓存被清）：清条目触发重试拉取，
+                  // 避免永远显示破图
+                  console.warn(`[ImageCard] thumbnail load failed for ${file.id}`);
+                  removeThumbnailEntry(file.id);
+                }}
+              />
             : <Skeleton width={52} height={36} />
           }
         </div>

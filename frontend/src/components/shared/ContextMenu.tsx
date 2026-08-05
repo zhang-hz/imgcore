@@ -86,12 +86,16 @@ export function ContextMenu({ items, position, onClose }: ContextMenuProps) {
     const handleEscape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
-    // Delay to avoid immediate close from the same right-click
-    setTimeout(() => {
+    // Delay to avoid immediate close from the same right-click。
+    // F01：保存 timeout id，cleanup 中 clearTimeout + 同步移除已注册的监听——
+    // 旧实现 setTimeout(0) 内注册的监听在 StrictMode/快速开关下泄漏（成对悬挂）
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+    timeoutId = setTimeout(() => {
       window.addEventListener('mousedown', handleClick);
       window.addEventListener('keydown', handleEscape);
     }, 0);
     return () => {
+      if (timeoutId) clearTimeout(timeoutId);
       window.removeEventListener('mousedown', handleClick);
       window.removeEventListener('keydown', handleEscape);
     };

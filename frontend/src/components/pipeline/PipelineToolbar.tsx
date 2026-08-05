@@ -5,6 +5,7 @@ import {
   CopyArrowRight24Regular,
   Save24Regular,
 } from '@fluentui/react-icons';
+import { useAppStore } from '../../stores/useAppStore';
 import { usePipelineStore } from '../../stores/usePipelineStore';
 
 const useStyles = makeStyles({
@@ -49,8 +50,12 @@ export function PipelineToolbar() {
   const copyNode = usePipelineStore((s) => s.copyNode);
   const duplicateNode = usePipelineStore((s) => s.duplicateNode);
   const saveGraph = usePipelineStore((s) => s.saveGraph);
+  const savePipelineAs = usePipelineStore((s) => s.savePipelineAs);
+  const loadPipeline = usePipelineStore((s) => s.loadPipeline);
   const validate = usePipelineStore((s) => s.validate);
   const pipelineState = usePipelineStore((s) => s.pipelineState);
+  // F02：isDirty 的 UI 消费方——未保存指示（saveGraph 成功后 markClean 熄灭）
+  const isDirty = useAppStore((s) => s.isDirty);
 
   const handleDelete = useCallback(() => {
     if (selectedNodeId) removeNode(selectedNodeId);
@@ -71,6 +76,31 @@ export function PipelineToolbar() {
   const handleSave = useCallback(() => {
     saveGraph();
   }, [saveGraph]);
+
+  // 审计 F15：预设保存/加载 UI 接线（此前 presetsApi/pipeline_save/pipeline_load
+  // 均无 UI 调用点）。走 store 动作：savePipelineAs → pipeline_save（后端写入
+  // state.presets）、loadPipeline → pipeline_load（P0-E 已修复为安装
+  // active_pipeline），并保留 pipelineId 记录（batch preset_id 来源）。
+  // 完整预设列表/重命名对话框属于后续功能（当前以 prompt 输入名称/ID）。
+  const handleSavePreset = useCallback(async () => {
+    const name = prompt('Preset name:');
+    if (!name) return;
+    try {
+      await savePipelineAs(name);
+    } catch (e) {
+      window.alert(`保存预设失败：${e instanceof Error ? e.message : String(e)}`);
+    }
+  }, [savePipelineAs]);
+
+  const handleLoadPreset = useCallback(async () => {
+    const presetId = prompt('Preset ID:');
+    if (!presetId) return;
+    try {
+      await loadPipeline(presetId);
+    } catch (e) {
+      window.alert(`加载预设失败：${e instanceof Error ? e.message : String(e)}`);
+    }
+  }, [loadPipeline]);
 
   // Use window events for zoom (ReactFlow doesn't expose zoom directly here)
   const handleZoomIn = () => window.dispatchEvent(new CustomEvent('imgcore:zoom-in'));
@@ -118,6 +148,22 @@ export function PipelineToolbar() {
       >
         <Save24Regular />
       </button>
+      <button
+        className={styles.btn}
+        onClick={handleSavePreset}
+        title="Save as preset (审计 F15)"
+        data-testid="save-preset-button"
+      >
+        💾 Preset
+      </button>
+      <button
+        className={styles.btn}
+        onClick={handleLoadPreset}
+        title="Load preset by ID (审计 F15)"
+        data-testid="load-preset-button"
+      >
+        📂 Load
+      </button>
       <span className={styles.separator} />
       <button className={styles.btn} onClick={handleValidate} title="Validate">
         ✓ Validate
@@ -135,6 +181,15 @@ export function PipelineToolbar() {
       <div className={styles.spacer} />
       {pipelineState === 'computing' && <span style={{ color: 'var(--brandFg1)' }}>Computing…</span>}
       {pipelineState === 'error' && <span style={{ color: 'var(--dangerFg)' }}>Error</span>}
+      {isDirty && (
+        <span
+          style={{ color: 'var(--warningFg)', fontWeight: 600 }}
+          title="管线有未保存更改"
+          data-testid="unsaved-indicator"
+        >
+          ● Unsaved
+        </span>
+      )}
     </div>
   );
 }

@@ -30,6 +30,11 @@ pub struct ParamDef {
     pub label: String,
     pub description: Option<String>,
     pub widget: String, // "Slider" | "Number" | "Bool" | "Enum" | "Text" | "Curve"
+    /// 原始 JSON Schema 类型名（"integer"|"number"|"boolean"|"string"|"enum"|"array"）。
+    /// 审计 F08：widget 名只编码控件形状不编码数值类型，crop 等整数参数
+    /// 经 Slider 推断后整数性丢失；前端据此获得整数语义（step=1、i32 映射）。
+    /// additive 字段，旧前端忽略，无契约破坏。
+    pub value_type: String,
     pub default: Value,
     pub min: Option<f64>,
     pub max: Option<f64>,
@@ -43,6 +48,16 @@ pub struct ParamDef {
 pub struct ParamGroupDef {
     pub name: String,
     pub collapsed: bool,
+}
+
+/// audit F15：把算子目录元数据（description/icon/color）应用到转换结果。
+/// `schema_to_operator_schema` 保持纯转换（description=op_id、icon/color 空串
+/// 的占位）；`operators_schema` 命令调用本函数覆写为 operators_data 派生的
+/// 真实文案（describe/icon_for/color_for），与 operators_list 保持一致。
+pub fn apply_operator_meta(schema: &mut OperatorSchema, meta: &super::operators_data::OpDescriptor) {
+    schema.description = meta.description.clone();
+    schema.icon = meta.icon.clone();
+    schema.color = meta.color.clone();
 }
 
 /// JSON Schema properties → ParamDef（widget 推断规则）：
@@ -114,11 +129,22 @@ fn parse_properties(schema: &Value) -> (Vec<ParamDef>, Vec<ParamGroupDef>) {
             if !group_set.contains(&group) {
                 group_set.push(group.clone());
             }
+            // value_type 透传原始 JSON Schema type：enum/array 与 widget 推断
+            // 对齐（Enum/Curve），其余按 schema 类型名原样发送（审计 F08——
+            // 前端据此恢复 crop 等整数参数的整数语义）。
+            let value_type = if has_enum {
+                "enum".into()
+            } else if ptype == "array" || format == "curve" {
+                "array".into()
+            } else {
+                ptype.to_string()
+            };
             params.push(ParamDef {
                 key: key.clone(),
                 label: key.clone(),
                 description: None,
                 widget: widget.into(),
+                value_type,
                 default,
                 min,
                 max,
@@ -154,5 +180,51 @@ fn default_ports(category: &OpCategory) -> (Vec<PortDef>, Vec<PortDef>) {
             vec![image("in", "Image Input")],
             vec![image("out", "Image Output")],
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use imgcore_ops_sdk::OpCategory;
+
+    fn dummy_schema() -> OperatorSchema {
+        schema_to_operator_schema(
+            "image.exposure",
+            "Exposure",
+            &OpCategory::Color,
+            &serde_json::json!({}),
+        )
+    }
+
+    fn dummy_meta() -> super::super::operators_data::OpDescriptor {
+        super::super::operators_data::OpDescriptor {
+            id: "image.exposure".into(),
+            display_name: "Exposure".into(),
+            description: "Adjust exposure in EV stops".into(),
+            category: "Color".into(),
+            icon: "☀️".into(),
+            color: "#8b5cf6".into(),
+            tags: vec!["builtin".into()],
+            version: "0.1.0".into(),
+            is_builtin: true,
+        }
+    }
+
+    /// audit F15：operators_schema 端点经 apply_operator_meta 复用目录真实
+    /// 文案——description 不再是 op_id 占位、icon/color 不再是空串。
+    #[test]
+    fn apply_meta_overrides_placeholder_fields() {
+        let mut schema = dummy_schema();
+        // 占位状态（修复前契约）：description=op_id、icon/color 空串
+        assert_eq!(schema.description, "image.exposure");
+        assert!(schema.icon.is_empty());
+        assert!(schema.color.is_empty());
+
+        let meta = dummy_meta();
+        apply_operator_meta(&mut schema, &meta);
+        assert_eq!(schema.description, "Adjust exposure in EV stops");
+        assert_eq!(schema.icon, "☀️");
+        assert_eq!(schema.color, "#8b5cf6");
     }
 }

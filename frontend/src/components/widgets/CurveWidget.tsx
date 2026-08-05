@@ -38,6 +38,70 @@ const DEFAULT_CURVE: CurvePoint[] = [
   { x: 1, y: 1 },
 ];
 
+// ---------------------------------------------------------------------------
+// 与后端 tone_curve 算子 LUT 的双向转换（审计 F04）
+//
+// 后端曲线参数（curve_r/curve_g/curve_b）是扁平 LUT 数字数组：长度 2..=256，
+// 值域 [0,1]，lut[i] 是 x = i/(len-1) 处的采样值（apply_lut 按均匀索引线性
+// 插值）。widget 内部以 {x,y} 控制点编辑——加载时 LUT → 控制点（抽稀），
+// 编辑产出时控制点 → LUT（按 x 排序、均匀重采样）。
+// ---------------------------------------------------------------------------
+
+/** 后端 LUT 采样密度上限（schema maxItems=256，与 apply_lut 均匀索引一致） */
+const LUT_SIZE = 256;
+/** 加载抽稀上限：控制点过多不利于拖拽编辑 */
+const MAX_CONTROL_POINTS = 32;
+
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+const round3 = (v: number) => Math.round(v * 1000) / 1000;
+
+/** 折线插值：对采样 x 在控制点间线性插值；x 越界时不外推，取端点值平伸 */
+const lerpY = (pts: CurvePoint[], x: number): number => {
+  const last = pts.length - 1;
+  let lo = 0;
+  while (lo < last && pts[lo + 1].x <= x) lo++;
+  const hi = Math.min(lo + 1, last);
+  const span = pts[hi].x - pts[lo].x;
+  const t = span > 0 ? (x - pts[lo].x) / span : 0;
+  return pts[lo].y + (pts[hi].y - pts[lo].y) * Math.max(0, Math.min(1, t));
+};
+
+/** 扁平 LUT 数字数组 → 控制点（抽稀到 MAX_CONTROL_POINTS 个，保留首尾） */
+export function lutToPoints(lut: number[] | null | undefined): CurvePoint[] {
+  if (!Array.isArray(lut) || lut.length < 2) return [];
+  // lut[i] 对应 x = i/(len-1)
+  const lastIdx = lut.length - 1;
+  const step = Math.max(1, Math.ceil(lastIdx / (MAX_CONTROL_POINTS - 1)));
+  const pts: CurvePoint[] = [];
+  for (let i = 0; i < lut.length; i += step) {
+    pts.push({ x: round3(i / lastIdx), y: round3(clamp01(lut[i])) });
+  }
+  if (pts[pts.length - 1].x < 1) {
+    pts.push({ x: 1, y: round3(clamp01(lut[lastIdx])) });
+  }
+  return pts;
+}
+
+/** 控制点 → 扁平 LUT 数字数组（按 x 排序、去重 x、均匀采样 LUT_SIZE 点） */
+export function pointsToLut(points: CurvePoint[]): number[] {
+  const sorted = [...points].sort((a, b) => a.x - b.x);
+  // x 去重：拖拽重叠时保留后者（最新位置）
+  const pts: CurvePoint[] = [];
+  for (const p of sorted) {
+    if (pts.length > 0 && pts[pts.length - 1].x === p.x) {
+      pts[pts.length - 1] = p;
+    } else {
+      pts.push(p);
+    }
+  }
+  if (pts.length < 2) return [0, 1];
+  const lut: number[] = [];
+  for (let i = 0; i < LUT_SIZE; i++) {
+    lut.push(round3(clamp01(lerpY(pts, i / (LUT_SIZE - 1)))));
+  }
+  return lut;
+}
+
 export const CurveWidget: FunctionComponent<CurveWidgetProps> = ({
   label,
   value = DEFAULT_CURVE,
@@ -121,16 +185,17 @@ export const CurveWidget: FunctionComponent<CurveWidgetProps> = ({
       ctx.stroke();
     }
 
-    // Draw control points
+    // Draw control points。
+    // 拖拽点按引用匹配高亮：拖拽期间数组未排序（审计 F04），dragIndex 是
+    // 原序索引，不能直接当排序后的索引用。
+    const dragPoint = dragIndex !== null ? points[dragIndex] : null;
     for (let i = 0; i < sorted.length; i++) {
       const cx = padding + sorted[i].x * drawW;
       const cy = padding + drawH - sorted[i].y * drawH;
+      const isDrag = dragPoint !== null && sorted[i] === dragPoint;
       ctx.beginPath();
-      ctx.arc(cx, cy, dragIndex === i ? 5 : 4, 0, Math.PI * 2);
-      ctx.fillStyle =
-        dragIndex === i
-          ? 'var(--brandFg1, #479ef5)'
-          : 'var(--brandFg1, #479ef5)';
+      ctx.arc(cx, cy, isDrag ? 5 : 4, 0, Math.PI * 2);
+      ctx.fillStyle = 'var(--brandFg1, #479ef5)';
       ctx.fill();
       ctx.strokeStyle = 'var(--neutralBg1, #141414)';
       ctx.lineWidth = 2;
@@ -202,14 +267,21 @@ export const CurveWidget: FunctionComponent<CurveWidgetProps> = ({
       if (!coords) return;
       const newPoints = [...points];
       newPoints[dragIndex] = coords;
-      onChange(newPoints.sort((a, b) => a.x - b.x));
+      // 拖拽期间不重排（审计 F04）：dragIndex 始终指向开始拖拽时的那个控制
+      // 点，跨过其他点的 x 坐标也不会错位；排序由绘制端与 mouseUp 回传完成
+      onChange(newPoints);
     },
     [dragIndex, points, disabled, getCanvasCoords, onChange],
   );
 
   const handleMouseUp = useCallback(() => {
+    if (dragIndex !== null && !disabled) {
+      // 拖拽结束：按 x 排序回传，保证数据按 x 有序的契约
+      const sorted = [...points].sort((a, b) => a.x - b.x);
+      onChange(sorted);
+    }
     setDragIndex(null);
-  }, []);
+  }, [dragIndex, points, disabled, onChange]);
 
   return (
     <div className={styles.root} data-testid="curve-widget">

@@ -11,9 +11,10 @@ import { describe, it, expect } from 'vitest';
 import { page, expectPoll } from '../helpers/session';
 import { runRandomSequence } from '../sequences/composer';
 import { sendToBatch, waitForBatchDone } from '../actions/batch';
+import { clearPipelineGraph } from '../actions';
 import { expectLogChain, expectNoLogEntry } from '../actions/asserts';
 
-interface StreamEntry { code?: string; level?: string; }
+interface StreamEntry { code?: string; level?: string; batchId?: string; }
 
 const stream = () => page.evaluate(() =>
   (window as unknown as { __E2E_LOG_STREAM?: StreamEntry[] }).__E2E_LOG_STREAM ?? []);
@@ -34,8 +35,11 @@ async function expectLogChainEventually(
 
 describe('11: 动态序列（seed 固定可复现）', () => {
   it('3 轮随机算子组合 × 文件子集，每轮指纹全命中', async () => {
+    // 审计 F25：清空 DAG（跨 spec 残留节点会污染执行/批处理图，evaluate_error）
+    await clearPipelineGraph(page);
     // 上一轮批次结束点（第 0 轮 = 本测试起点）
     let prevEnd = await streamLen();
+    const testStart = prevEnd; // 审计 F25：全流 degraded 检查的窗口起点
     await runRandomSequence(page, {
       seed: 20260731,
       rounds: 3,
@@ -81,17 +85,24 @@ describe('11: 动态序列（seed 固定可复现）', () => {
             async () => {
               const win = (await stream()).slice(b0);
               const count = (code: string) => win.filter((e) => e.code === code).length;
+              // 审计 F25：批次指纹需归因到批次——批处理路径的 write_done 携带
+              // batchId（batch.rs log_cb，F13-8），而 pipeline_execute 路径的
+              // write_done 无 batchId；窗口混入 execute 迟到条目时
+              // batchWrites 计数不会被抬高（只认 batchId 条目）。
+              const batchWrites = win.filter((e) => e.code === 'write_done' && e.batchId).length;
               return {
                 decode: count('decode_done'),
                 op: count('op_process'),
                 encode: count('encode_done'),
                 write: count('write_done'),
+                batchWrites,
                 degraded: win.some((e) => e.code === 'degraded'),
               };
             },
             // 批次每文件指纹 = decode_done → op_process → encode_done → write_done
-            //（write_done 为 F4 修复：BatchTask 逐文件写盘后发射）
-            (c) => c.decode >= n && c.op >= n && c.encode >= n && c.write >= n,
+            //（write_done 为 F4 修复：BatchTask 逐文件写盘后发射；batchWrites
+            //  要求逐文件 write_done 均带 batchId——批次归因证据）
+            (c) => c.decode >= n && c.op >= n && c.encode >= n && c.write >= n && c.batchWrites >= n,
             15_000,
           );
           expect(counts.degraded).toBe(false);
@@ -100,7 +111,7 @@ describe('11: 动态序列（seed 固定可复现）', () => {
         },
       }],
     });
-    // CP12 等价：全流无 degraded
-    await expectNoLogEntry(page, 'degraded');
+    // CP12 等价：本测试窗口无 degraded（审计 F25：from 窗口排除前序 spec 条目）
+    await expectNoLogEntry(page, 'degraded', testStart);
   }, 120_000);
 });

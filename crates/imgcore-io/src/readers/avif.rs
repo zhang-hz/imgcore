@@ -4,11 +4,13 @@ use imgcore_meta::MetaDataBag;
 use serde_json::Value;
 use std::path::Path;
 
-use crate::{ImageReader, IoError, IoResult};
+use crate::readers::heif::decode_heif_file;
+use crate::{ImageReader, IoResult};
 
 /// AVIF 图像解码器。
 ///
-/// 基于 `dav1d` / `ravif` 生态实现，当前为存根状态，等待 dav1d 集成完成。
+/// F21 修复：委托 libheif（与 HEIF 解码共用 `decode_heif_file`）——
+/// 旧实现为恒失败存根（"use HEIF reader for AVIF files"）。
 pub struct AvifReader;
 
 #[async_trait]
@@ -27,25 +29,40 @@ impl ImageReader for AvifReader {
     async fn read(&self, path: &Path, _params: &Value) -> IoResult<(SharedImage, MetaDataBag)> {
         let start = std::time::Instant::now();
         tracing::info!(code = "decode_start", path = %path.display(), "decode started");
-        let _data = tokio::fs::read(path).await.map_err(|e| {
+        let result = decode_heif_file(path, "avif");
+        if let Err(e) = &result {
             tracing::error!(code = "decode_error", error = %e, "decode failed");
-            e
-        })?;
+        } else {
+            let duration_ms = start.elapsed().as_millis() as u64;
+            tracing::info!(
+                code = "decode_done",
+                library = "libheif",
+                format = "avif",
+                duration_ms = duration_ms,
+                "decoded in {duration_ms}ms",
+            );
+        }
+        result
+    }
+}
 
-        // 使用 dav1d-rs 解码 AV1 帧数据，然后解释为 RGB。
-        // 由于 dav1d-rs 可能具有复杂的 API，采用更简单的方法：
-        // 如果有可用的 `ravif` crate 的解码功能，则使用它。
-        // 目前，返回 Unsupported。
-        let duration_ms = start.elapsed().as_millis() as u64;
-        tracing::error!(
-            code = "decode_error",
-            error = "AVIF decoder not available; use HEIF reader for AVIF files",
-            duration_ms = duration_ms,
-            "decode failed",
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// F21 回归：恒失败存根已移除——read 路径不再返回"存根"错误文案。
+    #[test]
+    fn avif_reader_is_not_the_old_stub() {
+        let reader = AvifReader;
+        // 不存在的文件应返回真实解码错误（NotFound/Decode），而非存根文案
+        let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        let err = rt
+            .block_on(reader.read(Path::new("/nonexistent/foo.avif"), &serde_json::json!({})))
+            .unwrap_err();
+        let msg = err.to_string();
+        assert!(
+            !msg.contains("use HEIF reader for AVIF files"),
+            "存根文案应已移除: {msg}"
         );
-        Err(IoError::Decode {
-            format: "avif",
-            reason: "AVIF decoder not available; use HEIF reader for AVIF files".into(),
-        })
     }
 }

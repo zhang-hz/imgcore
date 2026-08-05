@@ -46,6 +46,8 @@ export interface PreviewImageProps {
   alt?: string;
   zoom?: number;
   fitMode?: FitMode;
+  /** F07：中键拖拽平移偏移（仅 original 模式生效） */
+  pan?: { x: number; y: number };
 }
 
 export const PreviewImage: FunctionComponent<PreviewImageProps> = ({
@@ -54,6 +56,7 @@ export const PreviewImage: FunctionComponent<PreviewImageProps> = ({
   alt,
   zoom = 1,
   fitMode = 'fit',
+  pan = { x: 0, y: 0 },
 }) => {
   const styles = useStyles();
 
@@ -80,7 +83,7 @@ export const PreviewImage: FunctionComponent<PreviewImageProps> = ({
         ? { maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }
         : fitMode === 'fill'
           ? { width: '100%', height: '100%', objectFit: 'fill' }
-          : { transform: `scale(${zoom})`, transformOrigin: 'top left' };
+          : { transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: 'top left' };
 
     return (
       <img

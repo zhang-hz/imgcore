@@ -31,7 +31,35 @@ pub fn init_logging(env: &str) -> LogInitResult {
 
     let subscriber: Box<dyn Subscriber + Send + Sync> =
         match env {
-            "dev" | "production" => {
+            // dev：终端彩色输出 + 滚动文件 JSON（审计 F16-7——修复前 dev
+            // 分支只有滚动文件 layer，无终端输出，与文档注释不符）。
+            "dev" => {
+                let file_appender = rolling::daily("logs", "imgcore.log");
+                let file_layer = tracing_subscriber::fmt::layer()
+                    .with_target(true)
+                    .with_thread_ids(true)
+                    .with_file(true)
+                    .with_line_number(true)
+                    .with_writer(file_appender)
+                    .json()
+                    .with_filter(filter.clone());
+                let term_layer = tracing_subscriber::fmt::layer()
+                    .with_target(true)
+                    .with_thread_ids(true)
+                    .with_file(true)
+                    .with_line_number(true)
+                    .with_filter(filter.clone());
+                Box::new(
+                    tracing_subscriber::registry()
+                        .with(term_layer)
+                        .with(file_layer)
+                        .with(
+                            crate::log_buffer::with_log_bridge(Arc::clone(&buffer))
+                                .with_filter(filter),
+                        ),
+                )
+            }
+            "production" => {
                 let file_appender = rolling::daily("logs", "imgcore.log");
                 let fmt_layer = tracing_subscriber::fmt::layer()
                     .with_target(true)

@@ -74,6 +74,8 @@ export const BatchControls: FunctionComponent = () => {
   const queue = useBatchStore((s) => s.queue);
   const startBatchV2 = useBatchStore((s) => s.startBatchV2);
   const updateParams = useBatchStore((s) => s.updateParams);
+  const pipelineId = usePipelineStore((s) => s.pipelineId);
+  const pipelineName = usePipelineStore((s) => s.pipelineName);
 
   const locked = isRunning || isPaused;
 
@@ -121,11 +123,11 @@ export const BatchControls: FunctionComponent = () => {
             size="small"
             min={0}
             max={10}
-            value={String(params.retry_count)}
+            value={String(params.retryCount)}
             disabled={locked}
             onChange={(_e) => {
               const val = parseInt((_e.target as HTMLInputElement).value) || 0;
-              updateParams({ retry_count: Math.max(0, Math.min(10, val)) });
+              updateParams({ retryCount: Math.max(0, Math.min(10, val)) });
             }}
           />
         </div>
@@ -135,9 +137,9 @@ export const BatchControls: FunctionComponent = () => {
           <Select
             className={styles.fieldControl}
             size="small"
-            value={params.on_error}
+            value={params.onError}
             disabled={locked}
-            onChange={(_e, data) => updateParams({ on_error: data.value as 'continue' | 'pause' | 'skip' })}
+            onChange={(_e, data) => updateParams({ onError: data.value as 'continue' | 'pause' | 'skip' })}
           >
             <option value="continue">Continue</option>
             <option value="pause">Pause</option>
@@ -147,18 +149,24 @@ export const BatchControls: FunctionComponent = () => {
 
         <Text className={styles.sectionTitle}>Pipeline</Text>
 
+        {/* Preset：当前架构只有"当前管线"一个 preset 来源（startBatchV2 会把
+            pipelineId 传给后端，nil 时后端从 active_pipeline 派生），下拉展示
+            真实管线名——无其他 preset 可切换，故无 onChange */}
         <div className={styles.fieldRow}>
           <Label className={styles.fieldLabel}>Preset</Label>
           <Select
             className={styles.fieldControl}
             size="small"
-            value="default"
+            value={pipelineId ? 'current' : 'default'}
             disabled={locked}
           >
-            <option value="default">Default</option>
+            <option value={pipelineId ? 'current' : 'default'}>
+              {pipelineId ? (pipelineName || 'Current Pipeline') : 'Default'}
+            </option>
           </Select>
         </div>
 
+        {/* Override：模板/分组覆盖尚无后端契约支撑，明确为占位（None 恒选中） */}
         <div className={styles.fieldRow}>
           <Label className={styles.fieldLabel}>Override</Label>
           <Select
@@ -180,10 +188,19 @@ export const BatchControls: FunctionComponent = () => {
           onClick={() => {
             const state = useBatchStore.getState();
             const count = state.queue.length;
+            const p = state.params;
+            // 审计 F04/F07：Apply to All 真实应用参数——面板参数在 onChange
+            // 时已实时写入 store.params（start 时随 batch_start 传给后端），
+            // 此处显式落定并记录带参数明细的日志（原来只 addLog 不应用）
+            state.updateParams({
+              concurrency: p.concurrency,
+              retryCount: p.retryCount,
+              onError: p.onError,
+            });
             state.addLog({
               level: 'info',
               code: 'settings_applied',
-              message: `Settings applied to ${count} queued items`,
+              message: `Settings applied to ${count} queued items (concurrency=${p.concurrency}, retryCount=${p.retryCount}, onError=${p.onError})`,
             });
           }}
           data-testid="apply-to-all"

@@ -125,6 +125,24 @@ impl ImageReader for LibRawReader {
                         .tags
                         .insert(name, imgcore_meta::ExifValue::Text(value));
                 }
+                // 审计 F21：把真实 EXIF 方向写入 MetaDataBag（缩略图生成等
+                // 下游据此转正）。这里只填充不应用——LibRaw 处理管线是否已
+                // 应用方向不确定，避免双重旋转。
+                if let Some(v) = exif
+                    .get_field(exif::Tag::Orientation, exif::In::PRIMARY)
+                    .and_then(|f| f.value.get_uint(0))
+                {
+                    meta.orientation = match v {
+                        2 => imgcore_buffer::Orientation::FlipHorizontal,
+                        3 => imgcore_buffer::Orientation::Rotate180,
+                        4 => imgcore_buffer::Orientation::FlipVertical,
+                        5 => imgcore_buffer::Orientation::Transpose,
+                        6 => imgcore_buffer::Orientation::Rotate90,
+                        7 => imgcore_buffer::Orientation::Transverse,
+                        8 => imgcore_buffer::Orientation::Rotate270,
+                        _ => imgcore_buffer::Orientation::Identity,
+                    };
+                }
             }
         }
 

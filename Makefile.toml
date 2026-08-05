@@ -52,23 +52,33 @@ command = "bash"
 args = ["-c", "cd frontend && npm run test:e2e"]
 
 [tasks.e2e-ui]
-description = "Run E2E tests with Playwright UI dashboard"
+description = "Run E2E tests (vitest)"
+# playwright UI dashboard 脚本已随 P2-A 退役（package.json 仅保留 vitest e2e）
 dependencies = ["build-release"]
 command = "bash"
-args = ["-c", "cd frontend && npm run test:e2e:ui"]
+args = ["-c", "cd frontend && npm run test:e2e"]
 
 [tasks.e2e-ci]
-description = "Run E2E tests in CI mode"
+description = "Run E2E tests in CI mode (vitest)"
 dependencies = ["build-release"]
 command = "bash"
-args = ["-c", "cd frontend && npm run test:e2e:ci"]
+args = ["-c", "cd frontend && npm run test:e2e"]
 
 [tasks.release]
 description = "Build release artifacts"
 command = "scripts/release.sh"
 
+[tasks.build-frontend]
+description = "Build frontend (dist/ 供 tauri-backend 嵌入)"
+command = "bash"
+args = ["-c", "cd frontend && npm run build"]
+workspace = false
+
 [tasks.build-release]
 description = "Build imgcore release binary"
+# 依赖前端构建：frontendDist 缺失时 tauri-backend 编译期失败（clean 检出必现）。
+# 顺序：build-frontend 先于 cargo build 执行（cargo-make 按依赖数组顺序）。
+dependencies = ["build-frontend"]
 command = "cargo"
 args = ["build", "--release", "-p", "imgcore-tui", "--features", "tauri-backend"]
 

@@ -80,10 +80,18 @@ pub async fn operators_schema(
     let desc =
         desc.ok_or_else(|| api_err!("operator_not_found", format!("operator {op_id} not found")))?;
     let _ = op;
-    Ok(schema_to_operator_schema(
+    // audit F15：schema 端点的 description/icon/color 复用 operators_data 目录
+    // 派生文案（describe/icon_for/color_for）——原实现为占位（description=op_id、
+    // icon/color 空串），与 operators_list 提供的真实文案脱节。
+    let meta = all_operators(&registry).into_iter().find(|d| d.id == *id);
+    let mut schema = schema_to_operator_schema(
         &desc.id,
         &desc.display_name,
         &desc.category,
         &desc.schema_json,
-    ))
+    );
+    if let Some(meta) = meta {
+        apply_operator_meta(&mut schema, &meta);
+    }
+    Ok(schema)
 }

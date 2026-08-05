@@ -37,14 +37,17 @@ impl FormatDetector {
             if ifd0_has_dng_version(data) {
                 return Some("dng");
             }
-            // NEF/ARW heuristics（保留原行为：IFD0 count >= 8 且首条目 tag 低字节匹配）
+            // NEF/ARW 判据（F21 修复）：相机品牌字符串。
+            // 旧启发式把 data[12]（IFD0 首条目的 type 字段）当 tag 低字节，
+            // 普通 TIFF 首条目 type=BYTE(0x01) 会被误判为 NEF。
+            // Nikon NEF / Sony ARW 的头 4KB 内固定含 "Nikon"/"SONY" 相机字符串，
+            // 用品牌字符串判据避免普通 TIFF 误判（与 DNG 修复同思路：更可靠的判据）。
             if data.len() >= 16 && data[8] >= 8 {
-                if data[12] == 0x4E || data[12] == 0x01 {
-                    // NEF heuristic
+                let head = &data[..data.len().min(4096)];
+                if contains_ascii_ignore_case(head, b"Nikon") {
                     return Some("nef");
                 }
-                if data[12] == 0x10 {
-                    // Sony ARW heuristic
+                if contains_ascii_ignore_case(head, b"SONY") {
                     return Some("arw");
                 }
             }
@@ -110,6 +113,12 @@ impl FormatDetector {
         let n = file.read(&mut buf).await?;
         Ok(Self::detect(&buf[..n]).map(|s| s.to_string()))
     }
+}
+
+/// 缓冲区前段是否包含 `needle`（ASCII 不区分大小写）。
+fn contains_ascii_ignore_case(data: &[u8], needle: &[u8]) -> bool {
+    data.windows(needle.len())
+        .any(|w| w.eq_ignore_ascii_case(needle))
 }
 
 /// TIFF(le) 头中 IFD0 是否含 DNGVersion tag (0xC612)—— DNG 的规范判据。
@@ -236,6 +245,82 @@ mod tests {
         // 缓冲区不足（如旧 16 字节头）无法确认 DNGVersion → 保守归类 tiff
         let mut buf = tiff_le_header(&[(0xC612, 3, 4, 0x00000401)]);
         buf.truncate(16);
+        assert_eq!(FormatDetector::detect(&buf), Some("tiff"));
+    }
+
+    /// 构造带相机品牌字符串的 TIFF(le) 头：IFD0 偏移 8，count>=8，
+    /// 并在 4KB 内附上 `brand` 字符串（NEF/ARW 判据）。
+    fn tiff_le_with_brand(tags: &[(u16, u16, u32, u32)], brand: &[u8]) -> Vec<u8> {
+        let mut buf = tiff_le_header(tags);
+        buf.extend_from_slice(b"XXXXXXXXXXXXXXXXXXXX");
+        buf.extend_from_slice(brand);
+        buf
+    }
+
+    /// F21 回归：普通 TIFF 首条目 type=BYTE(0x01) 且 IFD0 count>=8——
+    /// 旧启发式读 data[12]（type 字段）误判为 NEF，修复后应保持 tiff。
+    #[test]
+    fn detect_plain_tiff_with_type_byte_first_entry_is_not_nef() {
+        // 首条目 type=1 (BYTE)，count=8，无任何相机品牌字符串
+        let buf = tiff_le_header(&[
+            (0x0100, 1, 1, 1920),
+            (0x0101, 4, 1, 1080),
+            (0x0102, 3, 3, 0),
+            (0x0103, 3, 1, 1),
+            (0x0106, 3, 1, 2),
+            (0x0111, 4, 1, 8),
+            (0x0115, 3, 1, 3),
+            (0x0116, 4, 1, 1920),
+        ]);
+        assert_eq!(FormatDetector::detect(&buf), Some("tiff"));
+    }
+
+    /// F21 回归：Nikon NEF 头（IFD0 count>=8 + "Nikon" 字符串）→ nef。
+    #[test]
+    fn detect_nef_by_nikon_brand_string() {
+        let buf = tiff_le_with_brand(
+            &[
+                (0x0100, 4, 1, 1920),
+                (0x0101, 4, 1, 1080),
+                (0x0102, 3, 3, 0),
+                (0x0103, 3, 1, 1),
+                (0x0106, 3, 1, 2),
+                (0x0111, 4, 1, 8),
+                (0x0115, 3, 1, 3),
+                (0x0116, 4, 1, 1920),
+            ],
+            b"Nikon\x00",
+        );
+        assert_eq!(FormatDetector::detect(&buf), Some("nef"));
+    }
+
+    /// F21 回归：Sony ARW 头（IFD0 count>=8 + "SONY" 字符串）→ arw。
+    #[test]
+    fn detect_arw_by_sony_brand_string() {
+        let buf = tiff_le_with_brand(
+            &[
+                (0x0100, 4, 1, 1920),
+                (0x0101, 4, 1, 1080),
+                (0x0102, 3, 3, 0),
+                (0x0103, 3, 1, 1),
+                (0x0106, 3, 1, 2),
+                (0x0111, 4, 1, 8),
+                (0x0115, 3, 1, 3),
+                (0x0116, 4, 1, 1920),
+            ],
+            b"SONY DSC\x00",
+        );
+        assert_eq!(FormatDetector::detect(&buf), Some("arw"));
+    }
+
+    /// 品牌字符串出现在 4KB 之外（超长数据流）时保守回落 tiff。
+    #[test]
+    fn detect_brand_string_beyond_head_is_tiff() {
+        let mut buf = tiff_le_header(&[(0x0100, 4, 1, 1920), (0x0101, 4, 1, 1080)]);
+        while buf.len() < 5000 {
+            buf.push(b'X');
+        }
+        buf.extend_from_slice(b"Nikon");
         assert_eq!(FormatDetector::detect(&buf), Some("tiff"));
     }
 

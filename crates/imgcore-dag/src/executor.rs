@@ -52,15 +52,20 @@ pub fn evaluate_graph(graph: &mut Graph) -> DagResult<()> {
                     continue;
                 }
             }
-            // collect upstream inputs
-            let mut ins = Vec::new();
-            for pred in graph.predecessors(id) {
+            // collect upstream inputs, 按边上的 dst_port 路由（audit F20——
+            // 多输入节点不得按边序拼接）。
+            let mut by_port: Vec<(u8, SharedImage)> = Vec::new();
+            for (pred, dst_port) in graph.predecessor_ports(id) {
                 if let Some(p_desc) = graph.nodes.get(&pred) {
                     if let Some(ref cached) = p_desc.cached {
-                        ins.extend(cached.iter().cloned());
+                        for img in cached.iter().cloned() {
+                            by_port.push((dst_port, img));
+                        }
                     }
                 }
             }
+            by_port.sort_by_key(|(port, _)| *port);
+            let ins: Vec<SharedImage> = by_port.into_iter().map(|(_, img)| img).collect();
             let op_ptr: &dyn ImageOp = &*desc.op;
             (op_ptr, ins)
         };

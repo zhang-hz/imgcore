@@ -91,11 +91,16 @@ export const usePluginStore = create<PluginState>()(
 
     // --- V2 actions ---
     loadPlugins: async () => {
+      // F02：loadPlugins 正确设置 isLoading（旧实现成功/失败都不触碰，
+      // PluginBrowser 的加载态永不显示）
+      set({ isLoading: true });
       try {
         const plugins = await operatorsApi.list();
         set((s) => ({ plugins, filteredPlugins: applyFilter(plugins, s.searchQuery, s.selectedCategory) }));
       } catch (e) {
         console.warn('Failed to load plugins:', e);
+      } finally {
+        set({ isLoading: false });
       }
     },
 
@@ -159,6 +164,18 @@ function applyFilter(plugins: OperatorDescriptor[], query: string, category: str
  * 小写 —— 直接 switch 会全部落空导致所有参数渲染为文本输入。此处统一先
  * 小写化再匹配；"Text" → 'string'（文本输入），未知值兜底 'string' 保持
  * 文本输入行为不变。
+ *
+ * 审计 F04：后端推断（crates/imgcore-tui/src/commands/operators/mod_utils.rs）
+ * 只产出上述六种 widget，'color'/'path' 分支在实现中永不触发。ColorWidget
+ * 组件已删除——'color' 映射到 'string'（TextWidget 兜底渲染），与 ParamRow
+ * 的 default 分支行为一致。
+ *
+ * 审计 F08：widget 名只编码控件形状（Slider/Number），不编码数值类型——
+ * crop x/y/width/height 等 "integer" JSON Schema 经 mod_utils 推断后与
+ * "number" 参数同为 "Slider"（step 0.01），整数性在此丢失。整数标记由
+ * convertOperatorSchemaToParamSchemas 的 value_type 透传（后端 ParamDef
+ * 发送 "integer"/"number" 等原始 JSON Schema type 时生效），此处仅作
+ * widget 推断兜底。
  */
 function widgetKindToParamType(widget: string): ParamType {
   switch (widget.toLowerCase()) {
@@ -166,7 +183,7 @@ function widgetKindToParamType(widget: string): ParamType {
     case 'number': return 'f32';
     case 'enum': return 'enum';
     case 'bool': return 'bool';
-    case 'color': return 'color';
+    case 'color': return 'string'; // 后端永不产出（F04）；TextWidget 兜底
     case 'curve': return 'curve';
     case 'path': return 'string';
     case 'text': return 'string';
@@ -174,20 +191,43 @@ function widgetKindToParamType(widget: string): ParamType {
   }
 }
 
+/** JSON Schema 原始类型名 → ParamType（与 ParamSchema 联合类型对齐）。 */
+function jsonTypeToParamType(t: string): ParamType | null {
+  switch (t) {
+    case 'integer': return 'i32';   // 后端整数参数（crop x/y/width/height、JPEG 等 effort/quality）
+    case 'number': return 'f32';
+    case 'boolean': return 'bool';
+    case 'string': return 'string';
+    case 'enum': return 'enum';
+    case 'array': return 'curve';
+    default: return null;           // 未知类型回退 widget 推断
+  }
+}
+
 function convertOperatorSchemaToParamSchemas(schema: OperatorSchema): ParamSchema[] {
-  return schema.parameters.map((p) => ({
-    key: p.key,
-    label: p.label,
-    type: widgetKindToParamType(p.widget),
-    default_value: p.default,
-    min: p.min,
-    max: p.max,
-    step: p.step,
-    unit: p.unit,
-    enum_values: p.enum_values,
-    enum_labels: p.enum_labels,
-    description: p.description,
-    group: p.group,
-    visible: true,
-  }));
+  return schema.parameters.map((p) => {
+    // 审计 F08：后端 ParamDef 现无 value_type 字段（整数性在 widget 推断时
+    // 丢失），此处预留透传——后端补发原始 JSON Schema 类型后整数参数自动
+    // 获得整数语义；字段缺失时回退 widget 推断（全部数值参数按 f32）。
+    // 小数入参由后端 set_params 的 schema 校验（audit F19）兜底拒绝。
+    const valueType = (p as { value_type?: string }).value_type;
+    const type = valueType ? (jsonTypeToParamType(valueType) ?? widgetKindToParamType(p.widget)) : widgetKindToParamType(p.widget);
+    return {
+      key: p.key,
+      label: p.label,
+      type,
+      default_value: p.default,
+      min: p.min,
+      max: p.max,
+      // 整数参数不允许小数步进：后端对 integer 参数仍发 step=0.01 时强制 1
+      //（F08——小数滑进整数参数会被后端拒绝，前端不应邀请输入）
+      step: type === 'i32' || type === 'u32' ? 1 : p.step,
+      unit: p.unit,
+      enum_values: p.enum_values,
+      enum_labels: p.enum_labels,
+      description: p.description,
+      group: p.group,
+      visible: true,
+    };
+  });
 }

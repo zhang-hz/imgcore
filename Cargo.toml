@@ -65,8 +65,9 @@ imgcore-ops-sdk = { path = "crates/imgcore-ops-sdk" }
 imgcore-io = { path = "crates/imgcore-io" }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
-insta = { version = "1", features = ["yaml"] }
-proptest = "1"
+# audit F28：io_bench 生成真实尺寸（1920×1080）JPEG 夹具。版本与工作区
+# 既有传递依赖（imgcore-io → image 0.25）一致，不引入新 crate。
+image = "0.25"
 
 [[bench]]
 name = "builtin_ops_bench"

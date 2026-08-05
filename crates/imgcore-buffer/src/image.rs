@@ -470,6 +470,43 @@ pub fn cow_clone_for_write(this: &SharedImage) -> ImageResult<SharedImage> {
     if Arc::strong_count(this) == 1 {
         return Ok(Arc::clone(this));
     }
+    clone_image_data(this)
+}
+
+/// 写就绪（audit F24）：按需拷贝——唯一所有权（强引用计数 == 1）时零拷贝
+/// 复用输入底层缓冲区（原地写），共享时深拷贝。
+///
+/// `apply` 收到对应最终返回图像（元组首元素）的可变引用：两种路径下它都
+/// 是唯一所有权缓冲区的 `&mut`，可直接修改像素。算子 `process` 用它替代
+/// 整幅深拷贝 `clone()`——管线链上（executor 单消费者取所有权后）除首个
+/// 算子外全程零拷贝。
+///
+/// # Safety
+///
+/// 唯一所有权路径通过 `Arc::as_ptr` 裸指针取得 `&mut`（与
+/// [`std::sync::Arc::get_mut`] 相同的唯一性前提，但调用方只有 `&SharedImage`
+/// 无法移动所有权，故取指针）。强计数 == 1 保证不存在其他 Arc 句柄访问该
+/// 分配；调用方须保证 `apply` 执行期间不以其他途径（如 `inputs` 的解引用）
+/// 访问同一分配。
+pub fn cow_clone_for_write_mut<T>(
+    this: &SharedImage,
+    apply: impl FnOnce(&mut ImageF32) -> T,
+) -> ImageResult<(SharedImage, T)> {
+    if Arc::strong_count(this) == 1 {
+        let output = SharedImage::clone(this);
+        // SAFETY: 强计数 == 1 无其他 Arc 句柄；`output` 与 `this` 指向同一
+        // 分配，调用方保证 apply 期间不通过其他途径访问。
+        let r = apply(unsafe { &mut *(Arc::as_ptr(&output) as *mut ImageF32) });
+        Ok((output, r))
+    } else {
+        let mut output = clone_image_data(this)?;
+        let r = apply(Arc::get_mut(&mut output).expect("深拷贝后必为唯一所有权"));
+        Ok((output, r))
+    }
+}
+
+/// 深拷贝像素与元数据（COW 共享路径共用）。
+fn clone_image_data(this: &SharedImage) -> ImageResult<SharedImage> {
     let mut new_img = ImageF32::with_color_space_and_icc(
         this.width,
         this.height,
@@ -515,5 +552,39 @@ mod tests {
             gm.image_id(),
             "gain_map image_id should match the original"
         );
+    }
+
+    /// audit F24：写就绪 COW——唯一所有权零拷贝复用（同一分配、原地写生效），
+    /// 共享时深拷贝（新分配、像素一致），两种路径 apply 均可原地修改像素。
+    #[test]
+    fn cow_mut_unique_reuses_shared_clones() {
+        // 唯一所有权：强计数 == 1 → 复用同一底层缓冲区（image_id 相同），
+        // apply 的写入直接作用于输入缓冲区。
+        let img = ImageF32::new(4, 4, 4, ColorSpaceTag::LinearRgb).unwrap();
+        let unique_id = img.image_id();
+        let (out, _) = cow_clone_for_write_mut(&Arc::new(img), |m| {
+            m.pixel_mut(0, 0).copy_from_slice(&[0.25, 0.25, 0.25, 1.0]);
+        })
+        .unwrap();
+        assert_eq!(
+            out.image_id(),
+            unique_id,
+            "唯一所有权必须零拷贝复用同一底层缓冲区"
+        );
+        assert_eq!(out.pixel(0, 0)[0], 0.25, "apply 的写入必须生效");
+
+        // 共享所有权：调用方再持有一份句柄 → 深拷贝（新分配、输入不受影响）
+        let shared = Arc::new(ImageF32::new(4, 4, 4, ColorSpaceTag::LinearRgb).unwrap());
+        let (cloned, _) = cow_clone_for_write_mut(&Arc::clone(&shared), |m| {
+            m.pixel_mut(0, 0).copy_from_slice(&[0.75, 0.75, 0.75, 1.0]);
+        })
+        .unwrap();
+        assert_ne!(
+            cloned.image_id(),
+            shared.image_id(),
+            "共享所有权必须深拷贝出新分配"
+        );
+        assert_eq!(shared.pixel(0, 0)[0], 0.0, "共享路径不得修改输入");
+        assert_eq!(cloned.pixel(0, 0)[0], 0.75, "apply 的写入必须生效");
     }
 }

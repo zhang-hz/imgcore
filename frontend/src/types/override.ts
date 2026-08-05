@@ -13,8 +13,8 @@ export interface ImageOverrides {
 }
 
 export interface OverrideState {
-  /** All overrides keyed by image ID */
-  images: Record<string, ImageOverrides>;
+  /** All overrides keyed by (nodeId, imageId)（审计 F03 节点维度扩展） */
+  images: Record<string, Record<string, ImageOverrides>>;
   /** Currently selected image ID for override editing */
   activeImageId: string | null;
   /** Whether override mode is enabled */

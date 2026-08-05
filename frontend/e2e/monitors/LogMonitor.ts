@@ -11,6 +11,12 @@ export class LogMonitor extends BaseMonitor {
   private degraded = false;
 
   async start(page: Page) {
+    // 审计 F26：起点对齐——游标从当前流长度开始，不扫历史条目。
+    // 旧实现 cursor 从 0 起：前序测试的 error/degraded 条目（如 08-errors 的
+    // 预期 invoke_error、12 自测注入）会被本测试的 M7 扫到并告警；afterEach
+    // 收集全部告警类型后即造成跨测试假阳性。
+    this.cursor = await page.evaluate(() =>
+      (window as any).__E2E_LOG_STREAM?.length ?? 0).catch(() => 0);
     this.timer = setInterval(async () => {
       try {
         const stream: any[] = await page.evaluate(() => (window as any).__E2E_LOG_STREAM ?? []);

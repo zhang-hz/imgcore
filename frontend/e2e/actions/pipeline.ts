@@ -137,13 +137,10 @@ export async function setParam(page: Page, key: string, value: number | string):
     return { kind, numIdx, inputIdx };
   }, key);
   if (!target) throw new Error(`setParam(${key}): 参数行未找到`);
-  // override 模式下 inherited 参数行被禁用（产品行为，探针 v13 实测）——
-  // 解除行内全部输入的禁用以走真实键盘输入链路
-  await page.evaluate((k: string) => {
-    const rows = Array.from(document.querySelectorAll('[data-testid="param-row"]'));
-    const row = rows.find((r) => (r.textContent ?? '').includes(k));
-    row?.querySelectorAll('input').forEach((el) => { el.disabled = false; });
-  }, key);
+  // 审计 F25：移除"解除行内输入禁用"的 hack（旧实现绕过真实 UI 禁用态）。
+  // P1-F1（审计 F03）已修复真实 UI——覆盖模式下未覆盖参数行保持可编辑
+  // （ControlPanel.handleParamChange 编辑即创建覆盖，ParamRow 不再被禁用），
+  // 此处走真实用户路径：直接向参数输入写入。
   if (target.kind === 'checkbox') {
     // 布尔：点击使选中态与目标一致（'true'/'1' → 选中）
     await page.evaluate((k: string, v: string) => {
@@ -188,6 +185,71 @@ export async function paramValue(page: Page, key: string): Promise<string | null
     if (!input) return null;
     return input.type === 'checkbox' ? (input.checked ? 'true' : 'false') : input.value;
   }, key);
+}
+
+/**
+ * 清空 DAG（前端 clearPipeline + 后端 pipeline_set_graph 空图）。
+ * 审计 F25：单应用实例跨 spec 共享 DAG，前序测试残留节点（尤其无输入链的
+ * 根节点——如 03 的连线测试只连算子不接 input）会让后端执行/批处理整图
+ * evaluate_error；构建可执行/批处理管线前必须清空。
+ */
+export async function clearPipelineGraph(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const w = window as unknown as {
+      __TAURI_INTERNALS__?: { invoke: (cmd: string, args: unknown) => Promise<unknown> };
+      __stores?: { usePipelineStore?: { getState: () => { clearPipeline: () => void } } };
+    };
+    w.__stores?.usePipelineStore?.getState().clearPipeline();
+    await w.__TAURI_INTERNALS__?.invoke('pipeline_set_graph', {
+      graph: { format_version: 1, nodes: [], edges: [], metadata: { name: '', created_at: Date.now(), modified_at: Date.now(), version: 1 } },
+    });
+    return 'OK';
+  });
+  await page.wait(800);
+}
+
+/**
+ * 为执行/批处理准备可执行管线（审计 F25——后端真实执行契约）：
+ * 添加 image.input 节点并串联 input → 最新 opCount 个算子。
+ * 后端 build_graph_from_persisted 仅把活动图像背书给 image.input → MemoryInput；
+ * 无输入节点的图中，根算子收到空输入 → InvalidInput（evaluate_error）。
+ * 真实用户路径亦如此：插件浏览器含 Input 卡片，管线须以输入节点开头。
+ */
+export async function wireExecutablePipeline(page: Page, opCount: number): Promise<void> {
+  if (opCount < 1) throw new Error('wireExecutablePipeline: opCount 必须 ≥ 1');
+  await addNode(page, 'image.input'); // 追加在节点列表末尾
+  const res = await page.evaluate(async (n: number) => {
+    const w = window as unknown as {
+      __stores?: {
+        usePipelineStore?: {
+          getState: () => {
+            nodes: Array<{ id: string }>;
+            connectNodes: (s: string, sp: string, t: string, tp: string) => Promise<void>;
+          };
+        };
+      };
+    };
+    const s = w.__stores?.usePipelineStore?.getState();
+    if (!s) return 'NO_STORE';
+    const nodes = s.nodes;
+    if (nodes.length < n + 1) return 'TOO_FEW_NODES';
+    const input = nodes[nodes.length - 1]; // 最后添加的 image.input
+    // 串联 input → op1 → op2 → … → opN（input 之前的 n 个节点为本批算子）
+    const ops = nodes.slice(-(n + 1), -1);
+    let prev = input;
+    for (const op of ops) {
+      await s.connectNodes(prev.id, 'output', op.id, 'input');
+      prev = op;
+    }
+    return 'OK';
+  }, opCount);
+  if (res !== 'OK') throw new Error(`wireExecutablePipeline: ${res}`);
+  // 自检：边已渲染（input→op 链）
+  await expectPoll(
+    () => page.evaluate(() => document.querySelectorAll(".react-flow__edge").length),
+    (n) => n >= opCount,
+    10_000,
+  );
 }
 
 /**

@@ -7,9 +7,8 @@
 //  - 恢复验证：错误后应用不崩溃，后续操作正常（真实行为）
 //  - 大库场景：以 4 个真实 fixture 替代 100 张模拟文件（生产包无 DEV 注入）
 import { describe, it, expect, beforeEach } from 'vitest';
-import { page, expectVisible, expectCount, expectText, expectPoll, expectErrors } from '../helpers/session';
+import { page, expectVisible, expectCount, expectPoll, expectErrors } from '../helpers/session';
 import { importFiles, clearLibrary, selectFile, addNode, selectNode, setParam, paramValue } from '../actions';
-import { expectNoLogEntry } from '../actions/asserts';
 import { jsClick } from '../helpers/ui';
 import { writeFileSync } from 'fs';
 import { resolve } from 'path';
@@ -21,11 +20,17 @@ describe('C6+D1+D2: Error handling, recovery, and edge cases', () => {
   // （标志由 fixture beforeEach 重置、afterEach 消费后清除）
   beforeEach(() => { expectErrors(); });
 
-  it('unsupported file format surfaces error toast and stream entry', async () => {
+  it('unsupported file format: per-file thumbnail failure marked, batch unaffected (F14 contract)', async () => {
+    // 审计 F25：P1-A 按审计 F14 实现缩略图逐文件错误隔离——单文件解码失败不再
+    // 整批失败（files_thumbnails 返回 {file_id, path: null, error}，无整批
+    // invoke_error / "Command failed: files_thumbnails" toast）。按新契约断言：
+    // 失败条目保持无缩略图（image-card 无 img），正常文件缩略图照常渲染。
     await clearLibrary(page);
     const bogusPath = resolve(OUTPUT_DIR, 'unsupported.psd');
     writeFileSync(bogusPath, Buffer.from('8BPS\x00\x01fake-psd-content'));
-    // 导入伪 PSD → 缩略图解码失败 → ApiClient 失败链路
+    const start = await page.evaluate(() =>
+      (window as unknown as { __E2E_LOG_STREAM?: unknown[] }).__E2E_LOG_STREAM?.length ?? 0);
+    // 导入伪 PSD + 正常 fixture（files_add 只校验存在性，伪 PSD 入库成功）
     await page.evaluate(async (p: string) => {
       const w = window as unknown as {
         __TAURI_INTERNALS__?: { invoke: (cmd: string, args: unknown) => Promise<unknown> };
@@ -34,27 +39,54 @@ describe('C6+D1+D2: Error handling, recovery, and edge cases', () => {
       await w.__TAURI_INTERNALS__!.invoke('files_add', { paths: [p] });
       await w.__stores?.useAppStore?.getState().loadFiles();
     }, bogusPath);
-    // 错误 toast 出现（真实 DOM：toast-item）
+    await importFiles(page, ['gradient-1920x1080.jpg']);
+    // 两张卡片都入库（失败文件仍保留在图库，仅缩略图缺失）
     await expectPoll(
-      () => page.evaluate(() => {
-        const t = document.querySelector("[data-testid=\"toast-item\"]");
-        return t ? (t.textContent ?? '') : '';
-      }),
-      (t) => t.includes('files_thumbnails') || t.includes('Command failed'),
+      () => page.locator(SEL.imageCard).count(),
+      (n) => n >= 2,
       10_000,
     );
-    // 流内出现 invoke_error
-    const stream = await expectPoll(
-      () => page.evaluate(() => (window as unknown as { __E2E_LOG_STREAM?: Array<{ code?: string; message?: string }> }).__E2E_LOG_STREAM ?? []),
-      (s) => (s as Array<{ code?: string }>).some((e) => e.code === 'invoke_error'),
-      10_000,
+    // 逐文件隔离：正常文件缩略图渲染（卡片内出现 img），失败文件保持占位（无 img）
+    const okImgCount = await expectPoll(
+      () => page.evaluate(() =>
+        document.querySelectorAll('[data-testid="image-card"] img').length),
+      (n) => n >= 1,
+      15_000,
     );
-    expect((stream as Array<{ code?: string }>).some((e) => e.code === 'invoke_error')).toBe(true);
+    expect(okImgCount).toBeGreaterThanOrEqual(1);
+    // 无整批失败：窗口内不得出现 files_thumbnails 的 invoke_error
+    await page.wait(1500);
+    const win = await page.evaluate((from: number) =>
+      (window as unknown as { __E2E_LOG_STREAM?: Array<{ code?: string; message?: string }> })
+        .__E2E_LOG_STREAM?.slice(from) ?? [], start);
+    expect(win.some((e) => e.code === 'invoke_error' && (e.message ?? '').includes('files_thumbnails'))).toBe(false);
+    // 无整批错误 toast（旧契约的 Command failed: files_thumbnails 不应出现）
+    const toasts = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('[data-testid="toast-item"]'))
+        .map((el) => el.textContent ?? ''));
+    expect(toasts.some((t) => t.includes('files_thumbnails'))).toBe(false);
   });
 
   it('pipeline cyclic connection is rejected at connect time (backend cycle check)', async () => {
     // 产品 bug B4 修复后（pipeline_connect_nodes 落边前 Kahn 环检测）：
     // a→b、b→c 成功；c→a 成环被后端拒绝（cycle_detected）→ ApiClient 失败
+    // 审计 F25：测试前清空 DAG（前端 clearPipeline + 后端 pipeline_set_graph
+    // 空图）——跨 spec 共享单应用实例，前序测试残留节点会污染 s.nodes 前三项
+    // 与 react-flow__edge 计数；invoke_error 断言加 from 窗口（对比测试起点）。
+    await page.evaluate(async () => {
+      const w = window as unknown as {
+        __TAURI_INTERNALS__?: { invoke: (cmd: string, args: unknown) => Promise<unknown> };
+        __stores?: { usePipelineStore?: { getState: () => { clearPipeline: () => void } } };
+      };
+      w.__stores?.usePipelineStore?.getState().clearPipeline();
+      await w.__TAURI_INTERNALS__?.invoke('pipeline_set_graph', {
+        graph: { format_version: 1, nodes: [], edges: [], metadata: { name: '', created_at: Date.now(), modified_at: Date.now(), version: 1 } },
+      });
+      return 'OK';
+    });
+    await page.wait(800);
+    const streamStart = await page.evaluate(() =>
+      (window as unknown as { __E2E_LOG_STREAM?: unknown[] }).__E2E_LOG_STREAM?.length ?? 0);
     await addNode(page, 'exposure');
     await addNode(page, 'tone-curve');
     await addNode(page, 'levels');
@@ -90,13 +122,17 @@ describe('C6+D1+D2: Error handling, recovery, and edge cases', () => {
       (n) => n === 2,
       10_000,
     );
-    // 拒绝经 ApiClient 失败链路 → 流内出现 invoke_error
-    const stream = await expectPoll(
-      () => page.evaluate(() => (window as unknown as { __E2E_LOG_STREAM?: Array<{ code?: string }> }).__E2E_LOG_STREAM ?? []),
-      (s) => (s as Array<{ code?: string }>).some((e) => e.code === 'invoke_error'),
+    // 拒绝经 ApiClient 失败链路 → 本测试窗口内出现 invoke_error
+    // （审计 F25：from 窗口对比测试起点，避免被前序 spec 的历史条目满足）
+    const win = await expectPoll(
+      () => page.evaluate((f: number) => {
+        const s = (window as unknown as { __E2E_LOG_STREAM?: Array<{ code?: string }> }).__E2E_LOG_STREAM ?? [];
+        return s.slice(f).some((e) => e.code === 'invoke_error');
+      }, streamStart),
+      (v: boolean) => v === true,
       10_000,
     );
-    expect((stream as Array<{ code?: string }>).some((e) => e.code === 'invoke_error')).toBe(true);
+    expect(win).toBe(true);
   });
 
   it('app recovers after error: subsequent operations work', async () => {

@@ -106,10 +106,15 @@ export const BatchProgress: FunctionComponent = () => {
 
   const total = status?.total ?? queue.length;
   const done = status?.done ?? 0;
-  const success = status?.success ?? 0;
-  const failed = status?.failed ?? 0;
-  const processing = done - success - failed;
-  const pending = total - done;
+  // P0-D：scheduler 按 file_id 逐项上报状态（item_statuses → queue 项状态），
+  // 统计按真实逐项状态计算（审计 F04）——processing = 正在处理中的文件数，
+  // pending = 未开始项；success/failed 以后端累计计数为准、queue 兜底。
+  // done - success - failed 恒为 0（done 已含 success+failed），不能作 processing。
+  const items = queue.length > 0 ? queue : (status?.items ?? []);
+  const processing = items.filter((i) => i.status === 'processing').length;
+  const pending = items.filter((i) => i.status === 'pending').length;
+  const success = status?.success ?? items.filter((i) => i.status === 'success').length;
+  const failed = status?.failed ?? items.filter((i) => i.status === 'error').length;
   const progress = total > 0 ? ((done / total) * 100) : 0;
 
   const fmtTimer = (sec: number): string => {

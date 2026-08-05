@@ -45,17 +45,20 @@ sed -i "s/\"version\": \"$CURRENT_VERSION\"/\"version\": \"$NEW_VERSION\"/" "$SC
 log_step "Running full quality check"
 "$SCRIPT_DIR/check.sh"
 
-# 构建
-log_step "Building release"
-cargo build --release --features tauri-backend
+# 构建（先前端后后端：frontendDist 缺失时 tauri-backend 编译期失败；
+# feature 属于 imgcore-tui 成员包，根包无 tauri-backend feature）
 log_step "Building frontend"
 cd "$SCRIPT_DIR/../frontend" && npm run build
 cd "$SCRIPT_DIR/.."
 
-# Tauri bundle (如果可用)
+log_step "Building release"
+cargo build --release -p imgcore-tui --features tauri-backend
+
+# Tauri bundle（如果可用；tauri.conf.json 位于 crates/imgcore-tui/，
+# CLI 需在该目录（或其 src-tauri/）下执行，产物在 workspace 根 target/）
 if command -v cargo-tauri &> /dev/null; then
   log_step "Building Tauri bundle"
-  cargo tauri build
+  (cd crates/imgcore-tui && cargo tauri build --features tauri-backend)
 fi
 
 # 生成 CHANGELOG 片段
@@ -77,9 +80,9 @@ git tag "v$NEW_VERSION"
 log_section
 log_ok "Release v$NEW_VERSION ready!"
 log_info "Tag: v$NEW_VERSION"
-if [[ -d "crates/imgcore-tui/target/release/bundle" ]]; then
+if [[ -d "target/release/bundle" ]]; then
   log_info "Artifacts:"
-  find "crates/imgcore-tui/target/release/bundle" -type f 2>/dev/null | while read -r f; do
+  find "target/release/bundle" -type f 2>/dev/null | while read -r f; do
     log_info "  📎 $f"
   done
 fi

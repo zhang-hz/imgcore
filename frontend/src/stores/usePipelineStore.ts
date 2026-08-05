@@ -1,7 +1,10 @@
 import { create } from 'zustand';
 import { subscribeWithSelector } from 'zustand/middleware';
 import { immer } from 'zustand/middleware/immer';
-import type { PipelineNode, PipelineEdge, PipelineStatus, ValidationResult, LogEntry, Position } from '../types/pipeline';
+import type {
+  PipelineNode, PipelineEdge, PipelineStatus, ValidationResult, LogEntry, Position,
+  PersistedNode, PersistedEdge, SetGraphInput, GraphMetadata,
+} from '../types/pipeline';
 import type { OperatorInstance } from '../types/operator';
 import { pipelineApi } from '../api/pipeline';
 import { previewApi } from '../api/preview';
@@ -36,6 +39,9 @@ export interface PipelineState {
   pipelineState: 'idle' | 'computing' | 'done' | 'error';
   executionProgress: number | null;
   previewImageUrl: string | null;
+  // F02：previewImageUrl 关联的文件 id（后端 preview_updated 的 image_id）——
+  // 与 activeFileId 不匹配的渲染结果不应用，切换文件后不显示旧文件渲染图
+  previewFileId: string | null;
 
   // V2 actions — API-backed
   loadGraph: () => Promise<void>;
@@ -62,7 +68,9 @@ export interface PipelineState {
   moveNode: (id: string, pos: Position) => void;
 
   // V2 event handlers
-  onPreviewUpdated: (payload: { status: string; image_url?: string }) => void;
+  onPreviewUpdated: (payload: { status: string; image_url?: string; image_id?: string }) => void;
+  // 清空预览缓存（文件切换时由 useAppStore.selectFile 调用；F02）
+  clearPreview: () => void;
 
   pipelineCreatedAt?: number;
 }
@@ -75,9 +83,82 @@ function markClean(): void {
   useAppStore.getState().setIsDirty(false);
 }
 
-// Single debounce timer for API sync (setNodeParams + preview trigger)
-let setParamsDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-let pendingParams: { nodeId: string; params: Record<string, unknown> } | null = null;
+/**
+ * 构造 PersistedGraph 形状（与 crates/imgcore-dag/src/persistence.rs 契约一致）：
+ * format_version 必填（serde 无默认值，缺失 → pipeline_set_graph 反序列化失败）；
+ * 节点取顶层 op_id/params/label/enabled/position（data 仅作旧形态回退）；
+ * 边把 React Flow 形状（source/target）映射为 PersistedEdge（src/dst）——
+ * 原样发送会报 missing field `src`（E2E 03 实测）。
+ * undo/redo/saveGraph/savePipelineAs 共用，保证所有保存路径同一形状（F06/F11）。
+ */
+function toPersistedGraph(
+  nodes: PipelineNode[],
+  edges: PipelineEdge[],
+  metadata?: GraphMetadata,
+): SetGraphInput {
+  return {
+    format_version: 1,
+    nodes: nodes.map((n) => ({
+      id: n.id,
+      op_id: n.op_id ?? n.data?.opId ?? '',
+      params: n.params ?? n.data?.params ?? {},
+      label: n.label ?? n.data?.label ?? null,
+      enabled: n.enabled ?? n.data?.enabled ?? true,
+      position: n.position ?? (n.data ? { x: n.data.x ?? 0, y: n.data.y ?? 0 } : null),
+    })),
+    edges: edges.map((e) => ({
+      id: e.id,
+      src: e.source_node ?? e.source,
+      src_port: e.source_port ?? e.sourceHandle,
+      dst: e.target_node ?? e.target,
+      dst_port: e.target_port ?? e.targetHandle,
+    })),
+    ...(metadata ? { metadata } : {}),
+  };
+}
+
+/** PersistedNode → 前端 PipelineNode：补 React Flow 必需 type/data（F11 契约修复） */
+function toPipelineNode(n: PersistedNode): PipelineNode {
+  return {
+    id: n.id,
+    type: 'operator',
+    position: n.position ?? { x: 0, y: 0 },
+    data: {
+      id: n.id,
+      opId: n.op_id,
+      x: n.position?.x ?? 0,
+      y: n.position?.y ?? 0,
+      params: n.params ?? {},
+      enabled: n.enabled,
+      label: n.label ?? undefined,
+    },
+    op_id: n.op_id,
+    label: n.label ?? undefined,
+    enabled: n.enabled,
+    params: n.params ?? {},
+  };
+}
+
+/** PersistedEdge → 前端 PipelineEdge（React Flow 形状，src/dst 双写保留） */
+function toPipelineEdge(e: PersistedEdge): PipelineEdge {
+  return {
+    id: e.id,
+    source: e.src,
+    target: e.dst,
+    sourceHandle: e.src_port,
+    targetHandle: e.dst_port,
+    source_node: e.src,
+    source_port: e.src_port,
+    target_node: e.dst,
+    target_port: e.dst_port,
+  };
+}
+
+// F02：防抖改为逐节点队列——每 nodeId 独立 pending 槽 + 独立定时器，
+// flush 时全部待发送项都发送。旧实现单槽覆盖（pendingParams 存单条、
+// 定时器只发最后一条）：跨节点连续变更时前一次参数变更永不同步后端。
+const setParamsDebounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const pendingParamsMap = new Map<string, Record<string, unknown>>();
 
 /** Helper to trigger a preview request for the active file */
 async function triggerPreview(fileId: string, pipelineId: string): Promise<void> {
@@ -180,22 +261,11 @@ export const usePipelineStore = create<PipelineState>()(
         markDirty();
         try {
           const current = _get();
-          await pipelineApi.setGraph({
-            // format_version 为 PersistedGraph 必填字段（后端 serde 无默认值——
-            // 缺失 → pipeline_set_graph 反序列化失败 invoke_error，E2E 03 实测）
-            format_version: 1,
-            nodes: current.nodes,
-            // 边契约：前端为 React Flow 形状（source/target），后端 PersistedEdge
-            // 为 src/dst——原样发送 → missing field `src` 反序列化失败（E2E 03 实测）
-            edges: current.edges.map((e) => ({
-              id: e.id,
-              src: e.source_node ?? e.source,
-              src_port: e.source_port ?? e.sourceHandle,
-              dst: e.target_node ?? e.target,
-              dst_port: e.target_port ?? e.targetHandle,
-            })),
-            metadata: { created_at: current.pipelineCreatedAt ?? Date.now(), modified_at: Date.now(), version: 1 },
-          });
+          await pipelineApi.setGraph(toPersistedGraph(current.nodes, current.edges, {
+            created_at: current.pipelineCreatedAt ?? Date.now(),
+            modified_at: Date.now(),
+            version: 1,
+          }));
         } catch {
           // ApiClient handles toast
         }
@@ -213,20 +283,11 @@ export const usePipelineStore = create<PipelineState>()(
         markDirty();
         try {
           const current = _get();
-          await pipelineApi.setGraph({
-            // format_version 为 PersistedGraph 必填字段（与 undo 同一契约）；
-            // 边同样映射为 PersistedEdge（src/dst）形状
-            format_version: 1,
-            nodes: current.nodes,
-            edges: current.edges.map((e) => ({
-              id: e.id,
-              src: e.source_node ?? e.source,
-              src_port: e.source_port ?? e.sourceHandle,
-              dst: e.target_node ?? e.target,
-              dst_port: e.target_port ?? e.targetHandle,
-            })),
-            metadata: { created_at: current.pipelineCreatedAt ?? Date.now(), modified_at: Date.now(), version: 1 },
-          });
+          await pipelineApi.setGraph(toPersistedGraph(current.nodes, current.edges, {
+            created_at: current.pipelineCreatedAt ?? Date.now(),
+            modified_at: Date.now(),
+            version: 1,
+          }));
         } catch {
           // ApiClient handles toast
         }
@@ -237,6 +298,7 @@ export const usePipelineStore = create<PipelineState>()(
       pipelineState: 'idle',
       executionProgress: null,
       previewImageUrl: null,
+      previewFileId: null,
       pipelineCreatedAt: undefined as number | undefined,
 
       // --- V2 API-backed actions ---
@@ -244,10 +306,11 @@ export const usePipelineStore = create<PipelineState>()(
         try {
           const graph = await pipelineApi.getGraph();
           set((s) => {
-            s.nodes = graph.nodes;
-            s.edges = graph.edges;
-            if (graph.metadata?.name) s.pipelineName = graph.metadata.name;
-            if (graph.metadata?.created_at) s.pipelineCreatedAt = graph.metadata.created_at;
+            // F11 契约修复：后端返回 PersistedGraph（无 metadata 字段），
+            // 名称/创建时间无法从图恢复——保持当前值不再恒置 Untitled；
+            // 节点/边转换为前端 React Flow 形状（补 type/data 必需字段）
+            s.nodes = graph.nodes.map(toPipelineNode);
+            s.edges = graph.edges.map(toPipelineEdge);
           });
           markClean();
         } catch {
@@ -259,16 +322,15 @@ export const usePipelineStore = create<PipelineState>()(
         try {
           const current = _get();
           const existingCreatedAt = current.pipelineCreatedAt ?? Date.now();
-          const graph = {
-            nodes: current.nodes,
-            edges: current.edges,
-            metadata: {
-              name: current.pipelineName,
-              created_at: existingCreatedAt,
-              modified_at: Date.now(),
-              version: 1,
-            },
-          };
+          // F06/F11：保存前构造 PersistedGraph 形状（format_version 必填、
+          // 边 src/dst 映射）——与 undo/redo 同一契约，缺 format_version/src
+          // 必致 pipeline_set_graph 反序列化失败
+          const graph = toPersistedGraph(current.nodes, current.edges, {
+            name: current.pipelineName,
+            created_at: existingCreatedAt,
+            modified_at: Date.now(),
+            version: 1,
+          });
           await pipelineApi.setGraph(graph);
           set({ pipelineCreatedAt: existingCreatedAt });
           markClean();
@@ -280,11 +342,12 @@ export const usePipelineStore = create<PipelineState>()(
 
       savePipelineAs: async (name) => {
         try {
-          const graph = {
-            nodes: _get().nodes,
-            edges: _get().edges,
-            metadata: { name, created_at: Date.now(), modified_at: Date.now(), version: 1 },
-          };
+          const graph = toPersistedGraph(_get().nodes, _get().edges, {
+            name,
+            created_at: Date.now(),
+            modified_at: Date.now(),
+            version: 1,
+          });
           await pipelineApi.save(name, undefined, graph);
         } catch (e) {
           console.error('savePipelineAs failed:', e);
@@ -296,9 +359,9 @@ export const usePipelineStore = create<PipelineState>()(
         try {
           const graph = await pipelineApi.load(presetId);
           set((s) => {
-            s.nodes = graph.nodes;
-            s.edges = graph.edges;
-            s.pipelineName = graph.metadata?.name ?? 'Untitled';
+            // 后端 PersistedGraph 无 metadata：pipelineName 保持当前值
+            s.nodes = graph.nodes.map(toPipelineNode);
+            s.edges = graph.edges.map(toPipelineEdge);
             // T4b：记录当前 preset id——startBatchV2 的 preset_id 来源
             // （无 preset 时为空串 → 后端 nil-UUID → active_pipeline 派生）
             s.pipelineId = presetId;
@@ -433,17 +496,24 @@ export const usePipelineStore = create<PipelineState>()(
         });
         markDirty();
 
-        // 2. Debounce the API sync + preview trigger (50ms)
-        const fileId = useAppStore.getState().activeFileId;
-        const pipelineId = _get().pipelineId;
-        pendingParams = { nodeId, params };
-        if (setParamsDebounceTimer) clearTimeout(setParamsDebounceTimer);
-        setParamsDebounceTimer = setTimeout(async () => {
-          const current = pendingParams;
-          pendingParams = null; // clear reference
-          if (!current) return;
+        // 2. Debounce the API sync + preview trigger (50ms)——逐节点队列：
+        // 同一节点 50ms 内的连续变更合并为一次 API 调用（合并进该节点
+        // 的 pending 槽），跨节点变更互不覆盖（各节点独立槽 + 独立定时器，
+        // flush 时全部发送）
+        pendingParamsMap.set(nodeId, { ...(pendingParamsMap.get(nodeId) ?? {}), ...params });
+        const existing = setParamsDebounceTimers.get(nodeId);
+        if (existing) clearTimeout(existing);
+        setParamsDebounceTimers.set(nodeId, setTimeout(async () => {
+          setParamsDebounceTimers.delete(nodeId);
+          const merged = pendingParamsMap.get(nodeId);
+          pendingParamsMap.delete(nodeId);
+          if (!merged) return;
           try {
-            await pipelineApi.setParams(current.nodeId, current.params);
+            await pipelineApi.setParams(nodeId, merged);
+            // fileId 取 flush 时刻的活动文件（旧实现捕获调用时刻的
+            // activeFileId，防抖窗口内切换文件后预览请求发给旧文件）
+            const fileId = useAppStore.getState().activeFileId;
+            const pipelineId = _get().pipelineId;
             if (fileId && pipelineId) {
               triggerPreview(fileId, pipelineId);
             }
@@ -451,7 +521,7 @@ export const usePipelineStore = create<PipelineState>()(
             set((s) => { s.pipelineState = 'error'; });
             console.error('setNodeParams API failed:', e);
           }
-        }, 50);
+        }, 50));
       },
 
       getNodeParams: async (nodeId) => {
@@ -466,8 +536,12 @@ export const usePipelineStore = create<PipelineState>()(
       execute: async () => {
         set((s) => { s.pipelineState = 'computing'; });
         try {
+          // F11：pipeline_execute 提交即返回 { execution_id }，实际渲染在
+          // 后端后台任务中——提交后保持 'computing'（旧实现 await 后立即置
+          // done，此时后端仍在渲染，状态与实际不符）；完成态由后端事件
+          // （preview_updated ok/error）驱动（P0-E 完成回调校验 execution_id
+          // 后 emit，前端相应接线）
           await pipelineApi.execute();
-          set((s) => { s.pipelineState = 'done'; });
         } catch (e) {
           set((s) => { s.pipelineState = 'error'; });
           throw e;
@@ -505,25 +579,40 @@ export const usePipelineStore = create<PipelineState>()(
       selectNode: (id) => set((s) => { s.selectedNodeId = id; s.selectedEdgeId = null; }),
       selectEdge: (id) => set((s) => { s.selectedEdgeId = id; s.selectedNodeId = null; }),
       moveNode: (id, pos) => {
+        // F02：与 addNode/removeNode/updateNodeParams 一致——先入 undo 栈
+        // （PipelineEditor 每次拖拽结束调用一次）再 markDirty
+        _get().pushUndo();
         set((s) => {
           const node = s.nodes.find((n) => n.id === id);
           if (node) node.position = pos;
         });
+        markDirty();
       },
 
       // --- V2 event handlers ---
       onPreviewUpdated: (payload) => {
         if (payload.status === 'recomputing') {
-          set((s) => { s.pipelineState = 'computing'; });
+          set((s) => {
+            s.pipelineState = 'computing';
+            if (payload.image_id) s.previewFileId = payload.image_id;
+          });
         } else if (payload.status === 'ok') {
           set((s) => {
             s.pipelineState = 'done';
-            if (payload.image_url) s.previewImageUrl = payload.image_url;
+            // F02：后端 preview_updated 的 image_id 即渲染的文件 id——
+            // 与当前活动文件不匹配的渲染结果不应用（切换文件后不显示
+            // 旧文件渲染图）；无 image_id（本地合成/旧事件）保持兼容直接应用
+            if (!payload.image_id || payload.image_id === useAppStore.getState().activeFileId) {
+              s.previewFileId = payload.image_id ?? s.previewFileId;
+              if (payload.image_url) s.previewImageUrl = payload.image_url;
+            }
           });
         } else if (payload.status === 'error') {
           set((s) => { s.pipelineState = 'error'; });
         }
       },
+
+      clearPreview: () => set((s) => { s.previewImageUrl = null; s.previewFileId = null; }),
     })),
   ),
 );

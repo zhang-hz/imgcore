@@ -23,7 +23,7 @@ pub use aligned::AlignedVec;
 pub use color_space::ColorSpaceTag;
 pub use errors::{ImageError, ImageResult};
 pub use icc::IccProfile;
-pub use image::{cow_clone_for_write, ImageF32, SharedImage};
+pub use image::{cow_clone_for_write, cow_clone_for_write_mut, ImageF32, SharedImage};
 pub use inspect::{HistogramData, ImageInspector, PixelSample, RegionStats, WaveformData};
 pub use orientation::{Orientation, PremultipliedAlpha};
 pub use rect::Rect;

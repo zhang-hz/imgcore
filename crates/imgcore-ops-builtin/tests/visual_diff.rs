@@ -21,7 +21,7 @@ use imgcore_ops_builtin::ops::{
     exposure::Exposure, levels::Levels, metadata::MetadataNode, tone_curve::ToneCurve,
     white_balance::WhiteBalance,
 };
-use imgcore_ops_sdk::{ImageOp, OpContext};
+use imgcore_ops_sdk::{ImageOp, OpContext, OpError};
 use imgcore_test_utils::gradient;
 
 /// Compute a deterministic hash of an `ImageF32`'s pixel buffer.
@@ -153,7 +153,7 @@ fn snapshot_crop_rotate_flip() {
 }
 
 // ---------------------------------------------------------------------------
-// MetadataNode (SP1: pass-through)
+// MetadataNode (audit F33: 明确拒绝，不再 pass-through)
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -162,8 +162,12 @@ fn snapshot_metadata() {
     let mut op = MetadataNode::new("image.metadata");
     op.set_params(serde_json::json!({"tag": "test", "value": "demo"}))
         .unwrap();
-    let outputs = op.process(&mut ctx(), &[img]).unwrap();
-    insta::assert_yaml_snapshot!(fingerprint(&outputs[0]));
+    // tag/value 非空 → 明确拒绝（元数据写入需 codec writer 路径，算子层不可达）
+    let err = op.process(&mut ctx(), &[img]).unwrap_err();
+    assert!(
+        matches!(err, OpError::InvalidParam(_)),
+        "metadata editing must be explicitly rejected: {err}"
+    );
 }
 
 // ---------------------------------------------------------------------------

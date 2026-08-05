@@ -59,8 +59,14 @@ export class Watchdog {
     this.terminated = true;
     if (this.heartbeat) clearInterval(this.heartbeat);
 
-    if (reason.type === '🛑 DEGRADATION') {
-      this.degradationAlerts.push(reason);
+    // 审计 F26：记录全部告警类型（TIMEOUT/CRITICAL/ERROR/ANOMALY/WARN），
+    // 不再只收 DEGRADATION——非 DEGRADATION 告警不得被静默丢弃
+    // （session afterEach 依据此列表判失败）。
+    this.degradationAlerts.push(reason);
+
+    // 停止各监控轮询（terminate 即终止监控）
+    for (const m of this.monitors) {
+      try { await m.stop(); } catch { /* 幂等忽略 */ }
     }
 
     if (this.onTerminateCallback) {
@@ -95,17 +101,20 @@ export class Watchdog {
 
   // 🛑 降级检测 API
   async expectPreviewUpdated(selector: string): Promise<boolean> {
-    // 检查元素是否包含 data-hash 属性并在变化
-    const hash = await this.page.evaluate((sel: string) => {
-      const el = document.querySelector(sel);
-      return el?.getAttribute('data-hash') || null;
+    // 审计 F26：旧实现依赖 preview img 的 data-hash 属性（产品端不存在）。
+    // 改为真实可观测信号：preview-img 存在且 src 非空 + 图片真实解码
+    // （naturalWidth > 0——与 10-backend-real FP4 同一观测面）。
+    return this.page.evaluate((sel: string) => {
+      const img = document.querySelector(sel) as HTMLImageElement | null;
+      return img !== null && !!img.src && img.naturalWidth > 0;
     }, selector);
-    return hash !== null;
   }
 
   async expectNoConsoleErrors(): Promise<boolean> {
-    // 由 ConsoleMonitor 实时检测，此方法供测试用例显式调用
-    return true;
+    // 审计 F26：旧实现恒 true（stub）。改为真实检测结果——查本次装配的
+    // ConsoleMonitor 捕获（页面 console 钩子 → 流 → M1 游标，真实通道）。
+    const cm = this.monitors.find((m): m is ConsoleMonitor => m instanceof ConsoleMonitor);
+    return cm ? !cm.hasConsoleErrors() : true;
   }
 
   async expectSliderUpdatesPreview(
@@ -113,21 +122,26 @@ export class Watchdog {
     previewSelector: string,
     value: string
   ): Promise<boolean> {
-    const beforeHash = await this.page.evaluate((sel: string) => {
-      const el = document.querySelector(sel);
-      return el?.getAttribute('data-hash') || null;
-    }, previewSelector);
+    // 审计 F26：旧实现比对 data-hash（属性不存在→假绿/必败）。改为真实可观测
+    // 信号：预览重渲染证据 = 流内新出现 preview_rendered 日志（后端渲染完成后
+    // 经日志桥发射，commands/pipeline.rs）——先快照流起点，再改参数，等窗口内
+    // 出现 preview_rendered 且 preview img 真实解码。
+    const beforeLen = await this.page.evaluate(() =>
+      (window as unknown as { __E2E_LOG_STREAM?: unknown[] }).__E2E_LOG_STREAM?.length ?? 0);
 
     await this.page.fill(sliderSelector, value);
 
     try {
       await this.page.waitForFunction(
-        ([sel, hash]: [string, string | null]) => {
-          const el = document.querySelector(sel);
-          return el && el.getAttribute('data-hash') !== hash;
+        (args: [number, string]) => {
+          const [from, sel] = args;
+          const s = (window as unknown as { __E2E_LOG_STREAM?: Array<{ code?: string }> }).__E2E_LOG_STREAM ?? [];
+          const rendered = s.slice(from).some((e) => e.code === 'preview_rendered');
+          const img = document.querySelector(sel) as HTMLImageElement | null;
+          return rendered && img !== null && img.naturalWidth > 0;
         },
-        [previewSelector, beforeHash] as [string, string | null],
-        { timeout: 3000 }
+        [beforeLen, previewSelector] as never,
+        { timeout: 5000 }
       );
       return true;
     } catch {

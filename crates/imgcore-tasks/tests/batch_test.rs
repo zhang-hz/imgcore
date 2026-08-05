@@ -9,11 +9,15 @@ async fn test_batch_scheduler_creation() {
 }
 
 #[tokio::test]
-async fn test_batch_cancel() {
+async fn test_batch_cancel_no_active_batch_is_noop() {
+    // 取消/暂停/恢复按批次寻址：无运行批次时返回 false（不命中），
+    // 不残留任何标志——下一次 run 不受影响。
     let registry = Arc::new(CodecRegistry::new());
     let sched = BatchScheduler::new(registry);
-    sched.cancel();
-    assert!(sched.cancel.is_cancelled());
+    assert!(!sched.cancel(None));
+    assert!(!sched.pause(None));
+    assert!(!sched.resume(None));
+    assert!(!sched.is_paused(None));
 }
 
 #[test]

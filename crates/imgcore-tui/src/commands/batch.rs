@@ -1,11 +1,13 @@
 use crate::error::ApiResult;
 use crate::events::StageInfo;
-use crate::log_buffer::LogBuffer;
+use crate::log_buffer::{LogBuffer, LogEntry};
 use crate::state::batch::{cap_history, BatchProcessParams, BatchRecord, ItemRecord};
 use crate::{AppStateHandle, AppStateWrapper};
+use imgcore_dag::persistence::PersistedGraph;
 use imgcore_tasks::BatchProgress;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use tauri::State;
@@ -55,29 +57,51 @@ fn now_ms() -> i64 {
     crate::commands::pipeline::now_ms()
 }
 
+/// src≠dst 防护：输出目录与任一源文件所在目录相同（或源文件位于输出目录
+/// 内）时返回 true——批处理输出会覆盖原始照片（F23）。
+/// 注：impl Trait 内联生命周期在本工具链报 E0658，改具名生命周期。
+fn output_conflicts_with_sources<'a>(
+    output_dir: &Path,
+    mut sources: impl Iterator<Item = &'a PathBuf>,
+) -> bool {
+    let out = std::fs::canonicalize(output_dir).unwrap_or_else(|_| output_dir.to_path_buf());
+    sources.any(|src| {
+        let src_canon = std::fs::canonicalize(src).unwrap_or_else(|_| src.clone());
+        src_canon.starts_with(&out)
+    })
+}
+
 /// 共享调度入口（batch_start 与 batch_retry 复用）：
-/// 解析 preset（nil → active_pipeline 派生）→ 构建路径 → 记录历史（running）
-/// → `run().await` → 更新历史（completed/cancelled + 逐项 done/failed）。
+/// 解析 preset（nil → active_pipeline 派生，或 retry 时用记录的图快照）
+/// → 构建路径 → src≠dst 防护 → 记录历史（running）→ `run().await`
+/// → 更新历史（completed/cancelled + 逐项 done/failed）。
 /// run 阻塞至批处理结束是既有行为（前端轮询 batch_status）。
+#[allow(clippy::too_many_arguments)]
 async fn schedule_batch(
     handle: &AppStateHandle,
     preset_id: Uuid,
     file_ids: Vec<Uuid>,
     output_dir: PathBuf,
     params: BatchProcessParams,
+    preset_graph: Option<PersistedGraph>,
 ) -> ApiResult<Uuid> {
     let batch_id = Uuid::new_v4();
 
     let preset_arc: Arc<imgcore_state::Preset> = {
         let state = handle.state.read();
         if preset_id.is_nil() {
-            // 前端无 preset（空串 → nil-UUID）→ 从 active_pipeline 派生（spec §9）
-            let graph = state.active_pipeline.as_ref().ok_or_else(|| {
-                crate::api_err!(
-                    "no_active_pipeline",
-                    "no active pipeline to derive preset from"
-                )
-            })?;
+            // 前端无 preset（空串 → nil-UUID）→ 从 active_pipeline 派生
+            //（spec §9）；batch_retry 传入调度时记录的图快照，保证重派生
+            // 与原始批次一致（F13-6，不取调用时刻的 active_pipeline）。
+            let graph = match preset_graph {
+                Some(g) => g,
+                None => state.active_pipeline.clone().ok_or_else(|| {
+                    crate::api_err!(
+                        "no_active_pipeline",
+                        "no active pipeline to derive preset from"
+                    )
+                })?,
+            };
             tracing::info!(
                 code = "preset_derived",
                 "preset derived from active pipeline"
@@ -86,7 +110,7 @@ async fn schedule_batch(
             Arc::new(imgcore_state::Preset {
                 id: Uuid::nil(),
                 name: "active_pipeline".into(),
-                graph: graph.clone(),
+                graph,
                 metadata: imgcore_state::preset::PresetMetadata {
                     created_at: now,
                     updated_at: now,
@@ -129,6 +153,15 @@ async fn schedule_batch(
         (paths, names)
     };
 
+    // F23：src≠dst 防护——输出目录与任一源目录相同（或源文件在输出目录内）
+    // 时拒绝，防止处理结果覆盖原始照片。
+    if output_conflicts_with_sources(&output_dir, paths.iter().map(|(_, src, _)| src)) {
+        return Err(crate::api_err!(
+            "batch_output_conflict",
+            "output directory must not be the same as, or contain, source files"
+        ));
+    }
+
     // 历史记录：running + 全部 queued（T4b）
     let started_at = now_ms();
     {
@@ -154,18 +187,34 @@ async fn schedule_batch(
                 .collect(),
             retries: 0,
             params: params.clone(),
+            finished_at: None,
+            preset_graph: Some(preset_arc.graph.clone()),
         });
         cap_history(&mut state.batch_history);
     }
     handle.dirty.store(true, Ordering::Release);
-    let _ = handle.save().await;
+    // 审计 F18：批历史（running）持久化失败不再静默吞掉——记录 error 日志；
+    // dirty 已置位且保持（save 成功后由 auto-save 清位），下次 tick 重试。
+    // 此处不向调用方返回错误：调度本身已在内存完成，报错会让前端误以为
+    // 批次未开始（P0-A 语义：未落盘变更由 dirty + auto-save 兜底）。
+    if let Err(e) = handle.save().await {
+        tracing::error!(
+            code = "batch_history_save_failed",
+            phase = "pre_run",
+            batch_id = %batch_id,
+            error = %e,
+            "批历史持久化失败，dirty 保持待 auto-save 重试"
+        );
+    }
 
     let result = handle
         .batch_scheduler
-        .run(batch_id, preset_arc, paths)
+        .run(batch_id, preset_arc, paths, &params)
         .await;
 
-    // 历史更新：逐项 done/failed（取消 → cancelled）+ state
+    // 历史更新：逐项 done/failed（取消 → done 保留 + 其余 cancelled）+ state。
+    // 取消结果分类修正（F13-9）：仅真实取消标记 cancelled——调度层错误
+    //（AlreadyRunning/Internal）归为 error，不再伪装成 cancelled。
     {
         let mut state = handle.state.write();
         if let Some(rec) = state
@@ -174,27 +223,67 @@ async fn schedule_batch(
             .rev()
             .find(|r| r.batch_id == batch_id)
         {
-            let cancelled = result.is_err();
-            let failed_ids: Vec<Uuid> = match &result {
-                Ok(failed) => failed.iter().map(|(id, _)| *id).collect(),
-                Err(_) => Vec::new(),
-            };
-            for item in &mut rec.items {
-                if cancelled {
-                    if item.status != "done" {
-                        item.status = "cancelled".into();
+            match &result {
+                Ok(outcome) => {
+                    let failed_ids: Vec<Uuid> =
+                        outcome.failed.iter().map(|(id, _)| *id).collect();
+                    let done_ids: Vec<Uuid> = outcome.done.clone();
+                    for item in &mut rec.items {
+                        if outcome.cancelled {
+                            // 取消：已完成项（取消前写出，输出保留）保持 done；
+                            // 失败项 failed；其余（未启动/在途）→ cancelled
+                            if done_ids.contains(&item.file_id) {
+                                item.status = "done".into();
+                            } else if failed_ids.contains(&item.file_id) {
+                                item.status = "failed".into();
+                            } else {
+                                item.status = "cancelled".into();
+                            }
+                        } else if failed_ids.contains(&item.file_id) {
+                            item.status = "failed".into();
+                        } else {
+                            item.status = "done".into();
+                        }
+                        if let Some((_, err)) =
+                            outcome.failed.iter().find(|(id, _)| *id == item.file_id)
+                        {
+                            item.error = Some(err.clone());
+                        }
                     }
-                } else if failed_ids.contains(&item.file_id) {
-                    item.status = "failed".into();
-                } else {
-                    item.status = "done".into();
+                    rec.state = if outcome.cancelled {
+                        "cancelled"
+                    } else {
+                        "completed"
+                    }
+                    .into();
+                }
+                Err(e) => {
+                    // 调度层错误（非取消）：逐项 failed + 批次 state=error
+                    //（前端 BatchFullStatus.state 联合含 error）。
+                    for item in &mut rec.items {
+                        if item.status != "done" {
+                            item.status = "failed".into();
+                            item.error = Some(e.to_string());
+                        }
+                    }
+                    rec.state = "error".into();
                 }
             }
-            rec.state = if cancelled { "cancelled" } else { "completed" }.into();
+            rec.finished_at = Some(now_ms());
         }
     }
     handle.dirty.store(true, Ordering::Release);
-    let _ = handle.save().await;
+    // 审计 F18：批结果（completed/cancelled/error + 逐项状态）持久化失败
+    // 不再静默——记录 error 日志；dirty 保持，auto-save 重试（P0-A）。
+    if let Err(e) = handle.save().await {
+        tracing::error!(
+            code = "batch_history_save_failed",
+            phase = "post_run",
+            batch_id = %batch_id,
+            error = %e,
+            "批结果持久化失败，dirty 保持待 auto-save 重试"
+        );
+    }
 
     result.map_err(|e| crate::api_err!("batch_error", e.to_string()))?;
     Ok(batch_id)
@@ -207,7 +296,7 @@ pub async fn batch_start(
 ) -> ApiResult<Uuid> {
     let (params, output_dir) = params_from_input(req.params);
     let output_dir: PathBuf = output_dir.unwrap_or_else(|| ".".into()).into();
-    schedule_batch(&wrapper.0, req.preset_id, req.file_ids, output_dir, params).await
+    schedule_batch(&wrapper.0, req.preset_id, req.file_ids, output_dir, params, None).await
 }
 
 #[tauri::command]
@@ -215,9 +304,19 @@ pub async fn batch_cancel(
     batch_id: Option<Uuid>,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<()> {
-    let _ = batch_id;
-    wrapper.0.batch_scheduler.cancel();
-    Ok(())
+    if wrapper.0.batch_scheduler.cancel(batch_id) {
+        Ok(())
+    } else if batch_id.is_some() {
+        // 指定 batch_id 但非运行中批次 → 明确错误（F09：按批次控制契约）
+        Err(crate::api_err!(
+            "batch_not_running",
+            "batch is not running (or batch_id does not match the active batch)"
+        ))
+    } else {
+        // 未指定且无运行批次：no-op 并记录日志
+        tracing::info!(code = "batch_cancel_noop", "no running batch to cancel");
+        Ok(())
+    }
 }
 
 #[tauri::command]
@@ -225,9 +324,17 @@ pub async fn batch_pause(
     batch_id: Option<Uuid>,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<()> {
-    let _ = batch_id;
-    wrapper.0.batch_scheduler.pause();
-    Ok(())
+    if wrapper.0.batch_scheduler.pause(batch_id) {
+        Ok(())
+    } else if batch_id.is_some() {
+        Err(crate::api_err!(
+            "batch_not_running",
+            "batch is not running (or batch_id does not match the active batch)"
+        ))
+    } else {
+        tracing::info!(code = "batch_pause_noop", "no running batch to pause");
+        Ok(())
+    }
 }
 
 #[tauri::command]
@@ -235,9 +342,17 @@ pub async fn batch_resume(
     batch_id: Option<Uuid>,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<()> {
-    let _ = batch_id;
-    wrapper.0.batch_scheduler.resume();
-    Ok(())
+    if wrapper.0.batch_scheduler.resume(batch_id) {
+        Ok(())
+    } else if batch_id.is_some() {
+        Err(crate::api_err!(
+            "batch_not_running",
+            "batch is not running (or batch_id does not match the active batch)"
+        ))
+    } else {
+        tracing::info!(code = "batch_resume_noop", "no running batch to resume");
+        Ok(())
+    }
 }
 
 #[derive(Serialize)]
@@ -297,10 +412,21 @@ fn idle_status() -> BatchFullStatus {
 }
 
 /// 4 阶段（decode→process→encode→write）状态推导：completed → 全 done 1.0；
-/// running → 依最近日志 code（decode_done/op_process/encode_done/write_done）。
-fn derive_stages(buffer: &LogBuffer, completed: bool) -> Vec<StageInfo> {
+/// running → 依本批次日志 code（write_done；decode_done/op_process/
+/// encode_done 保留兼容位）。
+///
+/// F13-8：阶段证据按 batch_id 过滤——并发预览（batch_id=None）与前一批次
+/// 日志（batch_id 不同）不污染当前批次阶段。
+///
+/// pub：main.rs batch_progress 桥复用（事件载荷 stages 与 batch_status
+/// 同源——F10 修复，不再下发空 stages 数组）。
+pub fn derive_stages(buffer: &LogBuffer, batch_id: Uuid, completed: bool) -> Vec<StageInfo> {
     let recent = buffer.recent(64);
-    let saw = |code: &str| recent.iter().any(|e| e.code == code);
+    let batch_logs: Vec<&LogEntry> = recent
+        .iter()
+        .filter(|e| e.batch_id == Some(batch_id))
+        .collect();
+    let saw = |code: &str| batch_logs.iter().any(|e| e.code == code);
     let mut stages = Vec::with_capacity(4);
     for (name, code) in [
         ("decode", "decode_done"),
@@ -343,8 +469,9 @@ pub async fn batch_status(
         return Ok(idle_status());
     };
 
-    // state 推导（决策 3）：全终态 → completed；任一 cancelled → cancelled；
-    // 否则 scheduler 暂停 → paused，其余 running。
+    // state 推导（决策 3）：终态（completed/cancelled/error）保持记录值；
+    // 运行态：任一 cancelled → cancelled；全终态 → completed；否则
+    // scheduler 暂停 → paused，其余 running。
     let mut any_cancelled = false;
     let mut all_terminal = true;
     for item in &record.items {
@@ -354,14 +481,20 @@ pub async fn batch_status(
             _ => all_terminal = false,
         }
     }
-    let state_str = if any_cancelled {
-        "cancelled"
-    } else if all_terminal {
-        "completed"
-    } else if wrapper.0.batch_scheduler.pause.is_paused() {
-        "paused"
-    } else {
-        "running"
+    let state_str = match record.state.as_str() {
+        "completed" | "cancelled" | "error" => record.state.clone(),
+        _ => {
+            if any_cancelled {
+                "cancelled"
+            } else if all_terminal {
+                "completed"
+            } else if wrapper.0.batch_scheduler.is_paused(Some(record.batch_id)) {
+                "paused"
+            } else {
+                "running"
+            }
+            .to_string()
+        }
     };
     if record.state != state_str {
         let mut st = wrapper.0.state.write();
@@ -409,20 +542,28 @@ pub async fn batch_status(
             duration_ms: None,
         })
         .collect();
-    // 实时快照逐项推导：前 done 项（原 queued/processing）→ success，当前
-    // 处理项 → processing，其余 → pending。运行中失败项身份不可知（快照仅
-    // 有计数），failed 计数走聚合字段。
+    // F13-7：实时快照按 file_id 逐项真实标注（并行完成顺序与索引无关，
+    // 索引序推导在并发下把失败项标成 success、已完结项标成 processing）。
     if let Some(p) = &live {
-        for (idx, item) in items.iter_mut().enumerate() {
-            if Some(item.file_id) == p.current_file {
-                item.status = "processing".into();
-            } else if idx < p.done {
-                if item.status == "pending" || item.status == "processing" {
+        let mut status_map: HashMap<Uuid, &str> = HashMap::new();
+        for fs in &p.item_statuses {
+            status_map.insert(fs.file_id, fs.status.as_str());
+        }
+        for item in items.iter_mut() {
+            // get() 返回 Option<&&str>，copied() 还原为 Option<&str> 匹配字面量
+            match status_map.get(&item.file_id).copied() {
+                Some("done") => {
                     item.status = "success".into();
                     item.progress = 1.0;
                 }
-            } else {
-                item.status = "pending".into();
+                Some("failed") => item.status = "error".into(),
+                _ => {
+                    if Some(item.file_id) == p.current_file {
+                        item.status = "processing".into();
+                    } else {
+                        item.status = "pending".into();
+                    }
+                }
             }
         }
     }
@@ -434,6 +575,17 @@ pub async fn batch_status(
         None => (base_success + base_failed, base_success, base_failed),
     };
 
+    // F13-10：elapsed 批结束后保留（finished_at 记录），ETA 仅运行中做
+    // 简单线性外推（已完成/总文件数与耗时）。
+    let elapsed_ms = record.finished_at.unwrap_or_else(now_ms) - record.started_at;
+    let elapsed_sec = elapsed_ms.max(0) as u64 / 1000;
+    let eta_sec = if running && done > 0 && done < total {
+        let per_file = (elapsed_ms.max(1) as f64) / (done as f64);
+        Some((per_file * (total - done) as f64 / 1000.0) as u64)
+    } else {
+        None
+    };
+
     Ok(BatchFullStatus {
         batch_id: record.batch_id,
         state: record.state,
@@ -443,13 +595,13 @@ pub async fn batch_status(
         success,
         failed,
         started_at: Some(record.started_at),
-        elapsed_sec: if running {
-            Some((now_ms() - record.started_at).max(0) as u64 / 1000)
-        } else {
-            None
-        },
-        eta_sec: None,
-        stages: derive_stages(&wrapper.0.log_buffer, state_str == "completed"),
+        elapsed_sec: Some(elapsed_sec),
+        eta_sec,
+        stages: derive_stages(
+            &wrapper.0.log_buffer,
+            record.batch_id,
+            state_str == "completed",
+        ),
     })
 }
 
@@ -502,13 +654,15 @@ pub async fn batch_retry(
             ));
         }
     }
-    // 4. 用记录的 preset_id + output_dir + params 重调度
+    // 4. 用记录的 preset_id + output_dir + params 重调度；派生批（preset_id
+    //    = nil）用调度时记录的图快照（F13-6），而非调用时刻的 active_pipeline。
     let new_id = schedule_batch(
         &wrapper.0,
         record.preset_id,
         selected.clone(),
         record.output_dir.clone(),
         record.params.clone(),
+        record.preset_graph.clone(),
     )
     .await?;
     // 5. 新 batch 的 retries 累积（文件级 +1，批级 +1）
@@ -552,5 +706,77 @@ pub async fn batch_params(wrapper: State<'_, AppStateWrapper>) -> ApiResult<Batc
     match state.batch_history.last() {
         Some(record) => Ok(record.params.clone()),
         None => Ok(BatchProcessParams::default()),
+    }
+}
+
+// ===== 单元测试（纯逻辑：src≠dst 防护 / 阶段推导批次过滤） =====
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::log_buffer::LogLevel;
+
+    #[test]
+    fn output_conflict_detects_same_dir_and_nested() {
+        let base = std::env::temp_dir().join(format!("imgcore-conflict-{}", std::process::id()));
+        let dir = base.join("out");
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("a.png");
+        std::fs::write(&src, b"x").unwrap();
+
+        // 输出目录 == 源目录 → 冲突（处理结果会覆盖原始照片）
+        assert!(output_conflicts_with_sources(&dir, std::iter::once(&src)));
+        // 源文件位于输出目录内（输出目录是源目录的上级）→ 冲突
+        let parent = base.join("out2");
+        std::fs::create_dir_all(&parent).unwrap();
+        let nested_src = parent.join("sub").join("b.png");
+        std::fs::create_dir_all(parent.join("sub")).unwrap();
+        std::fs::write(&nested_src, b"y").unwrap();
+        assert!(output_conflicts_with_sources(&parent, std::iter::once(&nested_src)));
+        // 不同目录 → 无冲突
+        let other = base.join("other");
+        std::fs::create_dir_all(&other).unwrap();
+        let src2 = other.join("c.png");
+        std::fs::write(&src2, b"z").unwrap();
+        assert!(!output_conflicts_with_sources(&dir, std::iter::once(&src2)));
+        std::fs::remove_dir_all(&base).ok();
+    }
+
+    #[test]
+    fn derive_stages_filters_by_batch_id() {
+        // 前一批次与并发预览日志不得污染当前批次阶段
+        let buf = LogBuffer::new(512);
+        let batch_id = Uuid::new_v4();
+        let other_id = Uuid::new_v4();
+        let entry = |code: &str, bid: Option<Uuid>| LogEntry {
+            ts: 1,
+            level: LogLevel::Info,
+            code: code.into(),
+            message: "m".into(),
+            batch_id: bid,
+            file_id: None,
+            execution_id: None,
+            node_id: None,
+            duration_ms: None,
+        };
+        // 本批次 write_done
+        buf.push(entry("write_done", Some(batch_id)));
+        // 并发预览（无 batch_id）与其他批次（不同 batch_id）的 write_done
+        buf.push(entry("write_done", None));
+        buf.push(entry("write_done", Some(other_id)));
+
+        let stages = derive_stages(&buf, batch_id, false);
+        // write 阶段完成，且仅由本批次日志驱动
+        let write = stages.iter().find(|s| s.name == "write").unwrap();
+        assert_eq!(write.state, "done");
+        assert_eq!(write.progress, 1.0);
+        // decode 等无本批次证据 → pending（即使全局环有其他活动）
+        for name in ["decode", "process", "encode"] {
+            let st = stages.iter().find(|s| s.name == name).unwrap();
+            assert_eq!(st.state, "pending", "{name} 不应被跨批次日志污染");
+        }
+        // completed → 全 done
+        let completed = derive_stages(&buf, batch_id, true);
+        assert!(completed.iter().all(|s| s.state == "done"));
     }
 }

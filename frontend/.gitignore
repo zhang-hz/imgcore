@@ -8,6 +8,8 @@ e2e/logs/
 test-results/
 e2e-report/data/
 e2e-report/results.json
+# 审计 F30：e2e-report/index.html 曾被 git 跟踪——报告产物不再入库
+e2e-report/index.html
 logs/
 # 应用以启动目录为 cwd 的产物（E2E 实测行为）：状态文件与批处理输出
 imgcore-state.json

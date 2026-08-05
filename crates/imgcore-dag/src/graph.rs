@@ -32,9 +32,12 @@ pub struct Edge {
 /// `Graph` wraps a petgraph `DiGraph` and a `HashMap` of node descriptors.
 /// It provides builder-style methods for adding/removing nodes and edges,
 /// and supports cycle detection at connection time.
-#[derive(Default, Serialize)]
+///
+/// 注意（audit F20）：`Graph` 不可序列化——`inner`（全部边）与算子实例/缓存
+/// 均被 `#[serde(skip)]` 排除，序列化会静默丢失全部边与算子。持久化请使用
+/// [`crate::persistence::PersistedGraph`]；此处不再提供误导性的 `Serialize`。
+#[derive(Default)]
 pub struct Graph {
-    #[serde(skip)]
     pub(crate) inner: DiGraph<NodeId, Edge>,
     pub(crate) nodes: HashMap<NodeId, NodeDescriptor>,
     next_node: u64,
@@ -157,5 +160,19 @@ impl Graph {
     /// Return the number of edges in the graph.
     pub fn edge_count(&self) -> usize {
         self.inner.edge_count()
+    }
+
+    /// Return the `(predecessor, dst_port)` pairs for a given node.
+    ///
+    /// 与 [`crate::executor::Graph::predecessors`] 的区别：携带边上的
+    /// `dst_port`（audit F20——多输入节点必须按端口路由输入，不能按边序拼接）。
+    pub fn predecessor_ports(&self, id: NodeId) -> Vec<(NodeId, u8)> {
+        let Ok(idx) = self.idx(id) else {
+            return Vec::new();
+        };
+        self.inner
+            .edges_directed(idx, petgraph::Direction::Incoming)
+            .map(|e| (self.inner[e.source()], e.weight().dst_port))
+            .collect()
     }
 }

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { makeStyles } from '@fluentui/react-components';
 import { filesApi } from '../../api/files';
 
@@ -41,10 +41,37 @@ const COLOR_MAP: Record<string, string> = {
 export function RatingEditor({ fileId, currentRating, colorLabel }: RatingEditorProps) {
   const styles = useStyles();
   const [rating, setRating] = useState(currentRating ?? 0);
+  // 色标本地高亮：点击后立即反馈（colorLabel 是静态 prop，仅靠它不会重渲染）
+  const [localColor, setLocalColor] = useState<string | undefined>(colorLabel);
+
+  // 审计 F04/F05：文件切换（props 变化）时重置本地状态，
+  // 避免星级/色标滞留上一文件
+  useEffect(() => {
+    setRating(currentRating ?? 0);
+    setLocalColor(colorLabel);
+  }, [fileId, currentRating, colorLabel]);
 
   const handleRating = async (r: number) => {
     setRating(r);
-    try { await filesApi.setRating(fileId, r); } catch { /* ignore */ }
+    try {
+      await filesApi.setRating(fileId, r);
+    } catch (e) {
+      // 审计 F04/F05：错误不再吞掉——上报并回滚，避免 UI 与后端状态分歧
+      console.error('[RatingEditor] setRating failed:', e);
+      setRating(currentRating ?? 0);
+    }
+  };
+
+  const handleColor = async (c: string) => {
+    // 再次点击已选色标 = 清除色标
+    const next = c === localColor ? undefined : c;
+    setLocalColor(next);
+    try {
+      await filesApi.setRating(fileId, rating, next);
+    } catch (e) {
+      console.error('[RatingEditor] setRating failed:', e);
+      setLocalColor(colorLabel);
+    }
   };
 
   return (
@@ -54,6 +81,8 @@ export function RatingEditor({ fileId, currentRating, colorLabel }: RatingEditor
         {[1, 2, 3, 4, 5].map((n) => (
           <button
             key={n}
+            data-testid={`rating-star-${n}`}
+            data-active={rating >= n}
             className={`${styles.star} ${rating >= n ? styles.starActive : ''}`}
             onClick={() => handleRating(n)}
           >
@@ -65,9 +94,11 @@ export function RatingEditor({ fileId, currentRating, colorLabel }: RatingEditor
         {COLOR_LABELS.map((c) => (
           <div
             key={c}
-            className={`${styles.colorBtn} ${colorLabel === c ? styles.colorBtnActive : ''}`}
+            data-testid={`rating-color-${c}`}
+            data-active={localColor === c}
+            className={`${styles.colorBtn} ${localColor === c ? styles.colorBtnActive : ''}`}
             style={{ background: COLOR_MAP[c] }}
-            onClick={() => filesApi.setRating(fileId, rating, c === colorLabel ? undefined : c)}
+            onClick={() => handleColor(c)}
           />
         ))}
       </div>

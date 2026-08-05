@@ -47,4 +47,6 @@ jobs:
         working-directory: ./frontend
         run: npx vite build
       - name: Build Tauri 2
-        run: cargo check -p imgcore-tui
+        # 启用 tauri-backend 使 Tauri 实际参与编译（默认 features 为空 = Tauri 零编译）；
+        # 前序 Frontend build 已产出 frontend/dist（tauri-build 编译期校验）。
+        run: cargo check -p imgcore-tui --features tauri-backend

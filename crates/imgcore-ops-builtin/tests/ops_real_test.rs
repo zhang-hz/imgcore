@@ -138,6 +138,117 @@ fn test_contrast_neutral() {
     assert!((px[3] - 1.0).abs() < 1e-5, "A: {}", px[3]);
 }
 
+/// contrast 主参数行为（audit F27）：非默认参数必须改变输出。
+#[test]
+fn test_contrast_main_params_change_output() {
+    let img = make_rgba(2, 2, &[0.4, 0.6, 0.8]);
+    let mut op = Contrast::new("test");
+    // 中性参数 → 恒等
+    op.set_params(serde_json::json!({"contrast": 0.0, "saturation": 0.0, "vibrance": 0.0}))
+        .unwrap();
+    let neutral = op.process(&mut OpContext::default(), &[img.clone()]).unwrap();
+    let px_neutral = get_pixel(neutral[0].as_ref(), 0, 0);
+
+    // contrast=0.5：中点 0.5 之上被拉伸（0.6 → 0.65）
+    op.set_params(serde_json::json!({"contrast": 0.5, "saturation": 0.0, "vibrance": 0.0}))
+        .unwrap();
+    let out = op.process(&mut OpContext::default(), &[img.clone()]).unwrap();
+    let px = get_pixel(out[0].as_ref(), 0, 0);
+    assert!((px[0] - 0.35).abs() < 1e-5, "contrast darkens <0.5: {}", px[0]);
+    assert!((px[1] - 0.65).abs() < 1e-5, "contrast brightens >0.5: {}", px[1]);
+    assert!(px_neutral != px, "contrast must change output");
+
+    // saturation=0.5：偏离灰的通道被增强（r<luma 更暗、g/b 更亮）
+    op.set_params(serde_json::json!({"contrast": 0.0, "saturation": 0.5, "vibrance": 0.0}))
+        .unwrap();
+    let out_s = op.process(&mut OpContext::default(), &[img]).unwrap();
+    let px_s = get_pixel(out_s[0].as_ref(), 0, 0);
+    assert!(px_s != px_neutral, "saturation must change output");
+}
+
+/// white_balance 主参数行为（audit F27）：temperature/tint 必须改变输出。
+#[test]
+fn test_white_balance_main_params_change_output() {
+    let img = make_rgba(2, 2, &[0.5, 0.5, 0.5]);
+    let mut op = WhiteBalance::new("test");
+    // 中性参数 → 恒等
+    op.set_params(serde_json::json!({"temperature": 6500.0, "tint": 0.0}))
+        .unwrap();
+    let neutral = op.process(&mut OpContext::default(), &[img.clone()]).unwrap();
+    let px_neutral = get_pixel(neutral[0].as_ref(), 0, 0);
+    assert!((px_neutral[0] - 0.5).abs() < 1e-5);
+
+    // temperature=9000：偏暖（r 升、b 降）
+    op.set_params(serde_json::json!({"temperature": 9000.0, "tint": 0.0}))
+        .unwrap();
+    let out = op.process(&mut OpContext::default(), &[img.clone()]).unwrap();
+    let px = get_pixel(out[0].as_ref(), 0, 0);
+    assert!(px[0] > 0.5 + 1e-4, "warm temp boosts R: {}", px[0]);
+    assert!(px[2] < 0.5 - 1e-4, "warm temp cuts B: {}", px[2]);
+
+    // tint=100：偏品红（g 降）
+    op.set_params(serde_json::json!({"temperature": 6500.0, "tint": 100.0}))
+        .unwrap();
+    let out_t = op.process(&mut OpContext::default(), &[img]).unwrap();
+    let px_t = get_pixel(out_t[0].as_ref(), 0, 0);
+    assert!(px_t[1] < 0.5 - 1e-4, "positive tint cuts G: {}", px_t[1]);
+}
+
+/// levels 主参数行为（audit F27）：black/white/gamma 必须改变输出。
+#[test]
+fn test_levels_main_params_change_output() {
+    let img = make_rgba(2, 2, &[0.3, 0.7, 0.5]);
+    let mut op = Levels::new("test");
+    // 中性参数 → 恒等
+    op.set_params(serde_json::json!({"black_point": 0.0, "white_point": 1.0, "gamma": 1.0}))
+        .unwrap();
+    let neutral = op.process(&mut OpContext::default(), &[img.clone()]).unwrap();
+    let px_neutral = get_pixel(neutral[0].as_ref(), 0, 0);
+    assert!((px_neutral[0] - 0.3).abs() < 1e-5);
+
+    // black=0.2/white=0.8：动态范围压缩后拉伸（0.3 → 0.1667）
+    op.set_params(serde_json::json!({"black_point": 0.2, "white_point": 0.8, "gamma": 1.0}))
+        .unwrap();
+    let out = op.process(&mut OpContext::default(), &[img.clone()]).unwrap();
+    let px = get_pixel(out[0].as_ref(), 0, 0);
+    assert!((px[0] - 1.0 / 6.0).abs() < 1e-5, "levels remap dark: {}", px[0]);
+
+    // gamma=0.5：提亮（0.5^0.5 ≈ 0.707）
+    op.set_params(serde_json::json!({"black_point": 0.0, "white_point": 1.0, "gamma": 0.5}))
+        .unwrap();
+    let out_g = op.process(&mut OpContext::default(), &[img]).unwrap();
+    let px_g = get_pixel(out_g[0].as_ref(), 0, 0);
+    assert!((px_g[2] - 0.5f32.powf(0.5)).abs() < 1e-5, "gamma brightens: {}", px_g[2]);
+}
+
+/// tone_curve 主参数行为（audit F27）：非恒等曲线必须改变输出。
+#[test]
+fn test_tone_curve_main_params_change_output() {
+    let img = make_rgba(2, 2, &[0.3, 0.7, 0.5]);
+    let mut op = ToneCurve::new("test");
+    // 恒等曲线 → 恒等
+    op.set_params(serde_json::json!({
+        "curve_r": [0.0, 1.0], "curve_g": [0.0, 1.0], "curve_b": [0.0, 1.0]
+    }))
+    .unwrap();
+    let neutral = op.process(&mut OpContext::default(), &[img.clone()]).unwrap();
+    let px_neutral = get_pixel(neutral[0].as_ref(), 0, 0);
+    assert!((px_neutral[0] - 0.3).abs() < 1e-5);
+
+    // 提亮曲线：中点 0.5 → 0.7
+    op.set_params(serde_json::json!({
+        "curve_r": [0.0, 0.7, 1.0],
+        "curve_g": [0.0, 0.7, 1.0],
+        "curve_b": [0.0, 0.7, 1.0]
+    }))
+    .unwrap();
+    let out = op.process(&mut OpContext::default(), &[img]).unwrap();
+    let px = get_pixel(out[0].as_ref(), 0, 0);
+    // R=0.3 → 曲线分段 [0,0.7,1] 线性插值 → 0.42
+    assert!((px[0] - 0.42).abs() < 1e-5, "curve maps 0.3 → 0.42: {}", px[0]);
+    assert!(px != px_neutral, "tone curve must change output");
+}
+
 // ---------------------------------------------------------------------------
 // CropRotateFlip
 // ---------------------------------------------------------------------------

@@ -55,6 +55,8 @@ fn batch_record_defaults_valid() {
         items: vec![],
         retries: 0,
         params: Default::default(),
+        finished_at: None,
+        preset_graph: None,
     };
     assert!(rec.file_ids.is_empty() && rec.items.is_empty());
 }

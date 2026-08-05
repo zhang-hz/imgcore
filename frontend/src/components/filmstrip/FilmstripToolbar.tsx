@@ -50,24 +50,33 @@ const useStyles = makeStyles({
 
 export function FilmstripToolbar() {
   const styles = useStyles();
-  const addFilePaths = useAppStore((s) => s.addFilePaths);
+  const loadFiles = useAppStore((s) => s.loadFiles);
   const removeFilesById = useAppStore((s) => s.removeFilesById);
   const selectedFileIds = useAppStore((s) => s.selectedFileIds);
   const sortBy = useFilmstripStore((s) => s.sortBy);
+  const sortOrder = useFilmstripStore((s) => s.sortOrder);
   const setSort = useFilmstripStore((s) => s.setSort);
 
-  const [importing, _setImporting] = useState(false);
+  const [importing, setImporting] = useState(false);
 
   const handleImport = useCallback(async () => {
+    // F03：导入期间 importing=true 驱动按钮禁用（死状态接线）；失败/取消
+    // 也复位，避免按钮永久禁用
+    setImporting(true);
     try {
-      const paths = await filesApi.openDialog(true);
-      if (paths.length > 0) {
-        await addFilePaths(paths);
+      const ids = await filesApi.openDialog(true);
+      if (ids.length > 0) {
+        // F05/F09：openDialog 已把所选文件加入图库并持久化；返回值是新增
+        // 条目 id 列表而非路径——不再回灌 files_add（会把 UUID 当路径制造
+        // 幻影条目），改为直接刷新列表。
+        await loadFiles();
       }
     } catch {
       // Dialog cancelled or API error
+    } finally {
+      setImporting(false);
     }
-  }, [addFilePaths]);
+  }, [loadFiles]);
 
   const handleClear = useCallback(() => {
     if (selectedFileIds.size > 0) {
@@ -76,8 +85,9 @@ export function FilmstripToolbar() {
   }, [selectedFileIds, removeFilesById]);
 
   const toggleSort = useCallback(() => {
-    setSort(sortBy, 'asc');
-  }, [sortBy, setSort]);
+    // F03：Sort 按钮切换方向（同字段 asc↔desc），不再恒重置为升序
+    setSort(sortBy, sortOrder === 'asc' ? 'desc' : 'asc');
+  }, [sortBy, sortOrder, setSort]);
 
   return (
     <div className={styles.toolbar} data-testid="filmstrip-toolbar">

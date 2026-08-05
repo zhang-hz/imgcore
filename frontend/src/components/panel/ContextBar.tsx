@@ -6,7 +6,6 @@ import {
   Group24Regular,
 } from '@fluentui/react-icons';
 import type { FunctionComponent } from 'react';
-import { useAppStore } from '../../stores/useAppStore';
 import { useFilmstripStore } from '../../stores/useFilmstripStore';
 
 const useStyles = makeStyles({
@@ -43,19 +42,23 @@ export interface ContextBarProps {
   onTogglePluginBrowser?: () => void;
   onToggleOverride?: () => void;
   overrideEnabled?: boolean;
+  /** F03：Collapse panel 按钮回调——由宿主（DevelopView 右面板）接线折叠逻辑 */
+  onTogglePanel?: () => void;
 }
 
 export const ContextBar: FunctionComponent<ContextBarProps> = ({
   onTogglePluginBrowser,
   onToggleOverride,
   overrideEnabled = false,
+  onTogglePanel,
 }) => {
   const styles = useStyles();
-  const groups = useAppStore((s) => s.groups);
-  const filterMode = useFilmstripStore((s) => s.filterMode);
-  const filterGroupId = useFilmstripStore((s) => s.filterGroupId);
-  const setFilterMode = useFilmstripStore((s) => s.setFilterMode);
-  const setFilterGroupId = useFilmstripStore((s) => s.setFilterGroupId);
+  // F02：分组数据源统一 useFilmstripStore（旧实现读 useAppStore.groups——
+  // 分组 CRUD 只更新 filmstrip store，ContextBar 永远看不到新分组；
+  // 过滤条件写 activeGroupId 与 ImageList 过滤一致）
+  const groups = useFilmstripStore((s) => s.groups);
+  const activeGroupId = useFilmstripStore((s) => s.activeGroupId);
+  const setActiveGroup = useFilmstripStore((s) => s.setActiveGroup);
 
   const hasGroups = groups.length > 0;
 
@@ -88,11 +91,8 @@ export const ContextBar: FunctionComponent<ContextBarProps> = ({
             icon={<Group24Regular />}
             className={styles.scopeButton}
             title="Show all images"
-            appearance={filterMode === 'all' ? 'primary' : 'subtle'}
-            onClick={() => {
-              setFilterMode('all');
-              setFilterGroupId(null);
-            }}
+            appearance={activeGroupId === null ? 'primary' : 'subtle'}
+            onClick={() => setActiveGroup(null)}
           >
             All
           </ToolbarButton>
@@ -101,11 +101,8 @@ export const ContextBar: FunctionComponent<ContextBarProps> = ({
               key={g.id}
               className={styles.groupButton}
               title={g.name}
-              appearance={filterMode === 'group' && filterGroupId === g.id ? 'primary' : 'subtle'}
-              onClick={() => {
-                setFilterMode('group');
-                setFilterGroupId(g.id);
-              }}
+              appearance={activeGroupId === g.id ? 'primary' : 'subtle'}
+              onClick={() => setActiveGroup(g.id)}
             >
               {g.name}
             </ToolbarButton>
@@ -117,6 +114,8 @@ export const ContextBar: FunctionComponent<ContextBarProps> = ({
         <ToolbarButton
           icon={<PanelLeftContract24Regular />}
           title="Collapse panel"
+          onClick={onTogglePanel}
+          data-testid="collapse-panel-button"
         />
       </Toolbar>
     </div>

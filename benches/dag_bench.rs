@@ -11,17 +11,14 @@ use std::sync::Arc;
 
 /// Graph construction + topological ordering cost (no image processing).
 fn bench_dag_eval(c: &mut Criterion) {
-    let mut g = Graph::new();
+    // audit F28：图像分配（1920×1080 f32 ≈ 33MB 清零）移出 b.iter——迭代内
+    // 只做 Arc 克隆（引用计数，零像素拷贝），测量的是建图 + 拓扑排序本身。
     let img = Arc::new(ImageF32::new(1920, 1080, 4, ColorSpaceTag::LinearRgb).unwrap());
-    let n1 = g.add_node(Box::new(MemoryInput::new("in", img)));
-    let n2 = g.add_node(Box::new(Exposure::new("exposure")));
-    g.connect(n1, 0, n2, 0).unwrap();
 
     c.bench_function("dag_eval_2_nodes", |b| {
         b.iter(|| {
             let mut g2 = Graph::new();
-            let img2 = Arc::new(ImageF32::new(1920, 1080, 4, ColorSpaceTag::LinearRgb).unwrap());
-            let n1 = g2.add_node(Box::new(MemoryInput::new("in", img2)));
+            let n1 = g2.add_node(Box::new(MemoryInput::new("in", Arc::clone(&img))));
             let n2 = g2.add_node(Box::new(Exposure::new("exposure")));
             g2.connect(n1, 0, n2, 0).unwrap();
             let _ = imgcore_dag::topology::topo_order(&g2);

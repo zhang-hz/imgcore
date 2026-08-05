@@ -3,8 +3,10 @@ use crate::{parallel::execute_layer_parallel, CancelToken};
 use imgcore_buffer::{ImageF32, SharedImage};
 use imgcore_dag::persistence::PersistedGraph;
 use imgcore_dag::{Graph, NodeId};
+use imgcore_io::CodecRegistry;
 use imgcore_ops_sdk::{ImageOp, MemoryInput, MemoryOutput, OpRegistry, PortMeta};
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -62,6 +64,7 @@ pub fn build_graph_from_persisted(
     persisted: &PersistedGraph,
     input: SharedImage,
     op_registry: &OpRegistry,
+    codec: Arc<CodecRegistry>,
 ) -> Result<BuiltGraph, GraphBuildError> {
     let mut graph = Graph::new();
     let mut id_map: HashMap<Uuid, NodeId> = HashMap::new();
@@ -86,6 +89,41 @@ pub fn build_graph_from_persisted(
             id_map.insert(node.id, nid);
             continue;
         }
+        if resolved == "image.output" {
+            // audit F20 修复：registry 中的骨架 FileOutput（imgcore-ops-builtin）
+            // 无法访问 codec registry，process 恒返回 NotImplemented——与
+            // image.input → MemoryInput 相同的执行层替代策略：以 imgcore-io 的
+            // 写盘节点（持 registry 与 destination）入图，使含输出节点的管线
+            // 真实落盘。destination 未配置 → build 期明确报错（可读错误而非
+            // NotImplemented 传播）。
+            let dest = node
+                .params
+                .get("destination")
+                .and_then(|v| v.as_str())
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| GraphBuildError::ParamError {
+                    node: node.id,
+                    message: "image.output 的 destination 为空，无法写盘".into(),
+                })?;
+            let mut op = imgcore_io::nodes::FileOutput::new(
+                PathBuf::from(dest),
+                Arc::clone(&codec),
+            );
+            op.set_params(node.params.clone())
+                .map_err(|e| GraphBuildError::ParamError {
+                    node: node.id,
+                    message: e.to_string(),
+                })?;
+            tracing::info!(
+                code = "output_node_materialized",
+                node_id = %node.id,
+                destination = %dest,
+                "output node materialized with codec writer"
+            );
+            let nid = graph.add_node(Box::new(op));
+            id_map.insert(node.id, nid);
+            continue;
+        }
         let op = match op_registry.get(resolved) {
             Some(op) => op,
             None => return Err(GraphBuildError::OperatorNotFound(node.op_id.clone())),
@@ -104,9 +142,10 @@ pub fn build_graph_from_persisted(
     }
 
     // 2. 边（src/dst 均须已构建；端口名 → 索引）
-    //    端口名 → 索引：图恢复时无法直接取算子 meta（Graph API 限制），统一用 0
-    //    （单端口算子全兼容）；多端口算子（crop 等）端口索引在计划阶段确认为 0/0
-    //    （前端 edge 的 src_port/dst_port 目前恒为 "out"/"in"）。
+    //    端口名 → 索引：按节点算子声明的端口元信息解析（audit F20——此前硬编码
+    //    0，Edge.src_port/dst_port 不参与路由，多输入节点数据错乱）。找不到时
+    //    回退 0 并告警：兼容历史数据（旧端口名如 "output"/"input"，单端口算子
+    //    全部兼容）；严格校验在前端连接时（pipeline_connect_nodes）执行。
     //    指向被跳过（disabled）节点的边随节点一起丢弃——disabled 节点的上下游
     //    数据流本就不应存在；指向不存在节点的边才是数据损坏，报 MissingEdgeNode。
     let mut in_degree: HashMap<NodeId, usize> = HashMap::new();
@@ -114,8 +153,43 @@ pub fn build_graph_from_persisted(
     for edge in &persisted.edges {
         match (id_map.get(&edge.src), id_map.get(&edge.dst)) {
             (Some(s), Some(d)) => {
+                // 端口名 → 索引（找不到回退 0 + 告警，兼容单端口/旧数据）。
+                let resolve_src = |op: &Box<dyn ImageOp>| -> u8 {
+                    let meta = op.outputs_meta();
+                    let idx = port_index(meta, &edge.src_port);
+                    if !meta.is_empty() && idx == 0 && meta[0].name != edge.src_port {
+                        tracing::warn!(
+                            code = "port_fallback",
+                            node = s.0,
+                            port = %edge.src_port,
+                            "source port not declared by op; falling back to 0"
+                        );
+                    }
+                    idx
+                };
+                let resolve_dst = |op: &Box<dyn ImageOp>| -> u8 {
+                    let meta = op.inputs_meta();
+                    let idx = port_index(meta, &edge.dst_port);
+                    if !meta.is_empty() && idx == 0 && meta[0].name != edge.dst_port {
+                        tracing::warn!(
+                            code = "port_fallback",
+                            node = d.0,
+                            port = %edge.dst_port,
+                            "destination port not declared by op; falling back to 0"
+                        );
+                    }
+                    idx
+                };
+                let src_idx = graph
+                    .get_node(*s)
+                    .map(|n| resolve_src(&n.op))
+                    .unwrap_or(0);
+                let dst_idx = graph
+                    .get_node(*d)
+                    .map(|n| resolve_dst(&n.op))
+                    .unwrap_or(0);
                 graph
-                    .connect(*s, 0, *d, 0)
+                    .connect(*s, src_idx, *d, dst_idx)
                     .map_err(|e| GraphBuildError::GraphExec(e.to_string()))?;
                 *in_degree.entry(*d).or_insert(0) += 1;
                 *out_degree.entry(*s).or_insert(0) += 1;
@@ -216,6 +290,11 @@ pub fn execute_built_graph(
         tracing::error!(code = "evaluate_error", error = %e, "graph evaluation failed");
         GraphBuildError::GraphExec(e.to_string())
     })?;
+    // 取消检查（层边界，audit P0-E-3/7）：取消后不得再产出结果，
+    // 上层据此不落缓存、不 emit 完成事件。
+    if cancel.is_cancelled() {
+        return Err(GraphBuildError::GraphExec("cancelled".into()));
+    }
     tracing::info!(
         code = "evaluate_done",
         duration_ms = t0.elapsed().as_millis() as u64,

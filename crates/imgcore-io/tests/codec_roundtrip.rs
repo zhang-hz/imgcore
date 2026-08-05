@@ -1,13 +1,12 @@
 //! T1 验收：全部内置 codec 注册后读写回环成功（G10）
 //!
-//! 已声明缺口（spec §6）：
-//! - `roundtrip_avif` 标 `#[ignore]`：`AvifReader`/`AvifWriter` 为运行时存根
-//!   （dav1d/ravif 编码器未集成，始终返回 `IoError`）。注册代码保留（全量注册）。
-//! - `roundtrip_heif` 标 `#[ignore]`：`HeifWriter` 为运行时存根
-//!   （libheif 编码器未实现，始终返回 `IoError`）。`HeifReader` 可用。注册代码保留。
+//! F21 修复后缺口关闭：
+//! - `AvifReader` 委托 libheif 解码；`AvifWriter` 经 ravif 编码（roundtrip_avif 取消 ignore）。
+//! - `HeifWriter` 经 libheif 编码（HEVC 优先，AV1 回退）；`HeifReader` 原有可用
+//!   （roundtrip_heif 取消 ignore）。
 //! - JXL 在本环境可编译（jpegxl-rs vendored），回环为有效测试。
 //!
-//! 像素比较采用均值绝对差 < 0.02：JPEG/JXL 为有损编码（容差内通过）；
+//! 像素比较采用均值绝对差 < 0.02：JPEG/JXL/AVIF/HEIF 为有损编码（容差内通过）；
 //! PNG/TIFF/WebP 无损，但统一使用同一容差以保持断言一致（实测接近 0）。
 use imgcore_buffer::{ColorSpaceTag, ImageF32, SharedImage};
 use imgcore_io::registry::register_all_builtin;
@@ -113,17 +112,15 @@ async fn roundtrip_jxl() {
     roundtrip(&registry, "jxl").await;
 }
 
-/// 已声明缺口（spec §6）：avif reader/writer 均为运行时存根。
+/// F21 修复：avif reader/writer 已实现（libheif 解码 + ravif 编码）。
 #[tokio::test]
-#[ignore = "AvifReader/AvifWriter 运行时存根（dav1d/ravif 未集成），见文件头声明缺口"]
 async fn roundtrip_avif() {
     let registry = new_registry();
     roundtrip(&registry, "avif").await;
 }
 
-/// 已声明缺口（spec §6）：heif writer 为运行时存根。
+/// F21 修复：heif writer 已实现（libheif 编码，HEVC 优先/AV1 回退）。
 #[tokio::test]
-#[ignore = "HeifWriter 运行时存根（libheif 编码器未实现），见文件头声明缺口"]
 async fn roundtrip_heif() {
     let registry = new_registry();
     roundtrip(&registry, "heif").await;

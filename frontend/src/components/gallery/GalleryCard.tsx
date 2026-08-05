@@ -56,6 +56,7 @@ const useStyles = makeStyles({
 export function GalleryCard({ file, selected }: GalleryCardProps) {
   const styles = useStyles();
   const thumbnail = useFilmstripStore((s) => s.thumbnailEntries.get(file.id));
+  const removeThumbnailEntry = useFilmstripStore((s) => s.removeThumbnailEntry);
   const selectFile = useAppStore((s) => s.selectFile);
 
   return (
@@ -67,7 +68,20 @@ export function GalleryCard({ file, selected }: GalleryCardProps) {
       }}
       data-testid="gallery-card"
     >
-      {thumbnail ? <img className={styles.img} src={thumbnail.image_url} alt="" /> : <Skeleton width="100%" height="100%" />}
+      {thumbnail ? (
+        <img
+          className={styles.img}
+          src={thumbnail.image_url}
+          alt=""
+          onError={() => {
+            // 缩略图加载失败：清条目触发重试拉取，避免永远显示破图
+            console.warn(`[GalleryCard] thumbnail load failed for ${file.id}`);
+            removeThumbnailEntry(file.id);
+          }}
+        />
+      ) : (
+        <Skeleton width="100%" height="100%" />
+      )}
       <div className={styles.overlay}>{file.path.split('/').pop()}</div>
       {file.rating != null && file.rating > 0 && (
         <div className={styles.rating}>{'★'.repeat(file.rating)}</div>

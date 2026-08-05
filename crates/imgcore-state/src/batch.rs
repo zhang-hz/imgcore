@@ -3,6 +3,7 @@
 //! `AppState.batch_history: Vec<BatchRecord>` 保留最近 10 条 batch 记录，
 //! 由 batch_start/batch_retry 写入、batch_status/batch_params 读取。
 
+use imgcore_dag::persistence::PersistedGraph;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use uuid::Uuid;
@@ -26,13 +27,19 @@ pub struct BatchRecord {
     pub file_ids: Vec<Uuid>,
     /// epoch millis
     pub started_at: i64,
-    /// running|paused|completed|cancelled
+    /// running|paused|completed|cancelled|error
     pub state: String,
     pub items: Vec<ItemRecord>,
     /// 本批为第几次重试（0 = 原始批次）
     pub retries: u32,
     /// 本批生效参数（batch_params 返回最近一条）
     pub params: BatchProcessParams,
+    /// 批次结束时刻（epoch millis）：批结束后 elapsed 计算依据。
+    /// Option 旧状态文件缺失时反序列化为 None（持久化兼容）。
+    pub finished_at: Option<i64>,
+    /// 调度时的 preset 图快照（派生批 preset_id=nil 时 batch_retry 的
+    /// 重派生依据——重试用记录的图而非调用时刻的 active_pipeline）。
+    pub preset_graph: Option<PersistedGraph>,
 }
 
 /// 生效的批处理参数（与 `imgcore_tui::commands::batch` 的历史输入一致）。

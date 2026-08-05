@@ -31,12 +31,14 @@ export interface FileMetadata {
   path: string;
   size: number;
   mtime: number;
-  image_info: ImageInfo;
+  /** 后端 Option 字段：无法读取（RAW 等）时为 null */
+  image_info: ImageInfo | null;
   exif: ExifSummary;
   rating?: number;
   color_label?: string;
   tags: string[];
-  gps?: GpsCoord;
+  /** 后端 Option 字段：无 GPS 时为 null */
+  gps?: GpsCoord | null;
   histogram?: HistogramData;
 }
 

@@ -20,5 +20,5 @@ pub use builtin_schemas::{
 };
 pub use generate::generate;
 pub use types::SchemaError;
-pub use validate::validate;
+pub use validate::{fill_defaults, validate};
 pub use widgets::{CustomWidget, WidgetContext, WidgetError, WidgetHandle, WidgetKind};

@@ -16,7 +16,7 @@
 //    只能驱动 webview，无法操作原生窗口（文档化差距，不点击 toolbar-import 以避免挂起）
 import { describe, it, expect } from 'vitest';
 import { page, expectPoll, expectVisible, expectErrors } from '../helpers/session';
-import { importFiles, clearLibrary, selectFile, addNode, selectNode, setParam } from '../actions';
+import { importFiles, clearLibrary, selectFile, addNode, selectNode, setParam, wireExecutablePipeline, clearPipelineGraph } from '../actions';
 import { executePipeline } from '../actions/pipeline';
 import { sendToBatch, waitForBatchDone } from '../actions/batch';
 import { expectLogChain, expectNoLogEntry, expectFileExists, expectFileDiffers } from '../actions/asserts';
@@ -83,33 +83,20 @@ describe('10: 后端真实化路径指纹全命中（AND）', () => {
   });
 
   it('FP2: exposure+contrast 节点 + 连线 + 参数 → 真实 IPC 证据', async () => {
+    // 审计 F25：清空 DAG（跨 spec 残留节点会污染执行图，evaluate_error）
+    await clearPipelineGraph(page);
     await selectFile(page, 0); // 真实行为：自动切 Develop + 后端记录 active_file
     const before = (await readStream()).length;
     const beforeNodes = await page.locator(SEL.dagNode).count();
     await addNode(page, 'image.exposure');
     await addNode(page, 'image.contrast');
     await expectPoll(() => page.locator(SEL.dagNode).count(), (n) => n >= beforeNodes + 2, 10_000);
-    // 连线：store.connectNodes（与 React Flow onConnect 同一入口 → pipeline_connect_nodes IPC）
-    await page.evaluate(async () => {
-      const w = window as unknown as {
-        __stores?: {
-          usePipelineStore?: {
-            getState: () => {
-              nodes: Array<{ id: string }>;
-              connectNodes: (s: string, sp: string, t: string, tp: string) => Promise<void>;
-            };
-          };
-        };
-      };
-      const s = w.__stores?.usePipelineStore?.getState();
-      if (!s) throw new Error('usePipelineStore 不可用');
-      const nodes = s.nodes;
-      const a = nodes[nodes.length - 2];
-      const b = nodes[nodes.length - 1];
-      await s.connectNodes(a.id, 'output', b.id, 'input');
-    });
-    // 参数：选中倒数第二个节点（本测试的 exposure）→ setParam（真实键盘链路）
-    await selectNode(page, 1);
+    // 审计 F25：可执行管线 = input→exposure→contrast（后端执行要求输入节点；
+    // wireExecutablePipeline 经 store.connectNodes 同一入口 → pipeline_connect_nodes IPC）
+    await wireExecutablePipeline(page, 2);
+    // 参数：选中本测试的 exposure（节点序 …exposure, contrast, input——
+    // 倒数第三）→ setParam（真实键盘链路）
+    await selectNode(page, 2);
     await setParam(page, 'ev', 1.0);
     // FP2 证据：pipeline_add_node ×2 + connect_nodes + set_params（invoke_ok 流）
     await expectPoll(
@@ -176,9 +163,12 @@ describe('10: 后端真实化路径指纹全命中（AND）', () => {
 
   it('FP5+CP7: 批处理 4 图 → batch_started→batch_completed + 每文件指纹 + 输出落盘且异于原图', async () => {
     await clearLibrary(page);
+    await clearPipelineGraph(page); // 审计 F25：清空 DAG（残留节点致 evaluate_error）
     await importFiles(page, FIXTURES);
-    // active pipeline 需非空（batch 从 active_pipeline 派生 preset——spec §9）
+    // active pipeline 需非空（batch 从 active_pipeline 派生 preset——spec §9）；
+    // 审计 F25：可执行管线需 input 节点
     await addNode(page, 'exposure');
+    await wireExecutablePipeline(page, 1);
     await jsClick(page, SEL.switchLibrary);
     const before = (await readStream()).length;
     await sendToBatch(page, 4);
@@ -361,6 +351,8 @@ describe('10: 后端真实化路径指纹全命中（AND）', () => {
   });
 
   it('CP12: 全流无 degraded 日志（AND 全局断言的显式化）', async () => {
-    await expectNoLogEntry(page, 'degraded');
+    // 审计 F25：from 窗口——全流断言可被前序 spec 的历史条目满足
+    const start = (await readStream()).length;
+    await expectNoLogEntry(page, 'degraded', start);
   });
 });

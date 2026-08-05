@@ -1,0 +1,4274 @@
+# PhotoPipeline 全链路控制流审查报告（2026-08-03）
+
+> 审查范围：工作树全部变更（223 文件 +13846/-4465，`backend-real` 系列实现）。
+> 审查方法：2 个多代理 Workflow（28 + 26 个代理，共 54 代理、约 460 万 token）——① 15 条功能链路 + 4 个横向维度端到端审查 + 8 条 high 对抗验证；② 设计文档全功能清单提取（794 条）并逐项读码核对。
+> 对照基准：2026-08-02 审计（246 条发现，234 修复，9 计划性跳过）。
+
+## 一、执行摘要
+
+### 1.1 功能完成度总览（设计文档 794 条功能）
+
+| 状态 | 数量 | 占比 |
+|---|---|---|
+| 完整 | 368 | 46.3% |
+| 部分 | 231 | 29.1% |
+| 降级 | 45 | 5.7% |
+| 桩 | 6 | 0.8% |
+| 未实现 | 144 | 18.1% |
+| **加权完成度** | **62.7%** | |
+
+### 1.2 全链路结论
+
+- **后端 57 个 Tauri 命令全部真实实现**，无 stub、无 no-op、无 mock（H01/H02 全量核对）；历史 stub（直方图/算子 schema/批进度/旋转/AVIF-HEIF/内存/geocode）全部修复且带测试。
+- **前端无 MOCK_SCHEMAS 残留**，全部走真实 invoke；IPC 契约（参数名/返回形状）基本全对齐。
+- **上次审计 234 条修复抽查：30+ 条 high 全部仍真实修复**，无回退（H04）。
+- **核心断点集中在"前端消费侧"而非后端实现**：8 条 high 中 5 条是前端接线/契约问题。
+- **两大系统性缺口**：① 插件子系统 0/7 接线（上次 skipped 遗留未动）；② 四级覆盖系统被整体删除而非实现（SP4 设计 spec 第 7 部分未落地）。
+
+### 1.3 严重发现（8 条 high，全部经独立对抗验证确认）
+
+1. **[crates/imgcore-tui/src/commands/files.rs:543]** files_set_rating 双字段全量覆盖 + RatingEditor 部分字段提交的契约不匹配：未评分文件设色标发送 rating=0 被 invalid_rating 拒绝；点击星级时未传 colorLabel 导致已设色标被覆盖为 None 丢失
+   - 链路断点：契约不匹配；证据：files.rs:543-547 `if let Some(r) = rating { if !(1..=5).contains(&r) { return Err(api_err!("invalid_rating"...)) } }` + files.rs:550-552 无条件 `file.rating = rating; file.color_label…
+2. **[crates/imgcore-tui/src/commands/pipeline.rs:612]** 本次变更在 pipeline_set_params 加校验时删除了 dirty.store(true)+save()，参数变更不再持久化（HEAD 版本有）——调参后未触发其他 save 操作即关闭应用则参数静默丢失，且 auto-save 5 秒轮询因 dirty 未置位永不感知
+   - 链路断点：契约不匹配；证据：git diff: `- wrapper.0.dirty.store(true, Ordering::Release); - wrapper.0.save().await...` 被替换为仅 `Ok(())`；函数体 617-644 无任何 dirty/save 调用；state.rs:123-151 auto-save 以 `dirty.compare_e…
+3. **[frontend/src/stores/usePipelineStore.ts:517]** setNodeParams 防抖 flush 后仅在 fileId && pipelineId 均非空时才 triggerPreview，而 pipelineId 唯一非 null 赋值点是 loadPipeline（usePipelineStore.ts:367）——新建管线（默认场景）参数修改后不发 preview_request，预览永不更新
+   - 链路断点：UI→store；证据：line517: `if (fileId && pipelineId) { triggerPreview(fileId, pipelineId); }`；useAppStore.ts:194-195 selectFile 同模式 `if (pipelineId) { previewApi.request(id, pipelineId) }`；pipeline…
+4. **[frontend/src/stores/usePipelineStore.ts:517]** preview_request 触发被 pipelineId 非空守卫阻断：pipelineId 仅由 loadPipeline（加载 preset）赋值（line 367），默认 active_pipeline 工作流（loadGraph 启动路径不设 pipelineId）下参数变更永不发起预览；useAppStore.selectFile:195 同样守卫。后端 preview_request 支持 pipeline_id=None→active_pipeline（preview.rs:56-59），前端从未利用；且 UI 无 execute 按钮（e2e 文档化产品差距），Develop 模式默认流程下预览区永远无法渲染新图
+   - 链路断点：store→api invoke；证据：usePipelineStore.ts:516-518 `const pipelineId = _get().pipelineId; if (fileId && pipelineId) { triggerPreview(fileId, pipelineId); }`；useAppStore.ts:194-195 `const pipelineId = pip…
+5. **[frontend/src/stores/usePipelineStore.ts:516]** preset 流程下预览渲染陈旧图：参数编辑经 pipeline_set_params 只写入 active_pipeline（pipeline.rs:618-643），而 triggerPreview 把 presetId 作为 pipeline_id 传给后端 → resolve_preview_pipeline(Some(pid)) 取 state.presets 中保存的图（preview.rs:50-55），加载 preset 后的参数变更（如 exposure+2）不反映在预览结果中——'参数变更→渲染新图'核心语义失效
+   - 链路断点：契约不匹配；证据：usePipelineStore.ts:516 `const pipelineId = _get().pipelineId; if (fileId && pipelineId) { triggerPreview(fileId, pipelineId); }`；pipeline.rs:620-622 `let pipeline = state.active_p…
+6. **[crates/imgcore-plugin/src/loader.rs:35]** 插件子系统仍未接线：#159 确认未修复——imgcore-plugin 工作树零变更，LoadedPlugin::load/PluginRegistry/lifecycle 均无生产调用方，仅 imgcore-test-utils 测试引用
+   - 链路断点：命令→实现；证据：git diff -- crates/imgcore-plugin 为空；crates 内 grep 'LoadedPlugin::load|PluginRegistry|call_init' 命中仅 imgcore-plugin/tests、imgcore-test-utils/tests；crates/imgcore-tui/src/state.rs:7…
+7. **[frontend/src/stores/useOverrideStore.ts:1]** 四级覆盖系统（All/Template/Group/Image + setOverrideV2/activeLevel/Overrides 继承链）被整体删除而非接线：#19/#230 标 fixed 实为删死代码，SP4 设计 spec 第七部分要求的功能（层级切换、继承、表达式、多选覆盖）全部未实现，链路无级别维度
+   - 链路断点：降级(功能简化)；证据：git diff HEAD 显示 OverrideLevel/setOverrideV2/clearOverrideV2/getEffectiveValueV2/getOverrideStatus 全部移除，store 回退 V1+nodeId 键；grep 全前端（含 e2e）零 OverrideLevel/activeLevel 引用；docs/supe…
+8. **[.github/workflows/release.yml:32]** release 工作流 cargo tauri build 步必败：tauri.conf.json 的 beforeBuildCommand="npm run build" 会在应用目录（crates/imgcore-tui，无 package.json）执行，npm ENOENT 导致 release job 失败、GitHub Release 永不产出
+   - 链路断点：契约不匹配；证据：release.yml:31-32 working-directory: ./crates/imgcore-tui + `cargo tauri build --features tauri-backend`；tauri.conf.json:8 `"beforeBuildCommand": "npm run build"`；tauri-cli v2 以 ap…
+
+## 二、链路审查结论（15 条功能链路）
+
+> 逐环节判定：UI→store→invoke→命令→实现→事件→UI 消费。
+
+### L01 文件图库
+全链无功能级断点。启动加载/列表/导入(open_dialog 不回灌)/点选/删除/排序/过滤/多选/空态全部真实；遗留 1 个 medium（shift 范围选择基于未排序数组）+ 若干低危契约缺失/死代码。
+
+### L02 元数据
+全链基本通畅：exif.rs 真实解析（相机/曝光/日期/GPS/尺寸）→InfoPanel 渲染；直方图真实统计。断点：色标契约不匹配（rating=0 被拒、设星级未传 colorLabel 被覆盖清空，high）；标签写链路前端无入口。
+
+### L03 缩略图
+全链基本通畅：{fileIds,size} 契约 OK→逐文件错误隔离→EXIF 方向→缓存预算→convertFileSrc 渲染→可见区重试。断点：thumbnail_ready 事件零发射（死代码）；thumbnailSize 切换 30s 空白竞态；#175 仅修阻塞未修性能。
+
+### L04 预览渲染
+后端全真实（execution_id 校验+取消静默+单测）。整链在默认工作流不可达：preview_request 被 pipelineId 非空守卫阻断（high），preset 流程渲染陈旧图（high）；UI 无 execute 按钮。
+
+### L05 DAG 编辑
+后端 18 命令全真实；前端多断点：删除走 V1 纯前端（重启复活）、set_params 不置 dirty 不 save（high）、参数编辑后预览不刷新（high）、copy 无粘贴消费、execute/rename 无 UI 入口。
+
+### L06 管线执行
+validate/execute/status/logs 后端全真实（#82-201 全部落地）。断点：参数→预览触发被 pipelineId 阻断（high）；execute 无 UI 入口；库层日志无 execution_id 注入（#88/#119 skipped 未处理，pipeline_logs 近空）；status/logs 无 UI 消费方、node_states 恒 idle。
+
+### L07 算子实现
+链路总体通畅：schema→双层校验→SSE/scalar 双路径→COW→前端 widget 全真实，上次 #132-#147 全部落地。断点：pipeline_set_params 删 dirty/save（high 回归）；white_balance 默认 5500 vs 实现中性 6500 冲突；metadata 前端可编辑但执行必失败。
+
+### L08 批处理
+链路通畅无 stub：UI→事件+轮询双通道→受限 rayon 池→批次实例隔离→重试/on_error/src≠dst 防护→Lagged 桥。降级点：output_dir 无 UI 入口恒"."；Override 下拉占位；batch_params 前端零调用；retry 上限硬编码 3。
+
+### L09 预设
+整体真实通畅（#114/#70/#80/#44/#78 落地）：保存/加载走 pipeline_save/load 真实链路。presets_list/get/save 三命令真实但无前端 UI 消费（文档化遗留）。风险：状态文件路径相对 cwd；加载预设后预览不自动刷新。
+
+### L10 分组
+链路总体通畅：7 命令全真实+乐观更新。断点：state_changed→loadFiles 把 groups 写入零消费者字段、文件删除后组内成员 stale；rename 缺名称校验；addFiles 不去重；删除活动组残留 activeGroupId。
+
+### L11 设置
+链路基本通畅：loadSettings→对话框 25+ 字段→merge 保存→SettingsChanged→回刷闭环。断点：memory_budget_mb 后端无此字段（serde 静默丢弃，控件纯装饰）；null=保留/null=清除语义冲突；9+ 字段（worker_threads/raw_engine/default_output_format 等）持久化但零消费。
+
+### L12 系统
+全链无 stub：ping 5s 轮询真实、RAM 真实(/proc/meminfo)、geocode 已接线（google status 检查+参数校验）。断点：geocode/diagnostics 前端零消费；system_info 仅启动快照；重连自动恢复不重拉数据。
+
+### L13 事件与日志
+batch_progress/preview_updated/log_entry/state_changed/settings_changed 全真实（Lagged 容忍、指纹去重、增量游标）。断点：thumbnail_ready/log_error 零发射点（死监听，标 fixed 实为未落地）；batch 起止/取消码环内双写。
+
+### L14 覆盖系统
+四级覆盖端到端不成立：#19/#230 以删死代码解决——SP4 spec 第 7 部分全部未实现（high→medium）。现存单级 per-image 覆盖链真实：(nodeId,imageId,paramKey) 键、逐节点防抖 setParams、image_id 守卫。断点：切文件后有效值/预览不随覆盖、卡片覆盖点恒假、无三态与持久化。
+
+### L15 插件子系统
+0/7 接线（上次 skipped 确认未处理）：imgcore-plugin 工作树零变更，唯一引用方为测试 crate；无 plugin_* 命令；PluginBrowser 浏览内置算子冠名 PLUGINS（数据源已换真实 operators_list，但 UI 误导）；#163 仅以 manifest.md 横幅标注。
+
+### L16 e2e 与 CI
+链路总体通畅：CI 构建/tauri-driver 启动/watchdog M1-M9 全真实接线/77 测试真实断言/门禁 58=58。断点：release.yml cargo tauri build 必败（beforeBuildCommand npm ENOENT，high）；check-ipc-contract.sh 仅 check.sh 调用未进 CI。
+
+### 横向维度结论
+
+- **H01 stub 扫描**：57 命令全真实；剩余 stub/no-op 均为"已声明设计"（插件 host_free_aligned、execution 层 registry 骨架算子替换策略）或死代码（iptc.rs、gamut.rs、schemaToWidget.ts、两个未引用组件）；未发现未声明且用户不可见的静默降级。
+- **H02 IPC 契约**：57 命令参数/返回基本全对齐；缺口集中语义层：files_set_rating 色标清空、settings_set null 语义冲突、FileEntry 声明 7 个后端不返回字段（卡片尺寸恒 Loading、OverrideDot 死）、copy_node 返回类型谎言、文档漂移等 13 项。
+- **H03 死代码**：AppEvent::ThumbnailReady/LogError 全库零发射点（#74/#112 标 fixed 实为未落地）；前端 9 个 store 残留 V1 死成员；api 层死导出（presets.ts、diagnostics/geocode、read/setTags、params 等）；pipeline_status/logs/get_params/copy_node 实装前端零调用。
+- **H04 修复回归抽查**：234 条 fixed 中 30+ 条 high 全部仍真实修复无回退；发现 1 条 medium 契约错配（preset 载入后 preview/batch 渲染过期图）+ 3 条 low。
+
+## 三、逐功能核对表（794 条）
+
+> 按模块分组。状态：✅完整 / 🟡部分 / ⚠️降级 / 🧩桩 / ❌未实现；完成度为规格满足度 0-100%。
+
+### 界面布局（7 条：完整6 部分1 降级0 桩0 未实现0）
+
+- **GD-001 三栏布局** — ✅完整(90%) 
+   - 链路：App.tsx:213-249（TitleBar + 视图 + StatusBar 包裹）→ DevelopView.tsx:74-112 三栏：ResizablePanel左(FilmstripPanel+PluginBrowser) | centerArea(PipelineEditor+PreviewView) | ResizablePanel右(ParameterPanel)；顺序固定无拖拽重排
+   - 链路状态：通
+   - 维测：e2e gui-v2.spec.ts:8（mode switching renders correct layouts）；01-app.spec.ts:18
+   - 问题：layout/EditLayout.tsx 为另一套三栏实现但零使用（死代码，仅 index 导出）；Library 模式无三栏（设计文档 interface.md 亦说明 Library 为两栏，不冲突）
+- **GD-002 面板宽度可调与范围限制** — ✅完整(80%) 
+   - 链路：DevelopView.tsx:76-84 左 ResizablePanel defaultSize=272 min=180 max=400｜:101-109 右 defaultSize=440 min=280 max=600 → ResizablePanel.handleResize(ResizablePanel.tsx:94-104 Math.min/max 限幅) → localStorage 持久化(:88-92)
+   - 链路状态：通
+   - 维测：无专门 e2e（gui-v2.spec.ts:56 仅测尺寸>0）
+   - 问题：数值与设计差异：左默认 272（设计 240）但 180-400 限幅与设计一致 ✓；右默认 440/min 280/max 600（设计 280/240/400）——默认宽度偏大且最大限幅放宽 200px，功能等效
+- **GD-003 分割线拖拽调宽** — ✅完整(90%) 
+   - 链路：Splitter.tsx:25-28（col-resize 光标 + 4px 命中区 + document 级 mousemove/mouseup 监听 :68-91）→ ResizablePanel.handleResize(:94-104) 限幅内调整
+   - 链路状态：通
+   - 维测：无专门测试
+   - 问题：命中区 4px（设计约 2px），等效；中央上下分割线用同组件 vertical 方向（row-resize）
+- **GD-004 面板折叠** — 🟡部分(50%) 
+   - 链路：右面板：ContextBar collapse-panel-button(ContextBar.tsx:116-118) → ParameterPanel onTogglePanel → DevelopView onToggleSidePanel → ResizablePanel 折叠为 12px 窄条≡图标(ResizablePanel.tsx:115-133)。左面板：仅 Ctrl+B（App.tsx:138）/Ctrl+\（App.tsx:177）快捷键
+   - 链路状态：通（部分）
+   - 维测：App.test.tsx:249（Ctrl+B 折叠 Filmstrip）
+   - 问题：①左面板无标题栏折叠按钮（仅快捷键）；②折叠态为 12px 窄条+≡图标，非设计'仅显示标题'窄条，也无▲/▼ 按钮形态；③Ctrl+B 仅折叠 Filmstrip、Ctrl+\ 折叠右面板——设计'Ctrl+B 一键折叠/展开所有面板'未实现
+- **GD-005 中央上下分割** — ✅完整(90%) 
+   - 链路：DevelopView.tsx:92-98（editorPane/previewPane flexBasis 由 splitRatio 驱动）→ Splitter direction=vertical(:95) → handleSplitterResize(:68-72 delta/容器高度 → 0.15-0.85 限幅)
+   - 链路状态：通
+   - 维测：无专门测试
+   - 问题：无
+- **GD-006 深色主题设计令牌** — ✅完整(80%) 
+   - 链路：styles/tokens.css（Fluent2 暗色令牌：--neutralBg1 #141414/--neutralBg2 #1f1f1f/--neutralBg3 #292929/--neutralBg4 #333333 + 语义色 --brandFg1/--successFg/--dangerFg）→ theme.css（legacy --color-bg-* 五层旧令牌 + [data-theme=light] 覆盖 :148-151）→ main.tsx data-theme 同步(:12-14)
+   - 链路状态：通
+   - 维测：无专门测试
+   - 问题：设计五层背景（base/surface/elevated/hover/active）在实现中为 --neutralBg1-4 四级 Fluent 令牌 + legacy --color-bg-* 旧令牌双轨；命名与层数不完全一一对应（elevated/hover 共层），统一 CSS 变量管理目标达成
+- **GD-007 视图切换状态保持** — ✅完整(80%) 
+   - 链路：useAppStore.setMode(useAppStore.ts:61) 仅 set({mode}) → App.tsx:217-245 条件渲染视图 → 切换再切回时 store 中 nodes/edges/params/pipelineId 均保留（无清空副作用）
+   - 链路状态：通
+   - 维测：e2e 03-pipeline.spec.ts（管线编辑持久化）；07-results.spec.ts:38-51（参数 persist）
+   - 问题：设计文档自相矛盾：stores.md:127-136 的 setMode 含 clearSelection/clearQueue 清空逻辑在实现中不存在（实现保留全部状态，满足'切换后不丢失'主期望但无'自动清空临时状态'）——以 interface.md 的持久化保持为主判 complete
+
+### TitleBar/StatusBar（6 条：完整3 部分3 降级0 桩0 未实现0）
+
+- **GD-008 TitleBar 构成与窗口拖拽** — 🟡部分(65%) 
+   - 链路：TitleBar.tsx:9-17（44px 高）→ :147-149 图标+名称+data-tauri-drag-region（双击最大化由 Tauri 原生支持）→ :151-162 ModeSwitch → :166-175 状态指示器 → :177-179 设置按钮 → SettingsDialog(:182-184)
+   - 链路状态：通（部分缺失）
+   - 维测：e2e gui-v2.spec.ts:24（TitleBar mode switch + backend indicator）；01-app.spec.ts:33-37
+   - 问题：①窗口控制按钮（最小化/最大化/关闭）缺失——设计中 [—][□][×] 未实现（依赖 Tauri 系统边框或快捷键）；②'插件状态指示器'实为后端连接状态指示器（backendIndicator 显示 Connected/Disconnected，TitleBar.tsx:166-175），插件加载状态无指示（useAppStore 无 pluginStatus）
+- **GD-009 三视图模式切换** — ✅完整(90%) 
+   - 链路：TitleBar.tsx:151-162 三标签(Library/Develop/Batch) → onClick setMode → App.tsx:43-49 view 切换动画（opacity 150ms ease-out）→ modeTabActive(var(--brandFg1) #479ef5 蓝色高亮 TitleBar.tsx:60-68)
+   - 链路状态：通
+   - 维测：e2e 01-app.spec.ts:18（mode switching）；gui-v2.spec.ts:8
+   - 问题：TitleBar 内 tab 自身 transition 为 120ms（TitleBar.tsx:53），视图切换动画 150ms ease 在 App.tsx:43-49——设计'150ms ease-out'由视图容器动画满足；Ctrl+1/2/3 快捷键同样接线（App.tsx:134-136）
+- **GD-010 插件加载状态指示器** — ✅完整(90%) 
+   - 链路：TitleBar.tsx:166-175 backendIndicator/backendDot → useAppStore.backendStatus(connected/connecting/disconnected) → App.tsx:205-210 pingBackend 5s 轮询 → systemApi.ping → system_ping 命令
+   - 链路状态：通
+   - 维测：gui-v2.spec.ts:24 'TitleBar shows mode switch and backend indicator'；gui-v2.spec.ts:69 'StatusBar shows backend status'
+   - 问题：小圆点指示的是后端连接状态（titlebar-design.md 定义），非 interface.md 所述'插件加载状态'——两文档表述不一致；usePluginStore.isLoading 未接入 TitleBar
+- **GD-011 StatusBar 左段文件状态** — ✅完整(95%) 
+   - 链路：StatusBar.tsx:10 height 36px；:114 file-count 文件总数；:118 selection-count 选中数；:127 pipeline-status Idle/Processing ← usePipelineStore.pipelineState ← pipeline_execute 状态机
+   - 链路状态：通
+   - 维测：02-file-filmstrip.spec.ts 'import image and verify thumbnail appears in filmstrip'（fileCount '1 images'）；cycle-3 T3（'2 selected'）
+   - 问题：规格示例 '24 images selected' 为合并文案，实现拆为 'N images | N selected' 两段，等效；Processing 无 '...' 后缀；批处理运行时左段不显示 Processing（仅 batch 模式右侧显示 N queued）
+- **GD-012 StatusBar 内存监控变色** — 🟡部分(60%) 🔗断
+   - 链路：useAppStore.loadSystemInfo → systemApi.info → system.rs:66-73 真实 total_mb/used_mb/process_mb → StatusBar.tsx:102,133 渲染 'RAM x / y GB'
+   - 链路状态：断(事件→UI:显示有、变色无)
+   - 维测：system_commands_test.rs（system_info 数据）；无阈值变色测试
+   - 问题：StatusBar.tsx:52-54 ramText 为固定色 neutralFg2，无 80%→黄、95%→红的阈值变色逻辑；used_mb 已由后端提供但前端未用于占比计算
+- **GD-013 StatusBar 图像信息段** — 🟡部分(55%) 🔗断
+   - 链路：缩放：PreviewView.tsx:159 派发 imgcore:preview-zoom → StatusBar.tsx:85-92 显示百分比；色彩空间/位深：StatusBar.tsx:96-97 读 activeFile.image_info ← files_list 返回的 FileEntry；批处理：useBatchStore.queue → StatusBar.tsx:149-153
+   - 链路状态：断(契约不匹配:后端 FileEntry 无 image_info 字段)
+   - 维测：02-file-filmstrip.spec.ts zoom 测试（125%/100%）
+   - 问题：后端 files_list 返回的 imgcore_state::FileEntry（library.rs:9-20）不含 image_info 字段，StatusBar 的 colorSpace/bitDepth 恒为 null → 恒显 '—'（stub 数据源）；规格 '32-bit float' 位深未实现；批处理运行时无迷你进度条，仅 'N queued' 文本；色彩空间/位深仅 develop 模式显示
+
+### 图库管理（18 条：完整7 部分10 降级0 桩0 未实现1）
+
+- **GD-014 Import 导入文件** — 🟡部分(80%) 🔗断
+   - 链路：FilmstripToolbar.tsx:62-79 Import 按钮 → filesApi.openDialog(true)（files.ts:52）→ files_open_dialog（files.rs:614-657，tauri_plugin_dialog 原生多选+入库+save）→ loadFiles()（useAppStore.ts:110）刷新胶片带与画廊
+   - 链路状态：断(UI→store:快捷键缺失)
+   - 维测：02-file-filmstrip.spec.ts import 测试；10-backend-real.spec.ts:343 CP11（原生对话框无法 WebDriver 驱动，文档化差距）；FilmstripImport.test.tsx:45
+   - 问题：Ctrl+O 快捷键为 TODO stub（App.tsx:162-164 仅 console.warn），Ctrl+I 未注册——规格要求 Ctrl+I/Ctrl+O 均可导入；openDialog 返回的 ids 未被使用（未选中新文件）
+- **GD-015 拖放导入** — ❌未实现(0%) 🔗断
+   - 链路：无任何实现：frontend/src 无文件拖放处理（PipelineEditor.tsx:257 的 drop 是 DAG 节点）；无 'Drop images to import' 全屏覆盖层；tauri.conf.json 无 dragDropEnabled 配置；后端无对应命令
+   - 链路状态：断(实现:整体缺失)
+   - 维测：无测试（03-pipeline.spec.ts 的 drop 是 DAG 节点拖放，与文件导入无关）
+   - 问题：拖放导入完全未实现——file-management.md 的拖放导入章节与 EmptyState 'drag files here' 文案均无对应代码
+- **GD-016 缩略图异步生成** — 🟡部分(85%) 🔗断
+   - 链路：ImageList.tsx:129-146 可见区请求 → useFilmstripStore.loadThumbnails:138 → files.ts:34 files_thumbnails → files.rs:283-305 → thumbnails_for_ids:221（spawn_blocking 异步、逐文件错误隔离、EXIF 方向）→ imgcore-thumb generate.rs:52-75（磁盘缓存+内存 LRU+按需生成）→ ImageCard.tsx:223-237 Skeleton 占位→图片替换
+   - 链路状态：断(实现→事件:thumbnail_ready 无发射点)
+   - 维测：thumbnails_test.rs:69/109/158/217（契约形状/错误隔离/EXIF 方向/缓存目录）
+   - 问题：后端无任何 thumbnail_ready 事件发射点（crates 全仓搜索无命中），App.tsx:78-80 与 events.ts:41 的事件监听为死代码——设计的事件驱动替换被 files_thumbnails invoke 返回替代，功能等效但事件链路缺失
+- **GD-017 Filmstrip 虚拟滚动** — ✅完整(90%) 
+   - 链路：ImageList.tsx:188-268：ITEM_HEIGHT=52 + scrollTop 窗口计算 + translateY 定位 + sortedFiles.slice(startIndex, startIndex+visibleCount) 只渲染可视条目
+   - 链路状态：通
+   - 维测：无虚拟滚动专项测试（e2e 无大数据量用例）
+   - 问题：实现为自研窗口化虚拟滚动而非 react-window 库（package.json 无 react-window 依赖），功能等效；无渲染窗口外的性能测试证据
+- **GD-018 移除文件不删磁盘** — ✅完整(95%) 
+   - 链路：Clear 按钮（FilmstripToolbar.tsx:81-85）或 Delete 键（App.tsx:188-198，仅 library 模式）→ useAppStore.removeFilesById:138 → files.ts:25 files_remove → files.rs:168-180（仅从 library 移除内存条目+save，不触磁盘）
+   - 链路状态：通
+   - 维测：files_import_test.rs:154 remove_files_clears_dangling_active_file_id
+   - 问题：Delete 键仅在 Library 模式生效（develop 模式下 Delete 删除选中节点，符合设计但规格未说明）
+- **GD-019 导入后自动操作** — 🟡部分(40%) 🔗断
+   - 链路：FilmstripToolbar.tsx:67-73 openDialog 返回新增 id 列表但未用于选中 → 仅 loadFiles() 刷新（loadFiles 内 loadGroups 更新分组树 useAppStore.ts:115-119）；缩略图由 ImageList 可见区 useEffect 触发
+   - 链路状态：断(UI→store:自动选中未实现)
+   - 维测：无测试
+   - 问题：'自动选中新文件'与'库中无文件时自动选择第一张并在预览区打开'两个环节缺失——openDialog 返回值（新增 id）被丢弃；仅缩略图生成与分组树更新成立
+- **GD-020 多选操作** — 🟡部分(80%) 🔗断
+   - 链路：Ctrl+Click（ImageCard.tsx:144-145 → selectFile multi）→ useAppStore.selectFile:159-205；Shift+Click（ImageCard.tsx:146-148 → selectRange:207）；Ctrl+A（App.tsx:143-150）；Esc（App.tsx:183-186 clearSelection）
+   - 链路状态：断(UI:空白处单击取消未实现)
+   - 维测：cycle-3-library.spec.ts:23 T3 多选；02-file-filmstrip.spec.ts multi-select 测试
+   - 问题：'空白处单击取消全部选中'未实现——ImageList 容器与画廊无空白点击处理；ctrl+click 重复点击取消选中已实现（useAppStore.ts:164-169）
+- **GD-021 单击自动进入 Develop** — 🟡部分(75%) 
+   - 链路：ImageCard/GalleryCard 单击 → selectFile（useAppStore.ts:159-205）→ 设置 mode:'develop'（:183）→ App.tsx 切换 DevelopView（含 FilmstripPanel 保留在左侧 DevelopView.tsx:86）
+   - 链路状态：通
+   - 维测：cycle-1-workflow.spec.ts:13 T1 点击图片自动切换 Develop；02-file-filmstrip.spec.ts 'click thumbnail switches to Develop'
+   - 问题：Ctrl+Click（multi 分支）同样强制 mode:'develop'（useAppStore.ts:176），与规格'仅想浏览需用 Ctrl+Click'（不切换模式）冲突
+- **GD-022 多选操作栏** — 🟡部分(80%) 
+   - 链路：useAppStore.selectedFileIds.size>0 → MultiSelectBar.tsx:38-62 渲染：'N images selected' 计数 + Group 按钮（prompt 建组/加组）+ Batch 按钮（sendToBatch）
+   - 链路状态：通
+   - 维测：cycle-3-library.spec.ts:37-38（multiSelectBar 可见 + '2 selected'）
+   - 问题：规格'计数点击可清除选中'未实现（count span 无 onClick）；无'滑入'动画；批量评星/移除按钮（file-management.md:183-185）也未实现
+- **GD-023 批量发送到批处理** — ✅完整(90%) 
+   - 链路：MultiSelectBar.tsx:59 Batch → useAppStore.sendToBatch:224-240（mode:'batch' + startBatchV2(pipelineId, fileIds)）→ useBatchStore.ts:84-97 → batchApi.start → batch.rs:90-126（preset nil → 从 active_pipeline 派生）
+   - 链路状态：通
+   - 维测：cycle-1-workflow.spec.ts:49 T4 发送到 Batch 并导出；10-backend-real.spec.ts:164 FP5 批处理真实执行
+   - 问题：预设来源为 active_pipeline 派生（batch.rs:92-114），而非规格所称'当前默认预设（Default）'条目——无 Default 预设选择链路；Batch 参数走 useBatchStore.params（DEFAULT_PARAMS:48-53）
+- **GD-024 跨视图选中联动** — ✅完整(95%) 
+   - 链路：selectFile（useAppStore.ts:159-205）→ activeFileId/selectedFileId → PreviewView.tsx:142 驱动预览 + useAppStore.ts:191-204 clearPreview+previewApi.request；PipelineEditor 管线独立（pipelineStore 不被 selectFile 触碰）；StatusBar.tsx:114-120 文件计数实时
+   - 链路状态：通
+   - 维测：02-file-filmstrip.spec.ts preview 测试；10-backend-real FP2/FP3
+   - 问题：无
+- **GD-025 跨组选择保留选中** — ✅完整(85%) 
+   - 链路：GroupChips.tsx:98-100 setActiveGroup → useFilmstripStore.ts:192 仅改 activeGroupId，selectedFileIds 不受影响 → ImageList.tsx:82-88 仅过滤显示
+   - 链路状态：通
+   - 维测：无测试
+   - 问题：无显式'Library 根节点'chip——全部文件视图通过再次点击 active chip（setActiveGroup(null)）达成；规格'切换到 Library 根节点清除选中'的对应 UI 不存在
+- **GD-041 信息面板内容** — 🟡部分(80%) 🔗断
+   - 链路：InfoPanel.tsx:80,96-107：预览图 convertFileSrc(metadata.path)（非 tauri://localhost/image/{id}——F07 注释该协议不存在）→ ExifView.tsx:51-57 厂商/型号/镜头/焦距/光圈/快门/ISO（files.rs:330-340 真实 EXIF）→ HistogramView.tsx:34-96（files_histogram → files.rs:527-534）→ RatingEditor
+   - 链路状态：断(实现→UI:亮度直方图未渲染)
+   - 维测：metadata_histogram_test.rs:255/375（EXIF+直方图后端真实数据）；cycle-3 T4 infoPanel 可见
+   - 问题：亮度直方图缺失——后端 compute_histogram 返回 luminance（files.rs:433-489）但前端 drawHistogram 只画 r/g/b 三通道（HistogramView.tsx:72-76），luminance 被丢弃；预览图用 asset 协议替代规格的 tauri://localhost/image/{id}（后端无该协议，等效可用）
+- **GD-042 信息面板空态与失败态** — ✅完整(100%) 
+   - 链路：InfoPanel.tsx:86-87 未选中 → 'Select an image to view details'；:109 元数据加载失败（catch 置 metadata=null）→ 'Failed to load metadata'；:88-93 加载中 Skeleton
+   - 链路状态：通
+   - 维测：无测试
+   - 问题：无
+- **GD-043 FileEntry 结构与持久化** — ✅完整(95%) 
+   - 链路：imgcore-state/src/library.rs:9-20 FileEntry{id,path,size,mtime,rating,color_label,tags} → files_add/remove/select 后 save（files.rs:146/177/124-132）→ Persister（imgcore-state/src/persist.rs）→ main.rs:22 'imgcore-state.json' 启动 load 恢复（main.rs:31-51）+ auto_save 5s（state.rs:123-130）
+   - 链路状态：通
+   - 维测：imgcore-state/tests/persist_test.rs；files_import_test.rs
+   - 问题：持久化路径为工作目录下 'imgcore-state.json'（main.rs:22），非规格 '~/.imgcore/state.json'（开发模式硬编码当前目录，未用 app_data_dir）；规格无 tags 持久化差异（实现含 tags ✓）
+- **GD-044 空状态引导** — 🟡部分(60%) 🔗断
+   - 链路：ImageList.tsx:236-248 空库分支：📂 图标 + 'Import images to get started' + 'Click Import or drag files here'；独立组件 FilmstripEmptyState.tsx:51-61（含 Import 按钮）未接入产品
+   - 链路状态：断(UI:文案/格式列表缺失+组件未接线)
+   - 维测：FilmstripImport.test.tsx:105（仅组件单测，非产品链路）；gui-v2.spec.ts:37 'Filmstrip shows image list or empty state'
+   - 问题：规格要求 'Drop images here to import' 文案 + 支持格式列表（RAW/JPEG/PNG/TIFF/JPEG-XL/AVIF），实现无格式列表且文案不同；FilmstripEmptyState 组件为死代码（FilmstripPanel.tsx:20-33 未引用，产品空态由 ImageList 内置分支呈现）
+- **GD-045 缩略图右键菜单** — 🟡部分(45%) 
+   - 链路：ImageCard.tsx:154-207 onContextMenu → ContextMenu 组件 → filesApi.setRating / useAppStore.removeFilesById / useFilmstripStore.createGroup+addFilesToGroup → commands/files.rs files_set_rating / files_remove:169 / commands/groups.rs
+   - 链路状态：通
+   - 维测：frontend/__tests__/components/ImageCard.test.tsx:32（Remove from Library 调后端单测）；e2e 无右键菜单用例
+   - 问题：缺 Open 与 Reject 项（后端 FileEntry 无 reject 字段）；Rate 非 1-5 星子菜单而是 prompt 输入数字（ImageCard.tsx:190-205）；Add to Group 非已有分组子菜单而是 prompt 组名（171-187）；Set Tags 为 disabled 占位（206）。另有 hover 星级快捷（255-267）等效补足评星入口
+- **GD-046 分组右键菜单** — 🟡部分(60%) 
+   - 链路：GroupChips.tsx:101-139 onContextMenu → renameGroup/removeGroup → useFilmstripStore.ts:215-235 → groupsApi → commands/groups.rs
+   - 链路状态：通
+   - 维测：cycle-3-library.spec.ts T2（仅 group chips 可见性，未测右键菜单）
+   - 问题：Rename、Delete 有（按钮文案为 'Delete' 非 'Delete Group'，等效）；缺 'Add Files' 子菜单；另有额外 Color 项
+
+### 搜索筛选排序（7 条：完整5 部分1 降级1 桩0 未实现0）
+
+- **GD-026 名称搜索** — 🟡部分(85%) 
+   - 链路：FilterBar.tsx:60-65 输入 → 300ms setTimeout 防抖 → setFilter → useFilmstripStore.filterText → ImageList.tsx:91-94 path.toLowerCase().includes(q) 模糊匹配（含扩展名、不区分大小写）
+   - 链路状态：通
+   - 维测：02-file-filmstrip.spec.ts 'filmstrip filter search filters images'
+   - 问题：清除按钮（×）未实现——规格 library.md:73 要求带清除按钮；实现采用 300ms 防抖（与 library.md 一致、与 file-management.md '无防抖' 表述冲突，文档自相矛盾，实现选 300ms）
+- **GD-027 类型过滤** — ✅完整(90%) 
+   - 链路：FilterBar.tsx:77-86 下拉 All/Image/RAW → useFilmstripStore.filterType → ImageList.tsx:97-104 扩展名判定（raw: arw/cr2/cr3/nef/raf/dng/orf；image: jpg/jpeg/png/tiff/tif/webp/avif/heic/jxl）
+   - 链路状态：通
+   - 维测：无类型过滤专项 e2e
+   - 问题：实现采用 library.md 口径（All/Image/RAW），与 file-management.md（All/RAW/JPEG/Other）表述不一致——文档自相矛盾；ImageList 的 image 分支含 RAW 外的 all 格式，与 'Image' 语义一致
+- **GD-028 分组过滤芯片** — ✅完整(95%) 
+   - 链路：GroupChips.tsx:94-112 芯片（名称+file_ids.length 数量+group.color 色点）→ onClick setActiveGroup（再点取消 :98-100）→ ImageList.tsx:82-88 分组过滤
+   - 链路状态：通
+   - 维测：cycle-3-library.spec.ts:17-21 T2（groupChips/groupAdd 可见）
+   - 问题：无
+- **GD-029 过滤叠加 AND 生效** — ✅完整(95%) 
+   - 链路：ImageList.tsx:82-104 依次应用 group 过滤→filterText 搜索→filterType 类型过滤（AND 叠加），排序在过滤后 :107-123
+   - 链路状态：通
+   - 维测：02-file-filmstrip.spec.ts 搜索过滤部分覆盖；无三条件叠加专项
+   - 问题：无
+- **GD-030 排序字段与方向** — ✅完整(95%) 
+   - 链路：SortBar.tsx:25-30 字段下拉 Name/Date/Size/Type → :53-58 ArrowUp/ArrowDown 图标随方向切换 → useFilmstripStore.sortMode/sortDirection → ImageList.tsx:107-123 排序实现（name/date/rating/size/type）
+   - 链路状态：通
+   - 维测：cycle-3-library.spec.ts:12 sortBar 可见
+   - 问题：实现含 Type 字段（library.md 要求）；SortBar 的 sortMode/sortDirection 与 ImageList 的 sortBy/sortOrder 由 store 双写同步（useFilmstripStore.ts:107-119）
+- **GD-031 Sort 立即排序按钮** — ⚠️降级(60%) ⚠️
+   - 链路：FilmstripToolbar.tsx:87-90 Sort ▾ 按钮 → toggleSort：setSort(sortBy, asc↔desc) 切换方向 → ImageList 立即重排
+   - 链路状态：通(行为与规格不同)
+   - 维测：FilmstripImport.test.tsx:95（固化'Sort 按钮切换方向'行为）
+   - 问题：规格（library.md:86）为'按当前选中的排序字段立即执行一次升序排列'，实现为同字段升/降序切换（F03 有意注释'不再恒重置为升序'）——行为降级：无法从任意方向一键回到升序
+- **GD-032 分组范围优先于排序筛选** — ✅完整(95%) 
+   - 链路：ImageList.tsx:82-88 分组过滤最先应用（activeGroupId 存在时先裁出组内文件），随后才搜索/类型/排序
+   - 链路状态：通
+   - 维测：无测试
+   - 问题：无
+
+### 分组管理（5 条：完整2 部分2 降级0 桩0 未实现1）
+
+- **GD-033 创建分组** — 🟡部分(70%) 🔗断
+   - 链路：GroupChips.tsx:112 '+' 按钮 → prompt('Group name:') → createGroup → groupsApi.create → groups.rs:32-71（校验+入库+save）；多选路径：MultiSelectBar.tsx:41-56 Group 按钮自动建组+加文件
+   - 链路状态：断(UI:GroupTree 右键入口缺失)
+   - 维测：cycle-3-library.spec.ts:20 groupAdd 可见；groups_validation_test.rs 后端校验
+   - 问题：三个入口缺一：无 GroupTree 组件（file-management.md:267 规格），'GroupTree 空白处右键 New Group' 不可用；输入交互用 window.prompt() 而非规格'内联输入框 Enter 确认 Esc 取消'
+- **GD-034 分组重命名/删除/颜色** — ✅完整(90%) 
+   - 链路：GroupChips.tsx:120-139 右键菜单 Rename(prompt)/Delete(confirm)/Color(prompt hex) → renameGroup/removeGroup/setGroupColor → groups.rs:87-120/73-85/214-247；删除仅 retain 分组不动文件（library.rs:111-113）
+   - 链路状态：通
+   - 维测：groups_validation_test.rs:32-66；imgcore-state/tests/library_test.rs
+   - 问题：交互为 prompt/confirm 而非规格'内联输入框'；重命名后端未做空名校验（groups_rename 直接赋值，与 groups_create 校验不一致）
+- **GD-035 文件加入/移出分组** — 🟡部分(50%) 🔗断
+   - 链路：加入：ImageCard.tsx:172-187 右键 Add to Group → prompt → 已存在则 addFilesToGroup、不存在则 createGroup+addFilesToGroup → groups.rs:122-175；移出：后端 groups_remove_files（groups.rs:178-212）与 store.removeFilesFromGroup（useFilmstripStore.ts:255-273）存在但无 UI 调用点
+   - 链路状态：断(UI→store:Remove from Group 无入口)
+   - 维测：无测试
+   - 问题：ImageCard 右键菜单无 'Remove from Group' 项（ImageCard.tsx:165-207 仅 Remove from Library/Add to Group/Set Rating）——file-management.md:303 规格的分组视图右键移出功能缺失，后端链路空置
+- **GD-036 自动按拍摄日期分组** — ❌未实现(0%) 🔗断
+   - 链路：无实现：crates 无自动分组代码（DateTimeOriginal 仅被 files_metadata 读取返回 files.rs:411）；settings.rs 无自动分组开关；前端无日期分组 UI
+   - 链路状态：断(实现:整体缺失)
+   - 维测：无测试
+   - 问题：file-management.md:305-311 的 EXIF 拍摄日期自动分组（含 mtime 兜底、默认启用、设置开关）完全未实现
+- **GD-037 分组数据模型** — ✅完整(100%) 
+   - 链路：imgcore-state/src/library.rs:22-31 FileGroup{id, name, file_ids:HashSet, color, created_at}；一个文件可属多组（groups_add_files 插入各组的 HashSet groups.rs:154-156）；删除分组仅 retain（library.rs:111-113）不删文件
+   - 链路状态：通
+   - 维测：groups_validation_test.rs；imgcore-state/tests/library_test.rs
+   - 问题：无
+
+### 评级标签（3 条：完整2 部分1 降级0 桩0 未实现0）
+
+- **GD-038 评级与颜色标签设置** — ✅完整(95%) 
+   - 链路：悬停 5 星：ImageCard.tsx:255-267（onMouseEnter showStars）→ filesApi.setRating；右键 Set Rating：ImageCard.tsx:189-205 prompt 1-5；信息面板：RatingEditor.tsx:80-104 星级+五色标（red/yellow/green/blue/purple）→ files_set_rating（files.rs:536-571 校验 1-5）
+   - 链路状态：通
+   - 维测：后端 files_set_rating 校验（files.rs:543-547）；无 e2e 专项
+   - 问题：无
+- **GD-039 评级持久化与展示** — ✅完整(90%) 
+   - 链路：files_set_rating（files.rs:536-571）写入 FileEntry.rating/color_label + save 持久化 → files_list/metadata 返回 → ImageCard 悬停星标（:255-267）、GalleryCard 右上角星标（GalleryCard.tsx:86-88）、InfoPanel RatingEditor（:106）展示
+   - 链路状态：通
+   - 维测：metadata_histogram_test.rs:255（metadata 返回 rating/color_label）；10-backend-real state_changed 链路（main.rs:150-164）
+   - 问题：ImageCard 点击星标后本地 file.rating 不乐观更新，即时反馈依赖 state_changed→loadFiles 全量刷新（main.rs:150-164 已实装，存在约秒级延迟）
+- **GD-040 批量评级与批量分组** — 🟡部分(50%) 🔗断
+   - 链路：批量分组：MultiSelectBar.tsx:41-56 Group 按钮（prompt 组名，不存在自动创建+加全部选中文件）→ groups.ts:12-13 → groups_create/groups_add_files；批量评星：无任何入口
+   - 链路状态：断(UI:批量评星无实现)
+   - 维测：无测试
+   - 问题：interface.md:310 要求的'批量评星'完全未实现——MultiSelectBar 仅 Group/Batch 两按钮（:39-61），无评星控件；后端也无批量评星命令（files_set_rating 单文件）
+
+### 文件格式（4 条：完整2 部分2 降级0 桩0 未实现0）
+
+- **GD-047 支持的导入格式清单** — 🟡部分(70%) 🔗断
+   - 链路：files_open_dialog 过滤器（files.rs:621-627）→ add_path_to_library → CodecRegistry.read → FormatDetector.detect（format.rs:20-70）→ StdImageReader/LibRawReader（raw.rs:36-52 can_read 17 种扩展）/JpegXlReader/AvifReader/HeifReader → registry.rs:144-180 注册
+   - 链路状态：断(命令→实现:RAW 子集检测)
+   - 维测：imgcore-io/src/format.rs 单测（dng/nef/arw/raf 判据，format.rs:218-329）；raw.rs can_read 列表
+   - 问题：faq 声称的 12 种 RAW（DNG/CR2/CR3/NEF/NRW/ARW/SR2/RAF/ORF/PEF/RW2/X3F）中，魔数检测器只识别 dng/cr2/nef/arw/raf（format.rs:30-62），对话框过滤器只含 raw/arw/cr2/dng（files.rs:624）——CR3/NRW/ORF/RW2/PEF/SR2/X3F 无法从文件选择器导入、拖放后 detect 返回 None 也无 reader；CR3（佳能新机型）缺失影响明显
+- **GD-048 支持的导出格式清单** — 🟡部分(85%) 
+   - 链路：SettingsDialog.tsx:426-431 格式下拉 → defaultOutputFormat → settings.rs:30 → 批处理/导出走 registry.write_with_params → StdImageWriter（jpeg/png/tiff/webp/bmp，standard.rs:38-64）/JpegXlWriter（jxl）/AvifWriter（avif）/HeifWriter（heic,heif）
+   - 链路状态：通
+   - 维测：imgcore-io/tests/codec_roundtrip.rs（编解码往返）
+   - 问题：后端 7 种格式全支持，但设置对话框下拉仅 6 项，缺 WebP（SettingsDialog.tsx:426-431）；heif writer 同时注册 heic 扩展，对话框过滤器有 heif 无 heic
+- **GD-049 RAW 依赖 libraw** — ✅完整(90%) 
+   - 链路：imgcore-io/Cargo.toml:9,28 raw feature=libraw-rs → LibRawReader.read（raw.rs:60-160）→ 失败经 ThumbnailResponse.error（files.rs:257-264）→ 前端占位（ImageCard Skeleton + thumbnailFailures 退避，useFilmstripStore.ts:153-166）
+   - 链路状态：通
+   - 维测：faq.md 编译失败/灰色占位场景描述；imgcore-thumb generate.rs 单测
+   - 问题：libraw-rs 为编译期链接依赖，未安装时构建失败（faq 症状一致）；运行期版本过旧 → 解码失败走缩略图 error 路径。差异：文档说'导入失败'，实际 files_add 只校验路径存在，失败发生在缩略图/渲染期而非导入期
+- **GD-050 EXIF 用途** — ✅完整(85%) 
+   - 链路：read_exif_summary/read_image_info（exif.rs:170-269）→ files.rs:372-402 组装 → InfoPanel.tsx:100 → ExifView.tsx:47-80 显示；read_orientation（exif.rs:33）→ thumbnails_for_ids（files.rs:248-250）→ apply_orientation（generate.rs:170-191）；build_exif_block（exif.rs:333）→ standard.rs:111,134,204 / heif.rs:137
+   - 链路状态：通
+   - 维测：exif.rs 单测（exif_block_roundtrip_through_kamadak, exif.rs:407）
+   - 问题：JXL/AVIF writer 签名用 `_meta` 忽略元数据（writers/jxl.rs:26, writers/avif.rs:41），导出这两种格式时不保留版权/EXIF；WebP 走 StdImageWriter 是否保留待核（standard.rs 主路径有 block）
+
+### 缩略图（11 条：完整2 部分4 降级3 桩0 未实现2）
+
+- **BE-115 四尺寸缩略图体系** — ⚠️降级(60%) ⚠️
+   - 链路：命令层 files_thumbnails(commands/files.rs:284-304, size tiny/small/medium/large) → thumbnails_for_ids(files.rs:221-267) → ThumbnailGenerator.get_or_generate_file(thumb/generate.rs:52-75) → 前端 useFilmstripStore.loadThumbnails(frontend/src/stores/useFilmstripStore.ts:143) → filesApi.thumbnails(api/files.ts)
+   - 链路状态：通
+   - 维测：crates/imgcore-tui/tests/thumbnails_test.rs:69 thumbnails_return_contract_shape；frontend/e2e/specs/02-file-filmstrip.spec.ts:14；frontend/__tests__/stores.test.tsx
+   - 问题：降级点：①ThumbnailSize 实际 16/64/256/1024(size.rs:23-30)，规格 120/240/480/960（thumb.md）；②ThumbFormat 仅 Jpeg 质量 85(generate.rs:147)，无 RawRgba/WebP 变体；③命令层四尺寸命名 tiny/small/medium/large 与规格一致
+- **BE-116 L1 内存 LRU 缓存** — 🟡部分(70%) 
+   - 链路：ThumbnailCache(crates/imgcore-thumb/src/cache.rs:13-101)：字节预算 AtomicUsize + LruCache 逐出(cache.rs:60-65) → 默认 100MB(state.rs:69) → 设置接线 settings.thumbnail_cache_mb(imgcore-state/src/settings.rs:28,151) → ThumbnailGenerator.set_cache_budget_mb(generate.rs:23-26)
+   - 链路状态：通
+   - 维测：thumb_test.rs:7 test_cache_put_get；thumb_concurrent_test.rs:8；frontend/src/components/settings/SettingsDialog.tsx（thumbnailCacheMb 设置项）
+   - 问题：①默认预算 100MB 而非规格 500MB（可设置，差异小）；②热(5s)/温(5-60s)/冷条目生命周期分级完全未实现，只有纯 LRU+字节预算；③规格'内存不足按 LRU 淘汰'达成
+- **BE-117 L2 磁盘缓存** — 🟡部分(50%) 
+   - 链路：缓存目录 thumb_cache/(commands/files.rs:303) → thumb_{uuid}_{size}.jpg(generate.rs:61) → 命中短路跳过解码(generate.rs:63-65) → tmp 唯一后缀+原子 rename 防并发半截文件(generate.rs:142-150)
+   - 链路状态：通
+   - 维测：imgcore-thumb/tests/thumb_disk_test.rs（5 个测试：命中/生成/重生成）；thumbnails_test.rs:217 thumbnails_creates_cache_dir
+   - 问题：与规格差异：①无 SHA-256 前 4 字符两级目录，文件平铺 thumb_{file_id}_{size}.jpg；②无 cache_index.json 索引；③无文件锁（规格'文件锁防多进程并发写入'）——仅有进程内 tmp 后缀+rename 原子性，多进程并发仍可能重复生成；④无磁盘缓存容量上限 10GB 管理
+- **BE-118 EXIF 方向处理** — ✅完整(90%) 
+   - 链路：命令层读取真实 EXIF 方向 files.rs thumbnails_for_ids(read_orientation, files.rs:245-248) → ThumbnailGenerator.generate 调 apply_orientation(thumb/generate.rs:85-86) → 8 种方向变换(generate.rs:170-191)；Orientation 枚举 8 值(imgcore-buffer/src/orientation.rs:8-24)
+   - 链路状态：通
+   - 维测：thumbnails_test.rs:158 thumbnails_apply_exif_orientation_end_to_end；generate.rs:201-233 单测（Identity/Rotate90/180/270 尺寸断言）；thumb_test.rs:34,40 默认值
+   - 问题：Transpose/Transverse(标签5/7)无单独单测（仅代码路径实现，端到端测试用 Rotate90 类 fixture）；其余方向处理真实
+- **BE-119 三级生成策略** — ⚠️降级(40%) ⚠️
+   - 链路：生成路径 get_or_generate → generate(thumb/generate.rs:78-105)：image::ImageReader 全尺寸解码(decode_image, generate.rs:112-118) → apply_orientation → img.resize(target,target,FilterType::Triangle)(generate.rs:89) → f32 转换
+   - 链路状态：通(降级)
+   - 维测：imgcore-thumb/tests/thumb_test.rs；thumb_disk_test.rs
+   - 问题：三级策略仅实现第三级的简化版：①无嵌入式缩略图提取（thumb.md 第一级）；②无 decoder.decode_resized 定向降采样（第二级），image 0.25 无 set_scale API（generate.rs:109-111 注释自述）；③缩放用 Triangle 而非规格 Lanczos3；④全尺寸解码需 spawn_blocking 包裹（files.rs 已包裹）
+- **BE-120 请求去重与合并** — ❌未实现(10%) 🔗断
+   - 链路：无 pending 去重表。请求路径 thumbnails_for_ids(files.rs:221-267) 逐文件直接调 get_or_generate_file(generate.rs:52-75)；唯一防重复机制是磁盘缓存 out_path.exists() 短路(generate.rs:63)+tmp 原子 rename
+   - 链路状态：断(实现:pending 合并表不存在)
+   - 维测：thumb_concurrent_test.rs:8 test_concurrent_cache_access 仅测 LRU 并发 put 线程安全，非请求去重
+   - 问题：规格'pending 表合并同 key 并发请求，同文件 10 次并发仅 1 次生成'完全未实现——并发同文件 10 次请求会 10 次全尺寸解码（磁盘缓存短路在顺序场景才有效）
+- **BE-121 可见性优先级调度** — ❌未实现(0%) 🔗断
+   - 链路：无实现。thumb.md 规格 High/Normal/Low 三级可见性优先级调度；thumbnails_for_ids(files.rs:221-267) 对所有请求一视同仁顺序生成
+   - 链路状态：断(实现:优先级调度不存在)
+   - 维测：无测试
+   - 问题：可见性优先级调度完全缺失；前端 filmstrip 请求 medium 尺寸单一档位(useFilmstripStore.ts:121 thumbnailSize:'medium')，无屏幕内/邻近/远处分级
+- **BE-122 缓存失效策略** — 🟡部分(30%) 
+   - 链路：主动失效：files_remove 调 thumb_cache.invalidate(file_id)(commands/files.rs:159, cache.rs:77-87)；被动失效无；CacheStats 无
+   - 链路状态：通(部分)
+   - 维测：thumb_test.rs:17 test_cache_invalidate；imgcore-tui/tests/files_import_test.rs
+   - 问题：①无 invalidate_prefix（目录重命名/批量）与 invalidate_all；②无被动失效（读取时校验源文件 mtime+size，热条目 5s 跳过）——磁盘缓存命中后永不校验源文件变化；③CacheStats/命中率无（docs/api/commands.md:682 自述 cache_hit_ratio 恒为 0 如实上报）
+- **GD-051 缩略图四级尺寸与缓存** — ⚠️降级(80%) ⚠️
+   - 链路：thumbnails_for_ids（files.rs:221-280）→ ThumbnailGenerator.get_or_generate_file（generate.rs:52-75，磁盘命中→内存命中→解码生成）→ ThumbnailCache LRU 字节预算（cache.rs:46-67）→ ThumbnailSize 16/64/256/1024（size.rs:23-30）→ 预算默认 100MB（state.rs:69，settings.thumbnail_cache_mb 接线 state.rs:116-118）
+   - 链路状态：通
+   - 维测：imgcore-thumb/src/generate.rs 单测（test_get_or_generate_cache_hit_returns_cached:236）
+   - 问题：'四尺寸独立淘汰'未实现——单一 LRU 共享字节预算逐出（cache.rs:60-65），非每尺寸独立淘汰；'应用关闭后清空'仅对内存缓存成立（进程退出自然释放），磁盘 thumb_cache 目录（files.rs:303）不清理
+- **GD-052 缩略图 EXIF 旋转** — ✅完整(90%) 
+   - 链路：files.rs:248-250 读真实 EXIF 方向（read_orientation）→ MetaDataBag.orientation → generate.rs:84-86 → apply_orientation（generate.rs:170-191，8 方向全覆盖）
+   - 链路状态：通
+   - 维测：imgcore-thumb/src/generate.rs test_orientation_rot90/rot180/rot270（214-233）；files.rs 审计 F21 注释
+   - 问题：无
+- **GD-053 缩略图生成失败状态** — 🟡部分(50%) 
+   - 链路：缩略图失败 → ThumbnailResponse.error（files.rs:257-264）→ useFilmstripStore.loadThumbnails 失败计数（163-166）→ ImageList 30s 自动重试+退避（ImageList.tsx:164-186）→ img onError → removeThumbnailEntry 重置重拉（ImageCard.tsx:228-233）
+   - 链路状态：通
+   - 维测：无专门测试
+   - 问题：缺文档承诺的'破损图标覆盖层'与'点击重试按钮'（faq.md:136 描述）；实现为 Skeleton 占位 + 定时自动重试（连续失败达 MAX_THUMBNAIL_AUTO_RETRIES 后停止），等效降级但交互入口不同
+
+### 管线编辑（27 条：完整9 部分13 降级0 桩0 未实现5）
+
+- **GD-054 DAG 执行原则** — 🟡部分(85%) 
+   - 链路：render_pipeline_for_file（pipeline.rs:108-170）→ build_graph_from_persisted（execution.rs:68-142）→ execute_built_graph（execution.rs:279-300）→ execute_layer_parallel rayon 层内并行（parallel.rs:27-130，topo_layers 分层）→ 图内输出缓存（parallel.rs:114）→ 库层级联失效 invalidate_downstream（imgcore-dag/src/invalidation.rs:8，scheduler.rs:142）
+   - 链路状态：通
+   - 维测：imgcore-tasks/tests/parallel_test.rs、port_routing_test.rs、cancel_threading_test.rs；imgcore-dag scheduler 单测
+   - 问题：拓扑顺序、层内并行、图内缓存真实成立；但'参数变化仅本节点及下游级联失效'的跨执行缓存不成立——每次渲染都从 PersistedGraph 重建全新 Graph 全量执行（execution.rs:68），缓存/级联失效仅存在于 imgcore-dag 库层（scheduler.set_param），tui 交互路径未使用
+- **GD-055 画布缩放与平移** — 🟡部分(80%) 
+   - 链路：ReactFlow 画布（PipelineEditor.tsx:277-312）：minZoom 0.1/maxZoom 4（292-293）、Background 点状网格 gap=gridSize（301-303）、snapToGrid（298-299）、fitView；工具栏 🔍±/Fit（PipelineToolbar.tsx:172-180）→ imgcore:zoom-* 事件（PipelineEditor.tsx:157-171）
+   - 链路状态：通
+   - 维测：无画布交互 e2e
+   - 问题：滚轮缩放（Ctrl+滚轮同效，ReactFlow 默认 zoomActivationKeyCode）、0.1-4 倍、点状网格、节点拖边缘自动滚动（ReactFlow 内置）成立；'中键拖拽平移'未配置（默认左键拖空白平移等效）、'Shift+滚轮水平滚动'未配置（Shift 被 ReactFlow 用作框选键）
+- **GD-056 MiniMap 缩略导航** — 🟡部分(60%) 
+   - 链路：PipelineEditor.tsx:305-311 MiniMap（130x80 右下角，pannable/zoomable）
+   - 链路状态：通
+   - 维测：无测试
+   - 问题：MiniMap 显示与点击/拖拽定位（ReactFlow 内置）成立；'可开关'未实现——无开关 UI 也无 settings 项，常驻显示
+- **GD-057 节点视觉结构** — 🟡部分(70%) 
+   - 链路：DagNode.tsx:99-151：矩形卡片+左圆输入 Handle(id=input,绿)/右圆输出 Handle(id=output,蓝)（106-117,139-150）+ 顶部 iconDot+名称（119-123）+ StatusDot（126-131）→ 状态颜色表 idle/computing/done/error（83-88）
+   - 链路状态：通
+   - 维测：03-pipeline.spec.ts:23（select node shows parameter panel）
+   - 问题：缺节点标题区启用开关（开关仅在 ParameterPanel PluginHeader.tsx:34-50）、缺参数摘要区；StatusDot 在右下角（文档右上角），状态集为 idle/computing/done/error（文档 idle/dirty/computing/ok/error，无 dirty/ok 命名）；禁用心显示 opacity 0.4（DagNode.tsx:33,101）
+- **GD-058 管线状态指示** — ✅完整(90%) 
+   - 链路：usePipelineStore.pipelineState（onPreviewUpdated 593-613 驱动）→ PipelineToolbar.tsx:182-183 渲染 Computing…/Error；StatusBar.tsx:127-129 同步显示状态文本
+   - 链路状态：通
+   - 维测：无专门 e2e 断言 Computing 文本（10-backend-real.spec.ts 有状态相关断言）
+   - 问题：工具栏右侧状态指示成立；'Error' 只在 pipelineState=error 时显示，无错误详情提示
+- **GD-059 拖拽添加节点** — ✅完整(95%) 
+   - 链路：PluginCard.tsx:56-62 HTML5 dragstart（application/plugin）→ PipelineEditor onDragOver/onDrop（234-264）→ screenToFlowPosition 坐标转换（243-246）→ addOpNode → pipelineApi.addNode → pipeline_add_node（pipeline.rs:380）；虚线高亮+ 'Drop a plugin here'（PipelineEditor.tsx:40-57,274-275）
+   - 链路状态：通
+   - 维测：03-pipeline.spec.ts:15 'drop plugin on DAG canvas creates node'
+   - 问题：无
+- **GD-060 双击添加节点** — ❌未实现(0%) 🔗断
+   - 链路：无实现——画布无 onDoubleClick、无算子选择菜单（PipelineEditor 仅 onNodeClick/onDrop）
+   - 链路状态：断(事件→UI:无双击处理)
+   - 维测：无测试
+   - 问题：完全缺失；唯一接近的是 PluginBrowser 单击选中（PluginCard.tsx:70），无法在画布添加节点
+- **GD-061 连线操作** — 🟡部分(60%) 
+   - 链路：ReactFlow 默认连线：输出 Handle 拖到输入 Handle → onConnect（PipelineEditor.tsx:199-210）→ connectNodes → pipeline_connect_nodes（pipeline.rs:503）
+   - 链路状态：通
+   - 维测：03-pipeline.spec.ts:45 'connect two nodes creates edge (backend DAG)'
+   - 问题：拖出/释放连线成立；'悬停端口放大 1.5 倍'、'端口名 tooltip'、'有效目标端口高亮蓝色'均未实现（DagNode.tsx Handle 为静态样式，无 hover 规则）
+- **GD-062 连接规则约束** — 🟡部分(75%) 
+   - 链路：onConnect（PipelineEditor.tsx:199-210）→ connectNodes → pipeline_connect_nodes（pipeline.rs:503-581）：端口名校验 validate_edge_ports（pipeline.rs:60-88）+ Kahn 环检测 would_create_cycle（pipeline.rs:551）
+   - 链路状态：通
+   - 维测：pipeline.rs 单测 connect_ports_validation:1136、validate_rejects_cycle_graph:1213
+   - 问题：无环 ✓、禁止自连接 ✓（自环被环检测拒绝）、类型兼容 ✓（无类型字段，图像端口互兼容；validate_edge_ports 仅校验端口名存在性）；'端口唯一（占用端口连接替换原连接）'未实现——duplicate_edge 只拒绝 src+dst+port 完全相同的重复边（pipeline.rs:529-536），同目标端口连第二条边不会被替换而是叠加
+- **GD-063 无效连接视觉反馈** — ❌未实现(0%) 🔗断
+   - 链路：无实现——ReactFlow 未配置 isValidConnection（所有连接候选均'有效'），无 not-allowed 光标、无目标端口变红；无效连接（环）由后端在松手后返回 cycle_detected 错误 + toast
+   - 链路状态：断(事件→UI:无无效连接视觉)
+   - 维测：无测试
+   - 问题：完全缺失（拖拽过程中无前端校验与视觉反馈，错误只在提交后出现）
+- **GD-064 边选中删除与重连** — 🟡部分(70%) 
+   - 链路：单击边选中（ReactFlow selected → DagEdge opacity 1，DagEdge.tsx:37）→ deleteKeyCode='Delete'（PipelineEditor.tsx:295）→ handleEdgesChange remove → disconnectNodes（PipelineEditor.tsx:187-197）→ pipeline_disconnect_nodes（pipeline.rs:584）
+   - 链路状态：通
+   - 维测：03-pipeline.spec.ts:37（delete node，非边删除）
+   - 问题：Delete 删除成立；'重连'依赖 ReactFlow 默认 edgesReconnectable + remove/connect 事件组合，无显式 onReconnect 处理（拖一端到新端口会先 remove 旧边再 onConnect，产生两次 undo 记录）；'变蓝高亮选中'仅为不透明度变化（正常态已是半透明蓝）
+- **GD-065 边状态视觉反馈** — 🟡部分(60%) 
+   - 链路：DagEdge.tsx:5-40：edgePath 半透明蓝 strokeWidth 2.5 opacity 0.55 + computingPath dash 动画（13-22，pipelineState=computing 时全部边标 computing，PipelineEditor.tsx:100-111,135-146）
+   - 链路状态：通
+   - 维测：无测试
+   - 问题：计算中流动动画 ✓；'正常灰色'未实现（正常为半透明蓝）；'选中蓝色 2px'未实现（选中仅 opacity 1，无 2px 加粗）；'无效连接目标端口变红'未实现（同 GD-063）
+- **GD-066 节点选中与多选** — 🟡部分(75%) 
+   - 链路：单击选中 onNodeClick→selectNode（PipelineEditor.tsx:212-217）；Ctrl+单击多选 multiSelectionKeyCode='Control'（296）；空白拖拽框选（ReactFlow 默认）；Ctrl+A → App.tsx:143-150 派发 imgcore:select-all-nodes → PipelineEditor.tsx:149-155 全选
+   - 链路状态：通
+   - 维测：03-pipeline.spec.ts:23（select node shows parameter panel）
+   - 问题：'Shift+单击范围选择'未实现（ReactFlow 的 Shift 为框选键，范围选择仅存在于图库 ImageCard selectRange）；多选时 ParameterPanel 显示空状态'Select a node...'（ParameterPanel.tsx:108-110），无文档承诺的 'N nodes selected'
+- **GD-067 节点移动与网格吸附** — ✅完整(90%) 
+   - 链路：ReactFlow 拖拽（整卡可拖，onNodeDragStart/Stop 188-232）→ moveNode（usePipelineStore.ts:581-590 带 undo）→ snapToGrid+snapGrid=[20,20]（PipelineEditor.tsx:298-299，默认 gridSize=20 settings.ts:66）
+   - 链路状态：通
+   - 维测：无专门测试
+   - 问题：20px 吸附、多选整体移动成立；差异：文档说'拖拽节点标题区移动'，实现为整卡可拖（等效增强）；gridSize 可由设置调整（settings.ts:66 默认 20）
+- **GD-068 节点复制与重复** — 🟡部分(80%) 
+   - 链路：工具栏 Copy 按钮（PipelineToolbar.tsx:128-135）→ copyNode → pipelineApi.copyNode → pipeline_copy_node（pipeline.rs:682-704）→ clipboard 存储（usePipelineStore.ts:405-413）；Duplicate 按钮 + Ctrl+D（PipelineToolbar.tsx:136-143、App.tsx:152-156）→ duplicateNode offset {x:100,y:100}（PipelineToolbar.tsx:73）→ pipeline_duplicate_node（pipeline.rs:706-744）
+   - 链路状态：通
+   - 维测：无专门测试
+   - 问题：重复（偏移 100,100 同参数）完整 ✓；复制仅存 clipboard 无粘贴消费方（clipboard 在 store 中无任何读取点），Ctrl+C 键未绑定（仅有 title 提示），'复制到剪贴板'半成品
+- **GD-069 删除节点连带删边** — 🟡部分(85%) 
+   - 链路：Delete 键（App.tsx:188-198）+ 工具栏 ✕ Delete（PipelineToolbar.tsx:120-127）→ removeNode（usePipelineStore.ts:202-210：pushUndo + 过滤节点与 src/target 边）→ pipeline_remove_node（pipeline.rs:412）→ Ctrl+Z 恢复（undo 栈快照）
+   - 链路状态：通
+   - 维测：03-pipeline.spec.ts:37 'delete node removes it from canvas'；e2e 10-backend-real 撤销相关断言
+   - 问题：Delete 键/工具栏删除+连带删边+可撤销 ✓；'右键删除'未实现（DagNode 无 onContextMenu）
+- **GD-070 节点启用/禁用** — ✅完整(85%) 
+   - 链路：ParameterPanel PluginHeader Switch（ParameterPanel.tsx:129-136 → PluginHeader.tsx:34-50）→ toggleNode → pipelineApi.toggleNode → pipeline_toggle_node（pipeline.rs:473-500）；禁用心 40% 半透明（DagNode.tsx:33,101）；执行跳过：build_graph_from_persisted enabled 过滤（execution.rs:78-82）
+   - 链路状态：通
+   - 维测：无专门测试（e2e 04-params 有参数相关）
+   - 问题：Switch 开关、半透明、执行跳过、参数保留恢复均成立；'直通模式'未实现——disabled 节点被删除且其边丢弃（execution.rs:149），不产生旁路直通输出，其下游若无其他输入将无数据；节点标题区无开关（同 GD-057）
+- **GD-071 撤销/重做** — 🟡部分(85%) 
+   - 链路：Ctrl+Z/Ctrl+Shift+Z（App.tsx:140-141）+ 工具栏 Undo/Redo（PipelineToolbar.tsx:114-119）→ usePipelineStore.undo/redo（251-294：栈快照恢复 + setGraph 同步后端）→ pushUndo 50 步上限（248）；各变更动作前置 pushUndo（addNode 190/removeNode 203/updateNodeParams 212/connectNodes 447/disconnectNodes 471/moveNode 584/toggleNode 428/duplicateNode 416）
+   - 链路状态：通
+   - 维测：03-pipeline.spec.ts:82 'undo removes node, redo restores it (B5 pushUndo wired)'
+   - 问题：50 步上限与 develop.md 一致（pipeline-editing.md '深度不限'与此矛盾）；'导入'不可撤销（loadGraph/loadPipeline 无 pushUndo，306-373）；'不同照片历史独立'不成立——管线为全局 active_pipeline、undo 栈单一份，切换照片不重置
+- **GD-072 撤销线性历史** — ✅完整(90%) 
+   - 链路：pushUndo 在入栈时清空 redoStack（usePipelineStore.ts:249）→ 撤销后新操作使重做失效
+   - 链路状态：通
+   - 维测：无专门测试（03-pipeline.spec.ts:82 仅测 undo/redo 往返）
+   - 问题：线性历史语义正确；undo/redo 中间各 push 一次 setGraph 同步（264-268），重做栈清空时机在 pushUndo 内一致
+- **GD-073 自动布局** — ❌未实现(0%) 🔗断
+   - 链路：无实现——工具栏无自动布局按钮；Ctrl+L 为显式 TODO 占位（App.tsx:157-160 '尚未实现（文档规定，待布局算法接线）'）
+   - 链路状态：断(命令→实现:无布局算法)
+   - 维测：无测试
+   - 问题：完全缺失（拓扑分层 topo_layers 存在于 imgcore-dag/topology.rs，但无前端布局算法接线）
+- **GD-074 导出/导入 JSON 模板** — ❌未实现(0%) 🔗断
+   - 链路：无实现——无导出/导入 JSON 按钮、无对应命令；'Save as preset/Load preset'（PipelineToolbar.tsx:144-166）为后端管线库（pipeline_save/pipeline_load → state.presets），非 JSON 模板文件
+   - 链路状态：断(UI→store:无入口)
+   - 维测：无测试
+   - 问题：完全缺失；preset 保存/加载走 prompt 输入名称/ID（PipelineToolbar.tsx:85-103），与 JSON 模板文件导出/导入语义不同
+- **GD-075 保存管线与 dirty 状态** — ✅完整(90%) 
+   - 链路：Ctrl+S（App.tsx:139）+ 工具栏 Save（PipelineToolbar.tsx:144-150）→ saveGraph（usePipelineStore.ts:321-341：toPersistedGraph → pipelineApi.setGraph → markClean）→ pipeline_set_graph（pipeline.rs:284）→ markDirty/markClean 驱动 Unsaved 指示（PipelineToolbar.tsx:184-192）
+   - 链路状态：通
+   - 维测：无专门 e2e（10-backend-real.spec.ts 有保存/持久化相关）
+   - 问题：保存成功清 dirty ✓、失败 throw + toast ✓；'检查后端连接与磁盘空间'仅为文档故障排查指引，无自动化检查
+- **GD-076 Validate 校验** — ✅完整(90%) 
+   - 链路：工具栏 ✓ Validate（PipelineToolbar.tsx:168-170）→ validate() → pipelineApi.validate → pipeline_validate（pipeline.rs:952-967）→ validate_pipeline_core（pipeline.rs:873-949：空图警告/边端点存在性/Kahn 环检测/op_id 注册表存在性）
+   - 链路状态：通
+   - 维测：09-degradation.spec.ts:111 'pipeline validation reports empty graph warning'；pipeline.rs 单测 validate_rejects_cycle_graph:1213、validate_rejects_unknown_op_id:1244
+   - 问题：校验能力完整；'端口类型'校验未包含（validate_edge_ports 仅在连接时校验端口名存在性，validate 不含端口校验）
+- **GD-077 分支与合并并行** — ✅完整(85%) 
+   - 链路：PersistedEdge 多边（多下游/多上游）→ build_graph_from_persisted（execution.rs）→ execute_layer_parallel 按 topo_layers 分层 rayon par_iter 并行（parallel.rs:27-130）→ 多输入按 dst_port 路由（parallel.rs:65-84 + port_routing_test）
+   - 链路状态：通
+   - 维测：imgcore-tasks/tests/parallel_test.rs、port_routing_test.rs（多输入端口路由）、cancel_threading_test.rs
+   - 问题：分支/合并拓扑与层内并行真实成立（交互渲染路径 render_pipeline_for_file 即走此链）；'充分利用多核'受 rayòn 线程池默认配置，无显式核数调优
+- **GD-078 管线状态栏信息** — 🟡部分(25%) 🔗断
+   - 链路：pipeline_status（pipeline.rs:997-1015）返回 node_count/edge_count/execution_time_ms（elapsed_ms 983-994）→ 前端 usePipelineStore.getStatus（560-567）→ 无 UI 消费点（StatusBar.tsx:100-129 仅显示状态文本，无节点数/边数/执行时间）
+   - 链路状态：断(实现→UI:getStatus 无调用点)
+   - 维测：无测试
+   - 问题：后端数据完整但前端画布底部无 PipelineStatus 栏——DevelopView.tsx/PipelineEditor 均无节点数/边数/执行时间显示，功能整体缺失于 UI 层
+- **GD-079 管线规模建议** — ✅完整(100%) 
+   - 链路：文档性指南条目（pipeline-editing.md：单管线建议不超过 20 节点），无代码实现要求
+   - 链路状态：通
+   - 维测：无测试
+   - 问题：纯文档建议；无 UI 或后端对节点数做提示/限制，判定按'文档规格即交付物'计 complete
+- **GD-080 参数聚焦时画布锁定** — ❌未实现(0%) 🔗断
+   - 链路：docs/guide/pipeline-editing.md:452-457（故障排除描述）→ 无实现：PipelineEditor.tsx:277-312 无焦点跟踪/拖拽锁；DagNode.tsx 无锁定态
+   - 链路状态：断(实现:无)
+   - 维测：无测试
+   - 问题：该规格仅存在于文档故障排除节。前端无任何‘参数输入聚焦时禁止节点拖拽’逻辑——ReactFlow 节点在参数输入框聚焦时仍可拖拽；点击画布空白取消焦点也无实现
+
+### 参数面板（10 条：完整3 部分3 降级2 桩0 未实现2）
+
+- **GD-081 未选中节点占位** — ✅完整(95%) 
+   - 链路：ParameterPanel.tsx:99-113 空态渲染(data-testid=params-empty) → usePipelineStore.selectedNodeId:227
+   - 链路状态：通
+   - 维测：frontend/e2e/specs/04-params.spec.ts:35-45 'no node selected shows empty state'
+   - 问题：文案为 'Select a node in the pipeline to edit its parameters'，与规格 'Select a node to edit' 为同义变体，行为一致
+- **GD-082 14 种 Widget 控件体系** — ⚠️降级(40%) ⚠️
+   - 链路：operators_schema(mod_utils.rs:32 仅产出 Slider/Number/Bool/Enum/Text/Curve 六种) → usePluginStore.convertOperatorSchemaToParamSchemas:207-233 → schemaToWidget.ts:17-47 inferWidgetType → ParamRow.tsx:108-192 分发 → widgets/(Slider/Number/Enum/Bool/Curve/Text 六个组件)
+   - 链路状态：通(降级:14 种规格仅 6 种实现)
+   - 维测：frontend/__tests__/widgets.test.tsx（Slider/Bool/Enum 基础渲染）
+   - 问题：规格列 14 种 Widget，实际仅 6 种：Color 经 F04 审计后回退 TextWidget（ParamRow.tsx:184-191、usePluginStore.ts:186 注释），Point/Size/Path/Lensfun/Rectangle/Brush/MaskHls 全部无实现
+- **GD-083 参数实时更新防抖** — 🟡部分(55%) 
+   - 链路：ParamRow onChange → ParameterPanel.tsx:142-152 → updateNodeParams+setNodeParams → usePipelineStore.ts:503-524 逐节点 50ms 尾部防抖 → pipelineApi.setParams → triggerPreview:164-171 → preview_request
+   - 链路状态：通(简化:单级 50ms，无 300ms 终刷阶段)
+   - 维测：frontend/e2e/specs/10-backend-real.spec.ts:85-127 FP2 参数 IPC 证据；无防抖时序测试
+   - 问题：实现为单级 50ms 尾部防抖（最后一次变更后 50ms 提交），无‘拖动中 50ms 同步+停止后 300ms 终刷’两级策略；设置项 smart_debounce_ms（SettingsDialog.tsx:173-183 滑块 0-1000ms）仅写 settings，未被 usePipelineStore 硬编码的 50ms 消费——设置不生效
+- **GD-084 分控件类型防抖差异** — ⚠️降级(20%) ⚠️
+   - 链路：所有控件统一走 ControlPanel.handleParamChange:87-95 → onParamChange → setNodeParams 的同一 50ms 防抖（usePipelineStore.ts:503-524）
+   - 链路状态：通(降级:无分类型差异)
+   - 维测：无测试
+   - 问题：滑块/曲线/颜色 50+300ms、数字/路径即时、下拉/开关 100ms 的分控件防抖差异全部未实现：NumberWidget 每次击键 onChange（NumberWidget.tsx:65）仍被 50ms 防抖合并；Enum/Bool 同样 50ms
+- **GD-085 参数复位** — 🟡部分(40%) 🔗断
+   - 链路：覆盖模式 Reset 按钮 → ParameterPanel.tsx:80-95 handleResetOverrides 逐参数恢复 originalValue+clearOverrides；双击滑块复位/右键 Reset/OverrideDot 点击无实现
+   - 链路状态：断(实现:部分)
+   - 维测：frontend/e2e/specs/05-plugin-override.spec.ts:40-60 覆盖点显示/隔离；无复位测试
+   - 问题：双击滑块复位：SliderWidget.tsx:49-72 无 onDoubleClick；右键 Reset：ParamRow.tsx 无 onContextMenu；OverrideDot.tsx:28-38 为静态 span 无 onClick。仅覆盖模式的 Reset/Apply 按钮（ParameterPanel.tsx:155-174）真实可用
+- **GD-086 参数行右键菜单** — ❌未实现(0%) 🔗断
+   - 链路：无实现：ParamRow.tsx 无 onContextMenu 处理
+   - 链路状态：断(实现:无)
+   - 维测：无测试
+   - 问题：全库 onContextMenu 仅存在于 ImageCard.tsx:218 与 GroupChips.tsx:101（非参数行）；参数行右键菜单（复位/复制/粘贴）不存在
+- **GD-087 参数分组折叠** — ✅完整(90%) 
+   - 链路：ControlPanel.tsx:61-70 按 schema.group 分组（默认 'General'）→ ParamSection.tsx:36-44 FluentUI Accordion 折叠/展开 → ParamRow 标签+控件
+   - 链路状态：通
+   - 维测：frontend/e2e/specs/04-params.spec.ts:15,25 param-row 计数断言；无折叠交互测试
+   - 问题：Accordion 默认全展开（defaultOpen=true），分组内为标签+控件行，符合规格
+- **GD-088 覆盖模式参数语义** — ✅完整(90%) 
+   - 链路：覆盖模式:ControlPanel.tsx:87-95 编辑即创建覆盖(setOverride 存 originalValue) → Reset 恢复原值 ParameterPanel.tsx:80-95；正常模式:setNodeParams → pipeline_set_params(pipeline.rs:613-644 校验+落盘) 实时持久化
+   - 链路状态：通
+   - 维测：frontend/e2e/specs/05-plugin-override.spec.ts:40-85 覆盖创建/图像间隔离；09-degradation.spec.ts:88 override 不泄漏
+   - 问题：ContextBar.tsx:76-85 仅一个 Override 开关，规格的 4 层覆盖层级上下文按钮未实现（接口.md:240-241 层级切换缺失），但 Reset/Apply 语义真实
+- **GD-089 Slider 精细调节** — 🟡部分(45%) 
+   - 链路：SliderWidget.tsx:49-72 FluentUI Slider 拖拽 + 右侧 Number Input 直接输入
+   - 链路状态：通(简化:无 Shift 精细/双击复位)
+   - 维测：frontend/__tests__/widgets.test.tsx:16-44 SliderWidget 渲染与 onChange
+   - 问题：Shift+精细调节、双击复位未实现（无 onDoubleClick/onKeyDown）
+- **GD-090 AuxView 辅助视图** — ❌未实现(0%) 🔗断
+   - 链路：无实现：components/panel/ 下无 AuxView 组件
+   - 链路状态：断(实现:无)
+   - 维测：无测试
+   - 问题：规格‘参数面板底部辅助视图（曲线/HSL/直方图）’无任何实现；曲线编辑仅在 CurveWidget 行内
+
+### 预览（21 条：完整5 部分7 降级1 桩0 未实现8）
+
+- **GD-091 预览状态矩阵** — 🟡部分(60%) 
+   - 链路：PreviewView.tsx:289-308 无图像'Select an image to preview' → previewState 推导:260-272 → PreviewImage.tsx:63-70 loading 脉冲 spinner+'Computing preview...'、72-78 error 'Preview failed'（无重试按钮）
+   - 链路状态：通(简化:无重试按钮/左上角 StatusDot)
+   - 维测：frontend/e2e/specs/07-results.spec.ts:19-33 before/after 与 preview-canvas 可见性；01-app.spec.ts:8 develop 空态
+   - 问题：加载中为居中 spinner+文字而非‘左上角 StatusDot spin+Processing...’；失败态仅 'Preview failed' 文字，规格要求的重试按钮缺失
+- **GD-092 预览缩放预设** — 🟡部分(40%) 
+   - 链路：PreviewView.tsx:314-316 ZoomIn/ZoomOut/Fit 三个 ToolbarButton → handleZoomIn/Out/Fit:169-181；无 Fill/100%/33%/50%/66% 预设按钮
+   - 链路状态：通(简化:仅 Fit，其余预设缺失)
+   - 维测：frontend/e2e/specs/02-file-filmstrip.spec.ts:45-58 'preview zoom controls work'（zoom-in 125%/zoom-out 100% 徽标断言）
+   - 问题：规格的 Fill、100%/1:1（快捷键 Z）、33%/50%/66% 预设按钮均未实现；F 快捷键未接线；仅有连续缩放滑块（10-400%）可达成 100%
+- **GD-093 手动缩放操作** — 🟡部分(55%) 🔗断
+   - 链路：滚轮缩放:PreviewView.tsx:184-199 handleWheel 以光标为中心（平移补偿）→ Ctrl+0:App.tsx:183 派发 imgcore:fit-to-window 作用于 DAG 画布而非预览；缩放框输入无实现（仅 Slider+只读文本）
+   - 链路状态：断(契约:Ctrl+0 目标错配)
+   - 维测：frontend/e2e/specs/02-file-filmstrip.spec.ts:45-58 仅验证按钮缩放
+   - 问题：滚轮缩放（含光标锚定）真实可用但不区分是否 Ctrl；Ctrl+0 重置的 imgcore:fit-to-window 事件被 PipelineEditor.tsx:162-171 消费为画布 fitView，与预览缩放无关；无精确百分比输入框
+- **GD-094 预览缩放步进按钮** — 🟡部分(60%) 
+   - 链路：PreviewView.tsx:169-177 handleZoomIn/Out 1.25 倍步进、Math.min(4)/Math.max(0.1) 钳制 10%-400% → data-testid zoom-in/zoom-out
+   - 链路状态：通(简化:无双击 Fit)
+   - 维测：frontend/e2e/specs/02-file-filmstrip.spec.ts:45-58 125%/100% 断言
+   - 问题：1.25 倍步进与 10%-400% 范围符合规格；‘双击 Fit 恢复适应窗口’未实现（Fit 按钮无 onDoubleClick）
+- **GD-095 缩放显示同步** — ✅完整(90%) 
+   - 链路：PreviewView.tsx:342 工具栏缩放文本 → 375-377 右下角徽标 → 158-160 dispatch imgcore:preview-zoom → StatusBar.tsx:85-92 监听 + 141-146 显示
+   - 链路状态：通
+   - 维测：frontend/e2e/specs/02-file-filmstrip.spec.ts:45-58 徽标断言
+   - 问题：三处显示齐全；StatusBar 经自定义事件同步（非 store 契约）
+- **GD-096 平移操作** — 🟡部分(35%) 🔗断
+   - 链路：PreviewView.tsx:202-209 handleMouseDown 仅中键(e.button===1) → 211-226 window mousemove/mouseup 平移 → transform 应用 PreviewImage.tsx:86
+   - 链路状态：断(实现:部分)
+   - 维测：无测试
+   - 问题：规格四类平移仅实现中键拖拽：左键拖拽未实现（e.button!==1 直接 return）、Shift+滚轮水平平移未实现、工具栏复位按钮未实现
+- **GD-097 切换图像平移复位** — ❌未实现(0%) 🔗断
+   - 链路：selectFile(useAppStore.ts:159-205) 仅清预览缓存/重发 preview_request，无 zoom/pan 复位；PreviewView.tsx zoom/pan 为本地 useState 无 activeFileId effect
+   - 链路状态：断(实现:无)
+   - 维测：无测试
+   - 问题：切换图像时 zoom/pan/fitMode 状态全部保留，不回到图像中央，也不与缩放级别联动复位
+- **GD-098 对比模式联动平移** — ✅完整(90%) 
+   - 链路：zoomPanTransform(PreviewView.tsx:136-138) 共享变换 → 362 before 窗格(background-image) + 369 after 窗格(PreviewImage zoom/pan/fitMode) 同参应用
+   - 链路状态：通
+   - 维测：frontend/e2e/specs/07-results.spec.ts:19-33 仅验证分栏切换，未验证联动平移
+   - 问题：两侧共用同一 zoom/pan 状态，联动平移成立（F07 审计实现）
+- **GD-099 三种 Before/After 对比模式** — ⚠️降级(30%) ⚠️
+   - 链路：PreviewView.tsx:318-324 before-after-toggle 布尔开关 → 353-371 仅 Left-Right 左右并排（Before/After 标签+分割线）
+   - 链路状态：通(降级:4 态仅 1 态)
+   - 维测：frontend/e2e/specs/07-results.spec.ts:19-33 'before/after toggle switches preview split view'
+   - 问题：规格 Off/Left-Right/Top-Bottom/Swipe 四种模式仅实现 Off↔Left-Right 两种；Top-Bottom 上下并排、Swipe 滑动分割（拖拽分割线）无实现
+- **GD-100 Before/After 图像语义** — ✅完整(85%) 
+   - 链路：Before:PreviewView.tsx:276-279 convertFileSrc(activeFile.path) 原始文件解码（未经 DAG）；After:282-287 previewImageUrl(DAG 最终输出，后端渲染缓存)；同 zoom/pan/fitMode
+   - 链路状态：通
+   - 维测：frontend/e2e/specs/07-results.spec.ts:19-33 分栏显示
+   - 问题：Before 语义成立：直接读原文件路径；若渲染 URL 缺失则 after 窗格无图，但共享缩放/平移参数保证对比准确
+- **GD-101 对比模式不同步恢复** — ✅完整(85%) 
+   - 链路：zoom/pan 为共享 useState(PreviewView.tsx:146-147)，Before/After 两窗格读同一状态 → 不存在不同步可能
+   - 链路状态：通
+   - 维测：无测试
+   - 问题：实现以共享状态天然避免不同步（优于规格的‘退出重进恢复’）；由于仅有单一并排模式，规格描述的‘极少数不同步’场景在当前实现中不可构造
+- **GD-102 网格叠加** — ❌未实现(0%) 🔗断
+   - 链路：无实现：PreviewView.tsx 无网格叠加层
+   - 链路状态：断(实现:无)
+   - 维测：无测试
+   - 问题：三分/对角线/黄金比例叠加全无；SettingsDialog.tsx:259 'Show grid' 仅控制 DAG 画布背景点阵（PipelineEditor.tsx:301-303），与预览叠加无关
+- **GD-103 裁剪框叠加** — ❌未实现(0%) 🔗断
+   - 链路：无实现：预览无裁剪框叠加、无遮罩、无拖拽调整、无与 Crop 参数双向同步
+   - 链路状态：断(实现:无)
+   - 维测：无测试
+   - 问题：crop 节点仅参数面板可调（07-results.spec.ts:60-83 验证 width/height 持久化），画布叠加层整体缺失
+- **GD-104 直方图叠加** — ❌未实现(0%) 🔗断
+   - 链路：无实现：HistogramView 仅存在于 LibraryView 的 InfoPanel（InfoPanel.tsx:105、LibraryView.tsx:39）
+   - 链路状态：断(实现:无)
+   - 维测：无测试
+   - 问题：预览角落直方图叠加（四角可选、半透明背景）不存在；HistogramView.tsx:23 为图库信息面板的全尺寸直方图，非预览叠加
+- **GD-105 InfoBar 图像信息栏** — ❌未实现(15%) 🔗断
+   - 链路：无 InfoBar 组件：预览底部仅 zoom 徽标（PreviewView.tsx:375-377）；StatusBar.tsx:132-148 显示色彩空间/位深（来自 files_list.image_info）
+   - 链路状态：断(实现:无)
+   - 维测：无测试
+   - 问题：分辨率、文件大小、迷你直方图全无；位深显示为 `{bit_depth}-bit`（非恒 32-bit float），色彩空间仅在有元数据时显示
+- **GD-106 迷你直方图** — ❌未实现(0%) 🔗断
+   - 链路：无实现：预览区无 24px 迷你直方图
+   - 链路状态：断(实现:无)
+   - 维测：无测试
+   - 问题：InfoBar 本身缺失故迷你直方图无从谈起；点击展开完整直方图亦无实现
+- **GD-107 全屏模式** — 🟡部分(45%) 
+   - 链路：fullscreen-toggle(PreviewView.tsx:325-331) → 228-238 Fullscreen API 对 canvas 容器 → 163-167 fullscreenchange 同步；←/→ 切图 241-257（previewHovered 时）
+   - 链路状态：通(简化:无滑入工具栏/F11)
+   - 维测：无测试
+   - 问题：全屏仅含图像画布符合‘仅显示图像’；但 F11 快捷键未显式处理、顶部滑入半透明工具栏（退出/缩放预设 F/Z/对比/上一张下一张）整体缺失；←/→ 依赖鼠标悬停画布而非全屏态
+- **GD-108 预览请求与事件更新** — ✅完整(90%) 
+   - 链路：setNodeParams 50ms 防抖(usePipelineStore.ts:506-524) → pipelineApi.setParams + triggerPreview:164-171 preview_request → preview.rs:180-271 render_pipeline_for_file 真实渲染 → emit_preview_updated(state.rs:166-195) → events.ts:33-69 app_event → App.tsx:66-67 → usePipelineStore.onPreviewUpdated:593-613 → previewImageUrl → PreviewImage
+   - 链路状态：通
+   - 维测：frontend/e2e/specs/10-backend-real.spec.ts:128-162 'FP3+CP1-6+FP4' 指纹链+preview-img 真实解码；preview.rs:350-561 单元测试（取消/过期/并发）
+   - 问题：链完整且真实：recomputing 立即 emit、ok 携带渲染缓存 URL、execution_id 失配/取消静默（audit P0-E）
+- **GD-109 高 DPI 渲染** — ❌未实现(0%) 🔗断
+   - 链路：无实现：PreviewImage.tsx 以 CSS maxWidth/scale 渲染，无 devicePixelRatio 处理
+   - 链路状态：断(实现:无)
+   - 维测：无测试
+   - 问题：DPR>1 时 100% 缩放是一个 CSS 像素对应一个图像像素（非物理像素）；全库 devicePixelRatio 仅 CurveWidget.tsx:124（曲线 canvas）使用
+- **GD-110 预览不更新排查行为** — 🟡部分(30%) 
+   - 链路：PipelineToolbar.tsx:182-183 计算中'Computing…'/出错'Error' → DagNode.tsx:85-90 StatusDot 颜色映射(idle/computing/done/error) → 300ms 防抖等待为 usePipelineStore 50ms 防抖(503-524)
+   - 链路状态：通(降级:节点状态永不填充)
+   - 维测：无测试
+   - 问题：DagNode 的 node.state 字段在 toPipelineNode(usePipelineStore.ts:121-140) 中从不填充——红色错误标记实际永不显示；‘按钮操作 100ms 防抖验证’无对应实现；toolbar 状态与 50ms 防抖为可观测面
+- **GD-111 快速浏览切换 Fit** — ❌未实现(0%) 🔗断
+   - 链路：Filmstrip 点选 → useAppStore.selectFile:159-205 → 无 fitMode/zoom 复位 → PreviewView 本地状态保持
+   - 链路状态：断(实现:无)
+   - 维测：无测试
+   - 问题：‘每次切换照片自动适配 Fit’未实现；与 GD-097 同根（无 activeFileId 状态复位 effect）
+
+### 批处理（35 条：完整19 部分12 降级1 桩0 未实现3）
+
+- **GD-112 队列行状态视觉** — ✅完整(90%) 
+   - 链路：batch_status 轮询+batch_progress 事件 → useBatchStore.onBatchProgress:164-251 item_statuses 逐文件状态标注 → BatchQueueRow.tsx:166-201 圆点/脉冲/百分比/描边/✓/✗/错误信息/重试按钮
+   - 链路状态：通
+   - 维测：frontend/e2e/specs/06-batch.spec.ts:38-59 真实批跑完；10-backend-real.spec.ts:164-215 FP5 每文件指纹+落盘
+   - 问题：五态视觉齐全（pending 灰点 0%/processing 蓝点脉冲+实时百分比+蓝描边/success 绿点✓/error 红点✗+浅红背景+错误+重试）；pending 进度条固定 0% 符合规格
+- **GD-113 队列自动刷新与空态** — ✅完整(90%) 
+   - 链路：BatchView.tsx:63-66 setInterval 5000ms → loadStatus → batch_status；BatchQueue.tsx:56-61 空态 EmptyState 'No files in batch queue'
+   - 链路状态：通
+   - 维测：frontend/e2e/specs/06-batch.spec.ts:16-22 队列面板可见；10-backend-real.spec.ts:164 轮询完成信号
+   - 问题：5 秒轮询与空态文案均符合规格（空态另含描述行）
+- **GD-114 Start 启动条件** — ✅完整(90%) 
+   - 链路：BatchControls.tsx:216 Start disabled={locked||queue.length===0}，locked=isRunning||isPaused:80 → handleStart:82-91 传 pipelineId+store.params → startBatchV2(useBatchStore.ts:84-97) → batch_start → schedule_batch(batch.rs:80-130 真实调度)
+   - 链路状态：通
+   - 维测：frontend/e2e/specs/06-batch.spec.ts:24-36 空队列禁用；61-102 队列非空且未运行启用+点击真实跑完第二批
+   - 问题：启动条件与规格一致（非空且非运行/暂停中可点）；preset 为空串时经 nil-UUID 从 active_pipeline 派生（batch.rs:92-104）
+- **GD-115 Pause/Resume 暂停恢复** — ✅完整(100%) 
+   - 链路：BatchProgress.tsx:134 Pause按钮 → useBatchStore.ts:99 pauseBatchV2 → api/batch.ts pause() → commands/batch.rs:323 batch_pause → imgcore-tasks/src/batch.rs:150 BatchScheduler.pause → PauseToken(pause.rs:23) → run() par_iter 闭包入口轮询等待(batch.rs:332-336,当前文件跑完不中断,新文件停调度) → 补发 Paused 状态事件(send_state_event batch.rs:171-180) → useBatchStore.onBatchProgress 置 isPaused
+   - 链路状态：通
+   - 维测：crates/imgcore-tasks/tests/batch_real_test.rs:245 pause_stalls_then_resumes；frontend/e2e/specs/10-backend-real.spec.ts:278-284 (真实 IPC pause/resume + batch_paused/batch_resumed 日志断言)
+- **GD-116 Stop 取消批处理** — ✅完整(95%) 
+   - 链路：BatchProgress.tsx:157 Stop按钮 → useBatchStore.ts:123 cancelBatchV2(清空 queue/status) → api/batch.ts cancel → commands/batch.rs:303 batch_cancel → batch.rs:133 BatchScheduler.cancel → CancelToken 置位 → 未启动文件跳过(batch.rs:337-339)、已完成输出保留(cleanup_written pre_cancel 分支 batch.rs:222-240) → cancelled 终态事件 → 前端复位
+   - 链路状态：通
+   - 维测：crates/imgcore-tasks/tests/batch_real_test.rs:301 cancel_keeps_completed_cleans_inflight；10-backend-real.spec.ts:286 (Stop 按钮 disabled 态)；cancel_threading_test.rs
+   - 问题：前端在 cancel IPC 成功后立即清空队列，而后端 run 仍阻塞至在途文件跑完并做 cleanup_written，时序上队列清空略早于后端清理完成，但输出保留语义正确
+- **GD-117 批处理控制写日志** — ✅完整(100%) 
+   - 链路：前端 useBatchStore.ts:103/115/132 addLog('Batch paused'/'Batch resumed'/'Batch cancelled') → useLogStore；后端 scheduler.pause/resume tracing(batch.rs:153,163) → LogBridgeLayer(log_buffer.rs:155-193) → log_entry 事件 → 前端 events.ts → useLogStore
+   - 链路状态：通
+   - 维测：10-backend-real.spec.ts:281-284 断言 batch_paused/batch_resumed 日志条目
+- **GD-118 进度统计卡** — ✅完整(95%) 
+   - 链路：batch_status 统计(done/success/failed batch.rs:570-576,实时快照 F13-7) → batch_progress 事件 → useBatchStore.onBatchProgress(useBatchStore.ts:164) → BatchProgress.tsx:113-117 四卡渲染(绿/蓝/红/灰 :67-70)
+   - 链路状态：通
+   - 维测：06-batch.spec.ts:64-72 (batch-stat-completed 断言)；batch_real_test.rs:549 progress_reports_per_file_status
+   - 问题：Processing 卡实现为 processing 状态条目数，而非设计公式(完成-成功-失败)——设计公式数学上恒为 0，实现更合理；Pending 卡为 pending 状态条目数(≈总数-已完成)
+- **GD-119 整体进度条** — ✅完整(100%) 
+   - 链路：BatchProgress.tsx:86-87 linear-gradient(brandFg1→successFg) + transition width 0.5s ease → :118 宽度=done/total*100% → :189-191 'done/total files · ⏱ · ETA' 计数
+   - 链路状态：通
+   - 维测：06-batch.spec.ts:38 批处理完成路径隐式覆盖
+- **GD-120 计时与 ETA** — 🟡部分(85%) 🔗断
+   - 链路：batch_status elapsed_sec/eta_sec 真实计算(batch.rs:580-587 线性外推) + 事件 elapsed_ms/eta_ms(batch.rs:455-462) → useBatchStore.ts:187-199 → BatchProgress.tsx:120-129 fmtTimer(MM:SS/HH:MM:SS)
+   - 链路状态：断(事件→UI: current_file 仅用于队列项状态标注 useBatchStore.ts:230，进度面板未渲染'当前处理文件名')
+   - 维测：无专门断言计时/ETA 的测试
+   - 问题：batch-processing.md 要求 PROGRESS 面板显示当前处理文件名(📄 DSC_0045.CR2)，实现仅在队列 processing 行显示文件名；elapsed/ETA 为真实值无问题
+- **GD-121 阶段进度 STAGES** — ⚠️降级(70%) ⚠️
+   - 链路：batch_status.stages → derive_stages(batch.rs:423-449,按 batch_id 过滤日志推导 4 阶段) → BatchView.tsx:76-80 → StageProgress.tsx:53-63 渲染(done/skipped 绿、running 蓝+实时百分比、pending 灰)
+   - 链路状态：通(数据源降级: derive_stages 只产出 done/pending 二态，running 蓝条与实时百分比不可达)
+   - 维测：batch.rs:746 derive_stages_filters_by_batch_id 单测
+   - 问题：后端阶段推导 saw(code)→done 或 pending，从不产生 running 状态和进度百分比；UI 的 running 渲染分支成为死代码；completed 时全 done 1.0
+- **GD-122 日志面板** — ✅完整(95%) 
+   - 链路：LogView.tsx:118-132(状态圆点+HH:MM:SS+消息) → :104-115 分级过滤 → :54-60 自动滚动 → useLogStore.ts:4,46 MAX_LOGS=1000 截断 → 日志来源: log_entry 桥/main.rs batch_progress 桥/preview_updated 三通道指纹去重
+   - 链路状态：通
+   - 维测：06-batch.spec.ts:104 batch log level filtering；cycle-4-batch.spec.ts:22
+   - 问题：过滤多出 Warn 级(设计只列 All/Info/Success/Error，超集无碍)；圆点颜色: info 无填充、warn 黄色、error 红、success 绿
+- **GD-123 日志持久化** — ❌未实现(10%) 🔗断
+   - 链路：无实现：log_buffer.rs:40-63 为内存环形缓冲(512条,不落盘) → logging.rs:37-64 rolling daily('logs','imgcore.log') 为 tracing 文本/JSON 应用日志(相对 CWD,非 ~/.imgcore/logs/ 批处理日志) → 前端 LogView 无 Clear Logs 按钮
+   - 链路状态：断(实现→持久化: 批处理日志无 ~/.imgcore/logs/ JSON 落盘；UI 无 Clear Logs)
+   - 维测：无测试
+   - 问题：设计要求的批处理日志 JSON 持久化与 Clear Logs 按钮均缺失；仅批历史 BatchRecord(含逐项状态)持久化于 imgcore-state.json
+- **GD-124 并发数配置** — ✅完整(100%) 
+   - 链路：BatchControls.tsx:102-115 Input(min=1,max=16,默认4) → updateParams → batch_start params → BatchProcessParams::default concurrency=4(imgcore-state/src/batch.rs:54-62) → batch.rs:316/323 受限 rayon 池线程数
+   - 链路状态：通
+   - 维测：batch_real_test.rs:383 concurrency_limits_parallelism；e2e cycle-4-batch.spec.ts:17
+- **GD-125 重试次数配置** — ✅完整(100%) 
+   - 链路：BatchControls.tsx:120-132 Input(min=0,max=10,默认3) → BatchProcessParams retry_count=3/retry_delay_sec=5(batch.rs:54-62) → 重试循环 batch.rs:350-379(最多 retry_count 次,每次等待 5 秒,等待期间响应取消)
+   - 链路状态：通
+   - 维测：batch_real_test.rs:435 retry_count_and_delay_apply
+- **GD-126 错误处理策略** — ✅完整(100%) 
+   - 链路：BatchControls.tsx:136-148 Select(Continue/Pause/Skip,默认 pause) → on_error → batch.rs:359('skip' 不重试) / batch.rs:386-394('pause' 文件最终失败后暂停批次等待恢复) / 其他为 continue
+   - 链路状态：通
+   - 维测：batch_real_test.rs:470 on_error_skip_disables_retry、:503 on_error_pause_stalls_batch
+- **GD-127 运行中参数锁定** — ✅完整(100%) 
+   - 链路：BatchControls.tsx:80 locked = isRunning || isPaused → 全部控件(Concurrency/Retry/OnError/Preset/Override/Apply to All/Start) disabled 锁定
+   - 链路状态：通
+   - 维测：无专门 e2e 断言，06-batch.spec.ts:24 空队列禁用测试旁证 disabled 机制
+- **GD-128 Apply to All 设置同步** — ✅完整(90%) 
+   - 链路：BatchControls.tsx:184-209 Apply to All → updateParams 显式落定(onChange 已实时写入 store.params, start 时随 batch_start 传给后端) → addLog 'Settings applied to N queued items (concurrency=.., retryCount=.., onError=..)'
+   - 链路状态：通
+   - 维测：cycle-4-batch.spec.ts:17 T2 Apply to All 按钮可见性
+   - 问题：日志消息附带参数明细(设计只要求前缀)；参数本就实时写入 store，Apply to All 更多是确认+日志语义
+- **GD-129 输出配置位置** — 🟡部分(60%) 🔗断
+   - 链路：SettingsDialog.tsx:411-560 Output 标签页(Format/Output directory/JXL settings) → settings_set → state.settings 持久化；批处理默认输出目录为当前目录(batch.rs:298 unwrap_or('.')✓)；File Output 节点 destination 生效(execution.rs:99-117)
+   - 链路状态：断(UI→命令: default_output_format/default_output_dir/default_jxl_effort 等设置字段无批处理消费点——batch_start 不读 settings，前端 startBatchV2 也不传 output_dir，设置对话框 Output 配置不生效于批处理)
+   - 维测：imgcore-state/tests/settings_test.rs 仅验证字段存取
+   - 问题：设置 Output 页签为装饰性配置；默认输出目录'.'与设计一致；实际输出路径=output_dir.join(原文件名)
+- **GD-130 预设与覆盖选择** — ✅完整(90%) 
+   - 链路：BatchControls.tsx:150-182 Preset 下拉(显示当前管线名或 Default) → startBatchV2 传 pipelineId(空串→nil) → batch.rs:92-104 从 active_pipeline 派生预设；Override 下拉恒 None(注释明示'模板/分组覆盖尚无后端契约支撑，明确为占位')
+   - 链路状态：通
+   - 维测：06-batch.spec.ts:38 batch runs to completion with real pipeline(active_pipeline 派生路径)
+   - 问题：Override 为纯占位(设计标注'预留选项'，一致)；Preset 无真实多预设切换(设计 Default 默认值语义由 nil 派生替代，等效)
+- **GD-131 输出文件命名规则** — 🟡部分(50%) 🔗断
+   - 链路：batch.rs:147-151 dst = output_dir.join(源文件名含原扩展名) → task.rs:91 registry.write(output_path) → registry.rs:61-78 按路径扩展名路由 writer，无匹配则 IoError::Unsupported
+   - 链路状态：断(命令→实现: 输出扩展名未按输出格式替换——'仅更改扩展名'未实现；同名覆盖 ✓ 直接写目标路径)
+   - 维测：e2e_batch.rs 用 mock codec(输出 .jpg/.png 扩展名场景)；无命名规则专项测试
+   - 问题：若管线无 FileOutput 节点且源为 RAW(.CR2 等无 writer 扩展名)，默认输出写盘直接失败；设计示例 DSC_0123.CR2→DSC_0123.jpg 无法由当前实现达成(需依赖管线 FileOutput 节点 destination)
+- **GD-132 各格式编码参数** — 🟡部分(60%) 🔗断
+   - 链路：writers: jxl.rs:31-33(effort/distance 透传) / standard.rs:73-103(quality 钳制 1-100、compression none/lzw/deflate、webp 支持) → 编码参数经 FileOutput 节点 params 透传(nodes.rs:118-124, execution.rs:108-116)；设置对话框 UI: SettingsDialog.tsx:470-560(JXL Effort 1-9、Distance 0.1-5、AVIF/HEIF/JPEG Quality 1-100)
+   - 链路状态：断(UI→实现: 设置对话框 default* 字段无消费点，批处理编码参数仅能经 File Output 节点 params 配置；WebP 无 UI；Distance UI 上限 5≠设计 0-15)
+   - 维测：codec_roundtrip.rs(编码参数路径)；无 UI 参数→批处理链路的 e2e
+   - 问题：设计'各格式编码参数可调'在 File Output 节点参数面板+writers 层成立，但设置对话框的默认编码参数不进入批处理
+- **GD-133 启动前验证** — 🟡部分(40%) 🔗断
+   - 链路：前端仅 queue 非空 disabled(BatchControls.tsx:216) + handleStart 无任何预检；后端 batch_start 检查: preset 存在(batch.rs:126-129,无预设时从 active_pipeline 派生故'预设已选择'被放宽)/file 存在(:137-139)/src≠dst 防护(:158-163)；输出目录可写无显式检查、磁盘空间 2 倍无检查、管线合法性无启动前 pipeline_validate 调用
+   - 链路状态：断(UI→命令: 启动前验证缺失——仅后端零散错误返回,无'任一不满足则提示'的聚合验证流程)
+   - 维测：无验证流程测试
+   - 问题：磁盘空间(≥2 倍估计)与管线合法性(无断连/无循环)验证未实现；输出目录可写仅在执行时以 IoError 暴露
+- **GD-134 并行执行引擎** — ✅完整(95%) 
+   - 链路：batch.rs:320-327 ThreadPoolBuilder(num_threads=concurrency) 受限 rayon 池 + par_iter 文件级并行 → 每文件 task.run → parallel.rs execute_layer_parallel 拓扑分层层内并行(含取消令牌注入 ctx.cancel P0-E-7) → FileOutcome 错误隔离(batch.rs:59-66) → CancelToken(cancel.rs 重导出 ops-sdk)传播
+   - 链路状态：通
+   - 维测：parallel_test.rs、cancel_test.rs、batch_real_test.rs:383 concurrency_limits_parallelism、e2e_batch.rs(15 cases)
+- **GD-135 取消流程语义** — ✅完整(95%) 
+   - 链路：batch_cancel → CancelToken → par_iter 闭包入口取消检查(batch.rs:337-339,未启动跳过) → 重试等待循环取消检查(:353) → 在途文件跑完(不中途打断) → cleanup_written 仅删取消后写出项、pre_cancel 已完成项保留(batch.rs:222-240) → cancelled 终态
+   - 链路状态：通
+   - 维测：batch_real_test.rs:301 cancel_keeps_completed_cleans_inflight、:643 cancel_wrong_batch_id、:669 internal_error_not_classified_cancelled
+- **GD-136 错误隔离机制** — ✅完整(95%) 
+   - 链路：task.rs:44-52 失败归一化为 FileOutcome::Failed → batch.rs:415-430 记录错误+batch_file_failed 日志 → 聚合(batch.rs:503-509) → ItemRecord.error/status(failed) → 前端 BatchQueueRow 显示错误信息+重试按钮 → batch_retry 仅重试 failed 项(commands/batch.rs:626-635)
+   - 链路状态：通
+   - 维测：e2e_batch.rs 失败隔离用例；adversarial_test.rs；10-backend-real.spec.ts:216
+- **GD-137 错误类型清单** — 🟡部分(60%) 🔗断
+   - 链路：errors.rs BatchError 枚举(Io/DAG/Internal/PresetNotFound/InvalidFileIds/AlreadyRunning/Cancelled) → task.rs:44-52 解码失败→Io、DAG 执行→DAG/Internal、编码失败→Io；文件不存在→Io(未分类)；超时→无
+   - 链路状态：断(实现→规格: 超时检测机制缺失,文件不存在无专类,五类错误只覆盖三类可辨识)
+   - 维测：e2e_batch.rs 错误路径用例；batch_test.rs:24 test_error_display
+   - 问题：BatchError 无 Timeout 变体、无超时机制(文件超大场景无保护)；'跳过并记录'语义 ✓(错误入 failed 列表+日志+UI 展示)
+- **GD-138 单文件重试与批量重试** — 🟡部分(80%) 🔗断
+   - 链路：BatchQueueRow.tsx:150-155 ↻按钮 → useBatchStore.retryItems → batchApi.retry → commands/batch.rs:609 batch_retry(空 file_ids → 全部 failed :626-635；retries≥3 拒绝 :643-656；重试用记录的快照重派生 F13-6)
+   - 链路状态：断(UI→命令: 'Retry All Failed'按钮缺失——后端批量重试能力就绪但 BatchLog 底部无该按钮)
+   - 维测：10-backend-real.spec.ts:216 CP9 重试契约(batch_retry_empty 路径)；batch_real_test.rs:589 batch_isolation_after_cancel
+   - 问题：单文件重试 ✓；'重试仅处理失败文件不影响已成功' ✓(batch_retry 只选 failed 项)
+- **GD-139 状态 5 秒自动保存** — ✅完整(90%) 
+   - 链路：state.rs:123-151 start_auto_save(ticker 5 秒 + dirty compare_exchange,失败恢复 dirty 重试 F18) → persist.rs:25-45 原子写(唯一临时文件+rename) → batch.rs:169-208/278-286 批历史 running/结果落盘 → 重启 load(state.rs:112-121) → batch_status 查询历史批次
+   - 链路状态：通
+   - 维测：imgcore-state/tests/settings_test.rs 持久化存取；无崩溃恢复 e2e
+- **GD-140 外部文件修改自动重试** — ❌未实现(0%) 🔗断
+   - 链路：无实现：task.rs/batch.rs 无文件快照(mtime/hash)获取与比对逻辑，现有重试(batch.rs:350-379)为失败后按 retry_count 自动重试，与'外部修改导致失败时自动重试一次'无关
+   - 链路状态：断(实现缺失)
+   - 维测：无测试
+   - 问题：处理前快照+外部修改检测+自动重试一次的机制完全未实现
+- **GD-141 中断后手动恢复流程** — 🟡部分(70%) 🔗断
+   - 链路：重启应用 ✓(state.rs load) → 查看上次批处理结果 ✓(batch_history 持久化 + batch_status 返回历史批次逐项状态 commands/batch.rs:456-467) → 重新添加文件 ✓(sendToBatch) → 移除已成功文件 ✗(前端仅 clearQueue 全清,无逐项移除) → 重新开始 ✓
+   - 链路状态：断(UI→store: 无逐项移除队列条目操作；且日志环为内存,重启后日志面板历史丢失,只能靠 batch_status 历史)
+   - 维测：无中断恢复流程测试
+   - 问题：文档流程为操作指南性质,核心支撑(历史持久化/状态查询)存在,但逐项移除与重启后日志查看不完整
+- **GD-142 后台独立运行** — 🟡部分(80%) 🔗断
+   - 链路：批处理在 tokio spawn_blocking + 独立 rayon 池执行(batch.rs:320-489),与前端 UI 解耦 → 切模式(setMode 仅 UI 切换 App.tsx:133-136)不影响调度 ✓ → StatusBar.tsx:149-154 仅显示 'N queued'
+   - 链路状态：断(事件→UI: StatusBar 未反映 running/paused 运行状态,batch-processing.md 布局要求 'Batch running | RAM')
+   - 维测：06-batch.spec.ts 模式切换后批次完成(sendToBatch 跨模式)隐式覆盖后台运行
+   - 问题：运行状态反映不完整——StatusBar 只显示队列数,无运行/暂停指示;可切换模式继续工作 ✓
+- **GD-143 批处理快捷键** — ❌未实现(0%) 🔗断
+   - 链路：App.tsx:129-184 键盘绑定无 Space(开始/暂停); Escape 绑定为 clearSelection(App.tsx:180-183,清除选择而非取消批处理)
+   - 链路状态：断(实现缺失)
+   - 维测：无测试
+   - 问题：Space/Escape 批处理快捷键均未实现
+- **GD-144 预设存储与获取途径** — 🟡部分(60%) 🔗断
+   - 链路：预设=PersistedGraph 快照(节点+参数+连接,imgcore-dag persistence) → presets_save/get/list(commands/presets.rs) → AppState.presets → imgcore-state.json(整体序列化,非 ~/.imgcore/presets/ 目录 UUID 命名文件) → 获取途径: Develop 保存/加载 ✓(PipelineToolbar.tsx:85-99), 内置预设 ✗, .json 导入 ✗, 修改后另存 △(同名覆盖/新名 prompt)
+   - 链路状态：断(实现→规格: 存储形态与路径不符合——预设存于 state.json 而非 ~/.imgcore/presets/ UUID 文件；导入途径缺失)
+   - 维测：无预设存储路径测试；03-pipeline.spec.ts 管线保存相关
+   - 问题：presets_save 支持更新(presets.rs:35-39)；BatchControls Preset 下拉不能切换已存预设(恒当前管线)
+- **GD-145 队列添加方式** — 🟡部分(40%) 🔗断
+   - 链路：仅 Filmstrip 多选→Batch ✓: MultiSelectBar.tsx:34,59 sendToBatch → useAppStore.ts:224-235 → startBatchV2；添加文件按钮 ✗(BatchView/BatchQueue 无文件选择按钮)；拖放 ✗(无 drop 处理器)；Add Group to Batch ✗(无分组入队入口)
+   - 链路状态：断(UI→store: 四种入队方式只实现一种)
+   - 维测：06-batch.spec.ts:38 sendToBatch 路径；cycle-1-workflow.spec.ts 相关流程
+- **GD-146 批处理速度影响因素** — 🟡部分(60%) 🔗断
+   - 链路：并发线程数可调 ✓(BatchControls concurrency 1-16,默认 4——batch.md 规定值)；SettingsDialog.tsx:352 workerThreads 设置存在但后端无消费点(runtime.rs:10 tokio 固定 worker_threads(2))；文件数量/大小/DAG 复杂度/输出格式/JXL effort 影响速度 ✓(架构使然)
+   - 链路状态：断(UI→命令: worker_threads 设置不生效；'默认=CPU 核心数'未满足——实现默认 4,两文档自相矛盾,batch-processing.md 说 CPU 核数)
+   - 维测：batch_real_test.rs:383 并发限制；无线程设置生效测试
+   - 问题：>5000 文件分批为文档建议非代码功能；设置对话框 worker_threads 为装饰性字段
+
+### 设置（15 条：完整5 部分9 降级1 桩0 未实现0）
+
+- **GD-147 设置对话框四标签页** — ✅完整(95%) 
+   - 链路：TitleBar.tsx:177 齿轮按钮 + App.tsx:199 Ctrl+,(dispatch imgcore:open-settings,TitleBar.tsx:140 监听) → SettingsDialog.tsx:121-126 四标签 General/Backend/Output/Advanced → :629-651 底部 Reset/Cancel/Save + Advanced 内 Reset to Defaults
+   - 链路状态：通
+   - 维测：gui-v2.spec.ts:47-62(设置按钮→对话框→四标签可见)；01-app.spec.ts:33
+- **GD-148 设置生命周期与 dirty** — ✅完整(90%) 
+   - 链路：SettingsDialog.tsx:84-91 打开时 hasLoaded=false → loadSettings → settingsApi.get → settings_get(settings.rs:8-10) → 表单渲染；本地修改存 local state(未保存不生效 ✓) → Save → settings_set(settings.rs:13-34 merge+save) → emit AppEvent::SettingsChanged(:32) → events.ts:66 'settings_changed' → onSettingsChanged → loadSettings 刷新
+   - 链路状态：通
+   - 维测：gui-v2.spec.ts 对话框交互；无 dirty 语义专项测试
+   - 问题：dirty 语义由对话框 local state 承担(store.isDirty 仅 updateSetting 路径设置,对话框未接入),行为等效
+- **GD-149 设置持久化** — 🟡部分(80%) 🔗断
+   - 链路：settings_set → save → Persister 原子写(persist.rs:25-45) → 状态文件 imgcore-state.json(main.rs:22,相对 CWD) → 重启 load(state.rs:112-121)；'立即生效'有限: thumbnail_cache_mb 在 load 时消费(state.rs:118-119),其余设置字段无运行时消费点
+   - 链路状态：断(实现→规格: 文件路径为 CWD 下 imgcore-state.json 而非 ~/.imgcore/state.json；'部分需重启的设置会有提示'无提示机制)
+   - 维测：imgcore-state/tests/settings_test.rs 存取与 merge
+   - 问题：设置保存链路真实(合并写 F15+原子写 F17)；runtime 消费点不足导致多数设置仅持久化不生效
+- **GD-150 Smart Debounce 设置** — 🟡部分(45%) 🔗断
+   - 链路：SettingsDialog.tsx:327-333 滑块(min0-max500-step10,默认100) → handleSave:93-97 → useSettingsStore.saveSettings:46-56 → api/settings.ts:97-123 toBackend(smart_debounce_ms) → commands/settings.rs:13-34 settings_set(merge+save+emit SettingsChanged) → state.json 持久化 → 消费断点：usePipelineStore.ts:506-524 setNodeParams 固定 50ms setTimeout，不读 smartDebounceMs；后端无任何 smart_debounce_ms 消费点
+   - 链路状态：断(命令→实现：防抖值持久化后无消费点，预览更新仍固定 50ms)
+   - 维测：frontend/src/__tests__/settingsApi.test.ts:35-96（映射单测）；imgcore-state/tests/settings_test.rs:6,26（默认值与合并）；无防抖行为 e2e
+   - 问题：假接线：设置保存后对实际防抖等待时间零效果（usePipelineStore.ts:524 硬编码 50ms）；滑块 min=0 与规格 50ms 不符；General 页另有 0-1000 的 debounceMs 滑块与其联动（SettingsDialog.tsx:176-185）
+- **GD-151 缩略图缓存大小设置** — 🟡部分(85%) 
+   - 链路：SettingsDialog.tsx:225-231 滑块(50-1000-step50,默认100) → saveSettings → settings_set → imgcore-state settings.rs thumbnail_cache_mb(默认100) → AppStateHandle::load state.rs:118-119 set_cache_budget_mb → imgcore-thumb/cache.rs:37-45 budget_bytes(AtomicUsize) → put:52-60 字节预算逐出（LRU 真实）
+   - 链路状态：通（预算调整仅启动 load 时应用；保存后不即时）
+   - 维测：imgcore-thumb 内部无设置测试；settingsApi.test.ts:52-73 映射测试
+   - 问题：规格'修改立即生效无需重启'未满足：settings_set 只 merge+save，不调 set_cache_budget_mb，新预算须重启后才生效（state.rs:112-120 仅在 load() 应用）；前端描述文案写'Maximum disk space'与规格'LRU 内存预算'措辞不符（SettingsDialog.tsx:233）
+- **GD-152 GPS 提供商选择** — ✅完整(95%) 
+   - 链路：SettingsDialog.tsx:394-403 下拉(none/gaode/baidu/google,默认none) → saveSettings → settings_set 持久化 → system.rs:131-158 resolve_provider 按 gps_provider+gps_api_keys 构造 provider（None→gps_provider_not_configured、缺key→gps_api_key_not_configured）→ system_geocode:199-230 → imgcore-gps providers（google.rs:26-30/gaode.rs:25-29 真实 reqwest HTTP）
+   - 链路状态：通
+   - 维测：imgcore-tui/tests/state_test.rs:38-52（gps_api_keys 持久化）；无 geocode e2e
+   - 问题：无实质问题；前端暂无调用 geocode 的 UI 消费方（设置链路本身完整）
+- **GD-153 RAW 引擎选择** — ⚠️降级(40%) 🔗断
+   - 链路：SettingsDialog.tsx:310-318 下拉(libraw/libraw_rs) → toBackend:103 'lib_raw'/'libraw_rs' → settings_set 持久化（imgcore-state RawEngine enum）→ 消费断点：imgcore-io 仅 libraw-rs 绑定一种实现（readers/raw.rs:70 libraw::Processor），raw_engine 字段全仓库无读取点
+   - 链路状态：断(命令→实现：引擎选择无消费点，重启亦不切换)
+   - 维测：settingsApi.test.ts:47,92（snake_case 映射）；无引擎行为测试
+   - 问题：规格'切换后需重启生效'前提失效——即使重启，解码仍走同一 libraw-rs 绑定；两引擎选项是假开关；另规格选项名'LibRaw/libraw-rs'与 UI 文案'LibRaw RS'（SettingsDialog.tsx:317）有出入
+- **GD-154 工作线程数设置** — 🟡部分(30%) 🔗断
+   - 链路：SettingsDialog.tsx:348-354 滑块(1-32,默认8) → saveSettings → settings_set 持久化 worker_threads → 消费断点：runtime.rs:10 硬编码 tokio .worker_threads(2)；批处理/缩略图并行与 worker_threads 无关
+   - 链路状态：断(命令→实现：线程数仅持久化，无任何运行时消费)
+   - 维测：settingsApi.test.ts:80（映射）；无行为测试
+   - 问题：范围 1-32 不符规格 1-64；默认 8 硬编码非 CPU 核心数（types/settings.ts:72）；'控制批处理与缩略图并行线程'与'修改立即生效'均未实现
+- **GD-155 内存预算设置** — 🟡部分(30%) 🔗断
+   - 链路：SettingsDialog.tsx:364-370 滑块(128-16384,默认4096) → saveSettings → settings_set 持久化 memory_budget_mb → 消费断点：DAG 执行器(imgcore-dag)/批处理无内存上限读取
+   - 链路状态：断(命令→实现：内存预算仅持久化)
+   - 维测：settingsApi.test.ts:24,67（映射）；无行为测试
+   - 问题：范围 128-16384/step128 不符规格 512-32768；默认 4096 非'系统可用内存 50%'；'为 DAG 处理引擎内存上限'未接线
+- **GD-156 默认输出格式与目录** — 🟡部分(50%) 🔗断
+   - 链路：SettingsDialog.tsx:420-432 格式下拉(6项,默认jxl) + :441-447 目录 Input → saveSettings → settings_set 持久化 default_output_format/default_output_dir → 消费断点：全仓库无读取（新建 File Output 节点走 addOpNode/FileOutput::new，imgcore-io/nodes.rs:81-89 格式由节点自身 params 决定）
+   - 链路状态：断(命令→实现：默认格式/目录无消费点，新建节点不使用)
+   - 维测：settingsApi.test.ts:96（空目录→null）；gui-v2.spec.ts:46-64（对话框打开）；无格式默认值行为测试
+   - 问题：缺 WebP 选项（OutputFormat 类型 6 项，规格 7 项 types/settings.ts:3）；目录无文件夹选择器按钮（规格'文件夹选择器或直接输入路径'，仅直接输入）；'用于新建 File Output 节点'未实现
+- **GD-157 编码参数设置** — 🟡部分(55%) 🔗断
+   - 链路：SettingsDialog.tsx:458-537 JXL Effort(1-9默认7)/Distance(0.1-5默认1.0)/AVIF·HEIF·JPEG quality(1-100默认90) → saveSettings → settings_set 持久化 → 消费断点：default_jxl_* / default_avif_* 无读取点（writer 用节点 params 经 write_with_params，nodes.rs:117-121）
+   - 链路状态：断(命令→实现：编码参数仅持久化)
+   - 维测：settingsApi.test.ts:52-96 映射测试；无编码行为测试
+   - 问题：JXL Distance 范围 0.1-5 不符规格 0-15（0=无损语义不可达，min 0.1）；AVIF/HEIF min=1 不符规格 0-100；参数不用于任何实际编码
+- **GD-158 GPS API 密钥管理** — ✅完整(90%) 
+   - 链路：SettingsDialog.tsx:546-565 password Input×3(gaode/baidu/google) → saveSettings → settings_set(gps_api_keys) → Persister 写 ~/.imgcore/state.json（imgcore-state persist）→ system.rs:137-141 geocode 时取 key；错误信息不含密钥明文
+   - 链路状态：通
+   - 维测：imgcore-tui/tests/state_test.rs:38-52（密钥持久化断言）；settingsApi.test.ts 映射
+   - 问题：'建议设置文件权限'为文档建议无 UI 提示（非功能缺口）；密钥以明文存 state.json 属规格明示行为
+- **GD-159 插件目录设置** — 🟡部分(25%) 🔗断
+   - 链路：SettingsDialog.tsx:575-581 目录 Input(默认空串) → saveSettings → settings_set 持久化 plugin_directory → 消费断点：imgcore-tui 无插件扫描（main.rs:57 仅 tauri_plugin_dialog；state.rs:76-77 op_registry 仅 register_all 内置算子；imgcore-plugin crate 未被 imgcore-tui 依赖），无 manifest.json 加载
+   - 链路状态：断(命令→实现：目录设置无扫描/加载逻辑)
+   - 维测：无测试
+   - 问题：规格'启动时扫描该目录所有子目录加载 manifest.json'完全不存在；默认值空串而非 ~/.imgcore/plugins/；无文件夹选择器
+- **GD-160 Reset to Defaults** — ✅完整(95%) 
+   - 链路：SettingsDialog.tsx:104-106 handleReset → setLocal(DefaultSettings)（:645 footer Reset 按钮 + :631-637 Advanced 页按钮）→ 仅本地缓存 → handleSave:93-97 点击 Save 后 saveSettings 才提交后端
+   - 链路状态：通
+   - 维测：gui-v2.spec.ts:46-64（对话框交互）；无 Reset 行为 e2e
+   - 问题：Reset 无确认提示（规格未要求）；重置后未点 Save 直接关对话框则静默丢弃（onOpenChange→handleCancel:113 恢复旧值，属正常语义）
+- **GD-161 需重启设置项清单** — 🟡部分(35%) 🔗断
+   - 链路：规格表：RAW 引擎/插件目录需重启；线程/缓存/防抖/输出默认值/GPS 密钥立即生效 → UI 无任何重启提示（SettingsDialog.tsx:319 rawEngine 描述无'需重启'字样，:582 pluginDirectory 描述亦无）→ 行为侧：仅 thumbnail_cache_mb 真正即时接线（state.rs:118-119，但仅启动时应用）；raw_engine/worker_threads/smart_debounce_ms/default_output_format 均无消费
+   - 链路状态：断(实现：'需重启'项无效果、'立即生效'项多数不生效)
+   - 维测：无专门测试
+   - 问题：重启语义空转：需重启项（RAW/插件目录）重启后仍无行为差异；立即生效项中防抖/线程/输出默认值不生效；UI 缺少规格要求的重启提示
+
+### 覆盖系统（13 条：完整0 部分1 降级4 桩1 未实现7）
+
+- **GD-162 四级覆盖层级** — ⚠️降级(20%) 🔗断
+   - 链路：设计四级(Template/Group/Image/Manual) → 实际单层模型：useOverrideStore.ts:8 images[nodeId][imageId] 覆盖集（无层级维度）→ ContextBar.tsx:76-85 仅 Override ToggleButton + :87-111 分组过滤 chips（Group 仅用于筛选，非覆盖层级）→ ControlPanel.tsx:82-85 仅 inherited/override 两态
+   - 链路状态：断(UI→store：层级模型不存在，四级降为一级+开关)
+   - 维测：e2e/specs/05-plugin-override.spec.ts:40-86（仅测 override 开关与单图隔离）
+   - 问题：规格四级覆盖层级全部缺失：无 Template/Group/Manual 层级数据与写入路径；ContextBar 名称/位置与规格（ParameterPanel 顶部 T/G/I/M）不符，实际是 Filmstrip 分组过滤工具条
+- **GD-163 优先级解析规则** — ⚠️降级(30%) 🔗断
+   - 链路：设计 Manual→Image→Group→Template→默认 递归解析 → 实际 getEffectiveValue:80-83 仅 override ?? baseValue 两层（覆盖值或参数基值），useOverrideStore.ts:62-75 getOverrideDiff 只对比单层
+   - 链路状态：断(store→实现：无层级链解析)
+   - 维测：05-plugin-override.spec.ts:40-86 间接覆盖
+   - 问题：优先级解析退化为两态（有覆盖/无覆盖）；无继承链概念；baseValue 即当前 node.params 值，与层级无关
+- **GD-164 三种覆盖状态** — ⚠️降级(40%) 🔗断
+   - 链路：OverrideMode 三态类型存在（ParamRow.tsx:12 'inherited'|'override'|'expression'）→ ControlPanel.tsx:81-85 getOverrideMode 仅产出 inherited/override；expression 无任何产出路径 → 视觉：override 黄色左边条（ParamRow.tsx:26-28）+OverrideDot(:217)；inherited 灰斜体提示(:53-57,196-201)；Expression 蓝 f(x) 样式(:29-31,203-210)不可达
+   - 链路状态：断(store→实现：expression 态无数据来源)
+   - 维测：无三态测试
+   - 问题：黄色实心圆/灰色空心圆按规格存在（OverrideDot.tsx 纯色圆），但'蓝实心圆+f(x)'永不可达；三态样式只实现两态可达
+- **GD-165 ContextBar 层级切换** — ❌未实现(10%) 🔗断
+   - 链路：设计 ContextBar(T/G/I/M+蓝色指示条+覆盖Badge+悬停统计) → 实际 ContextBar.tsx:66-122：Override ToggleButton(:76-85) + 分组 chips(:87-111) + 折叠按钮(:113-120)，无层级按钮/指示条/Badge/统计
+   - 链路状态：断(UI：四层级按钮组件不存在)
+   - 维测：05-plugin-override.spec.ts:40 仅点 override-toggle
+   - 问题：T/G/I/M 层级切换入口整体缺失；Group 层只在 ContextBar 用作筛选器
+- **GD-166 继承模式交互** — 🟡部分(60%) 
+   - 链路：Inherited 行显示 'Inherited from base' 提示（ParamRow.tsx:196-201）→ Widget 不 readonly：ControlPanel.tsx:87-95 handleParamChange 编辑即 setOverride 创建覆盖（规格后半'与控件交互自动创建覆盖'✓）→ 设计'只读灰字'未实现（widget 完全可编辑）
+   - 链路状态：通（交互等效：可编辑即建覆盖）
+   - 维测：05-plugin-override.spec.ts:40-58（编辑后 override-dot 出现）
+   - 问题：规格'Inherited 状态下 Widget 显示继承值但只读（灰字）'未做——控件始终可编辑（ControlPanel.tsx:114-115 注释明确'覆盖模式下未覆盖参数行保持可编辑'）；无 OverrideDot 点击创建覆盖路径（dot 无点击处理）
+- **GD-167 覆盖菜单与继承链** — ❌未实现(0%) 🔗断
+   - 链路：设计 OverrideDot 点击弹菜单(Edit Value/Reset to Inherited/Edit Expression+继承链+Effective 值) → OverrideDot.tsx 纯静态 span（无 onClick/onMouseEnter）；ParamRow.tsx:217 仅装饰；无覆盖菜单组件；无继承链展示
+   - 链路状态：断(UI：菜单与继承链组件不存在)
+   - 维测：无测试
+   - 问题：Reset 功能另有入口（ParameterPanel.tsx:80-95 handleResetOverrides 按钮恢复 originalValue），但无菜单/继承链/Edit Expression
+- **GD-168 表达式覆盖** — ❌未实现(0%) 🔗断
+   - 链路：设计表达式覆盖($baseExposure/$iso、条件、min/max/clamp、红色错误提示) → 前端 expression 态无产出路径（ControlPanel.tsx:81-85）；无表达式解析器/求值器/输入框；useOverrideStore 无 expression 字段
+   - 链路状态：断(实现：表达式系统不存在)
+   - 维测：无测试
+   - 问题：ParamRow.tsx:203-210 的 expressionHint 仅死代码（overrideMode==='expression' 永不传入）；设计全部表达式能力未实现
+- **GD-169 Image 覆盖隔离性** — ⚠️降级(55%) 🔗断
+   - 链路：覆盖按 imageId 键控隔离 ✓（useOverrideStore.ts:8,32-46 setOverride 按 (nodeId,imageId)）→ 但 handleParamChange 同时 onParamChange→updateNodeParams 写入共享 node.params（ControlPanel.tsx:87-95 → ParameterPanel.tsx:142-152）→ 切换照片后 getParamValue:74-79 回退读 params[key]，显示被改过的值
+   - 链路状态：断(store→UI：store 层隔离通，但值同步进共享节点参数破坏隔离展示)
+   - 维测：e2e/specs/05-plugin-override.spec.ts:62-86 override isolation（测试注释:83 自认'参数输入值仍显示 override 值（node.params 为节点级共享，产品差距）'）
+   - 问题：Image 覆盖隔离性半失效：覆盖值写入共享 node.params 后，其他照片参数面板显示被污染值；Apply/Reset 语义含糊（apply 只是退出 override 模式，ParameterPanel.tsx:75-78）
+- **GD-170 多选一致性检测** — ❌未实现(0%) 🔗断
+   - 链路：设计多选一致性检测('--'占位+半黄半灰 OverrideDot) → ControlPanel.tsx 仅按 activeImageId 单图取值；无多选遍历/值比较逻辑；useAppStore.selectedFileIds:36 存在但未被参数面板消费
+   - 链路状态：断(store→UI：多选检测不存在)
+   - 维测：无测试
+   - 问题：多选时参数面板仍显示 activeImageId 单图的值，无 '--' 占位、无半覆盖 OverrideDot 样式（OverrideDot.tsx 无 half 状态）
+- **GD-171 多选批量编辑** — ❌未实现(0%) 🔗断
+   - 链路：设计多选批量编辑（应用到所有选中照片+批量 Reset）→ setOverride 仅单 (nodeId,imageId) 写入（useOverrideStore.ts:32-46）；handleParamChange 无选中集合遍历；handleResetOverrides 仅清单图（ParameterPanel.tsx:84-94）
+   - 链路状态：断(store：批量写路径不存在)
+   - 维测：无测试
+   - 问题：多选编辑只作用于 activeImageId，其他选中照片无覆盖变更
+- **GD-172 缩略图覆盖指示** — 🧩桩(15%) 🔗断
+   - 链路：ImageCard.tsx:270-271 条件渲染 `file.has_override` 黄点 → 断点：has_override 无任何赋值方（grep 全前端仅此一处读取；后端 files_list 不返回该字段，types/image.ts:22 仅声明可选）→ 恒 undefined，缩略图 OverrideDot 永不显示；无蓝/黄区分
+   - 链路状态：断(实现→UI：字段无数据来源，指示器死代码)
+   - 维测：无测试
+   - 问题：规格'有 Image 层覆盖显示黄色、表达式覆盖显示蓝色'均不可达；文件元数据流（files_list/files_metadata）不携带覆盖信息
+- **GD-173 OverrideDot 交互行为** — ❌未实现(5%) 🔗断
+   - 链路：设计 OverrideDot 悬停 tooltip('Inherited from Group: +0.5')+单击三态行为 → OverrideDot.tsx:16-31 纯静态 span（无事件绑定、无 tooltip、无 size 之外 props）
+   - 链路状态：断(UI：交互不存在)
+   - 维测：无测试
+   - 问题：OverrideDot 仅有 active 属性（视觉高亮），全部交互行为缺失
+- **GD-174 覆盖排查行为** — ❌未实现(5%) 🔗断
+   - 链路：设计'修改参数不生效时查看继承链确认层级' → 继承链/覆盖菜单均不存在（见 GD-167）；唯一排查手段：ParameterPanel.tsx:80-95 Reset 按钮回滚 originalValue（单图单节点）
+   - 链路状态：断(UI：排查入口依赖缺失的继承链菜单)
+   - 维测：无测试
+   - 问题：无层级概念导致'在正确层级修改'无从谈起；文档故障排除流程无对应 UI 支撑
+
+### 快捷键（4 条：完整0 部分4 降级0 桩0 未实现0）
+
+- **GD-175 全局快捷键集** — 🟡部分(55%) 🔗断
+   - 链路：App.tsx:133-202 useKeyboard：Ctrl+1/2/3(:134-136)✓、Ctrl+,(:199-201)✓、Escape(:183-186 清选择+Modal/ContextMenu 各自 Escape 关闭+Fullscreen API 退全屏)✓ → Ctrl+O(:162-164) 为 console.warn TODO stub、Ctrl+I 无、Ctrl+E 无、'?'帮助 无
+   - 链路状态：断(UI：Ctrl+O 是 stub，Ctrl+I/Ctrl+E/帮助缺失)
+   - 维测：无快捷键 e2e；PreviewView.test.tsx 有方向键单测
+   - 问题：Ctrl+O 按下仅打日志（App.tsx:162-164 注释'预设选择 UI 未接线'）；Ctrl+I 导入、Ctrl+E 批处理导出、'?' 帮助无绑定；Escape 不处理全屏退出（依赖浏览器原生）
+- **GD-176 Filmstrip 与管线快捷键** — 🟡部分(50%) 🔗断
+   - 链路：App.tsx:143-150 Ctrl+A(develop 全选节点事件/library 全选文件)✓、Ctrl+F 无、Ctrl+Z:140/Ctrl+Shift+Z:141(undo/redo)✓、Ctrl+S:139(saveGraph)✓、Ctrl+D:152-156(duplicateNode)✓、Delete:188-198✓、Backspace 无、Tab/Shift+Tab 无、'/'聚焦插件搜索 无（PluginSearch.tsx 无自动聚焦）
+   - 链路状态：断(UI：Ctrl+F、Backspace、Tab 导航、/ 搜索缺失)
+   - 维测：03-pipeline.spec.ts:82-（undo/redo e2e）；无快捷键矩阵测试
+   - 问题：规格 10 项中 4 项缺失（Ctrl+F、Backspace、Tab/Shift+Tab、/）；Ctrl+A 在 develop 模式语义为全选节点而非 Filmstrip 全选（与规格'Filmstrip 作用域 Ctrl+A 全选'不同）
+- **GD-177 预览与覆盖快捷键** — 🟡部分(25%) 🔗断
+   - 链路：F/Z/Space/F11 无键盘绑定（PreviewView.tsx 仅 :240-257 ←/→ 切换照片，且限定 previewHovered 非全屏）→ Ctrl+0:181 走 imgcore:fit-to-window 事件 → PipelineEditor.tsx:163-165 监听（是 DAG 编辑器 fit，非预览重置缩放）→ Ctrl+Shift+T/G/I/M、Ctrl+Shift+R 无绑定（覆盖层级不存在，见 GD-162）
+   - 链路状态：断(UI：预览缩放/对比/全屏快捷键缺失；覆盖快捷键整体缺失)
+   - 维测：PreviewView.test.tsx（方向键/缩放单测）
+   - 问题：设计 13 项中仅 ←/→ 与 Ctrl+0（语义错位：作用于 DAG 编辑器而非预览）可用；Space 对比模式、F11、F/Z、覆盖 5 键全部缺失
+- **GD-178 Delete 键上下文语义** — 🟡部分(70%) 
+   - 链路：App.tsx:188-198 Delete：mode==='library' 且 selectedFileIds 非空 → removeFilesById 删文件；否则 selectedNodeId 存在 → removeNode 删节点（管线模式不删边，边删除走 PipelineEditor 键盘处理）
+   - 链路状态：通（library/pipeline 双场景）
+   - 维测：03-pipeline.spec.ts:37（delete node e2e）；02-file-filmstrip 无删文件测试
+   - 问题：分派键是 mode 而非'是否有节点选中'：develop 模式下无选中节点时 Delete 无效果，不删除选中文件（与规格'无节点选中时删除选中文件'存在差异）；Backspace 无绑定
+
+### 错误处理（6 条：完整4 部分2 降级0 桩0 未实现0）
+
+- **GD-179 Backend unavailable 处理** — ✅完整(90%) 
+   - 链路：App.tsx:118-127 init 时 pingBackend 失败 → console.warn('Init warning (Tauri backend may not be available)') + toast 'Backend unavailable 无法连接后端，部分功能不可用' + 5s 健康检查轮询(App.tsx:205-210) → FAQ 排查步骤（cargo make dev/终端日志/rm -rf ~/.imgcore）为文档操作指南
+   - 链路状态：通
+   - 维测：e2e/specs/00-smoke.spec.ts（无后端模式启动）；12-watchdog-self.spec.ts 监控器
+   - 问题：无问题；FAQ 步骤属文档建议不属代码功能
+- **GD-180 导出失败检查项** — ✅完整(80%) 
+   - 链路：File Output 缺输入 → nodes.rs:113 OpError::InvalidInput；写盘失败经 registry.write_with_params 传播 → 批处理 per-file 捕获：imgcore-tasks/batch.rs:422 batch_file_failed 日志、:439 failed 状态、:506 failed_files 收集 → batch_status 事件携带错误与日志 → 前端批处理日志面板展示
+   - 链路状态：通
+   - 维测：08-errors.spec.ts:23-67（不支持格式 per-file 失败标记、批处理不受影响）；10-backend-real.spec.ts:164（批处理真实落盘）
+   - 问题：检查项清单本身是文档行为；'输出目录必须存在'的目录校验由 writer 报错体现，无前端预校验
+- **GD-181 连接被拒五项原因** — 🟡部分(65%) 
+   - 链路：方向：前端 React Flow source→target handle 限制 + pipeline.rs:540-549 validate_edge_ports 端口名校验 → 循环：persistence.rs:69-100 would_create_cycle(Kahn, src==dst 自连接:71-73) + connect_nodes:551-558 → 端口占用：connect_nodes:529-536 仅查 duplicate_edge（全同边），不同源连同一输入端口不拒绝 → 起点缺失：validate_pipeline_core:873-930 无 Image Input 检查，执行时自然报缺输入
+   - 链路状态：通（方向/循环/自连接有校验；端口占用与起点检查缺失）
+   - 维测：08-errors.spec.ts:70-87（循环连接被拒 e2e）；pipeline.rs:1136-1163 端口校验单测、:1213-1236 环检测单测
+   - 问题：五项原因中'输入端口被占用需先删旧连接'无后端强制（React Flow 层面单 handle 单连接会替换旧边，但后端 edges 可并存）；'管线缺少 Image Input 起点'无专项校验
+- **GD-182 导入 RAW 失败排查** — ✅完整(85%) 
+   - 链路：RAW 解码真实：imgcore-io/readers/raw.rs:70 libraw(rs)::Processor::process_16bit（Cargo.toml:9,28 raw feature 依赖 libraw-rs 系统库）→ 缩略图失败：files.rs:221-236 spawn_blocking 生成，失败逐条标记 → 前端灰色占位 Skeleton(ImageCard.tsx:235) + F24 连续失败退避(useFilmstripStore.ts:142-177) + onError 重试(:228-233)
+   - 链路状态：通
+   - 维测：08-errors.spec.ts:23-67（不支持格式缩略图失败标记）；10-backend-real FP1 导入真实 fixture
+   - 问题：'检查 libraw 是否安装及版本'为文档建议；解码失败没有区分'缺库'与'格式不支持'的独立错误码（统一 per-file 失败）
+- **GD-183 预览卡顿与优化** — 🟡部分(60%) 
+   - 链路：防抖刷新真实：usePipelineStore.ts:499-524 逐节点 50ms 定时器合并 pending 变更后调 pipeline_set_params → triggerPreview（防抖合并刷新 ✓）→ 规格'拖拽中 50ms/停止后 300ms'两段式：仅 50ms 一段实现，无 300ms 停止后刷新阶段
+   - 链路状态：通（50ms 合并防抖存在）
+   - 维测：04-params.spec.ts:12-21（参数调整持久化）；无防抖时序测试
+   - 问题：智能防抖'拖拽中 50ms 刷新、停止后 300ms 刷新'仅实现前半（固定 50ms）；防抖值不可配置（见 GD-150）；'减少节点/先裁剪'为操作建议
+- **GD-184 大量图片加载优化** — ✅完整(85%) 
+   - 链路：缩略图后台生成：files.rs:221-236 spawn_blocking（不占 async 线程，线程池即队列）→ LRU 缓存命中：imgcore-thumb/cache.rs:3-60 LruCache+字节预算逐出 → 前端批量拉取 useFilmstripStore.ts:123-180 + ImageList 定时重试（F24 退避）→ 手动重试：ImageCard.tsx:228-233 onError→removeThumbnailEntry 清零计数重新拉取
+   - 链路状态：通
+   - 维测：08-errors.spec.ts:153（large library renders without freeze）；02-file-filmstrip.spec.ts:14（缩略图出现）
+   - 问题：'缩小左栏宽度减少渲染区域'为文档建议；大量导入时无批量并发上限（全部进入 spawn_blocking 队列）
+
+### 环境与安装（2 条：完整2 部分0 降级0 桩0 未实现0）
+
+- **GD-185 平台支持与安装** — ✅完整(95%) 
+   - 链路：docs/guide/quickstart.md:19-23 平台要求（Linux Ubuntu 22.04+/Win10+，macOS SP5+）→ Makefile.toml:1-3 [tasks.dev] → scripts/dev.sh（先 npm run build 再起后端）→ .github/workflows/ci-linux.yml/ci-windows.yml 双平台 CI
+   - 链路状态：通
+   - 维测：CI workflow：ci-linux.yml/ci-windows.yml（git status 显示修改中）；无安装类 e2e
+   - 问题：dev.sh 无热重载（custom-protocol 打包后需重启刷新内嵌 dist，文件头注释已说明）；cargo-make 需手动安装
+- **GD-186 系统依赖清单** — ✅完整(95%) 
+   - 链路：docs/guide/quickstart.md:39-44 + faq.md:20-22 依赖清单 → Cargo.toml 真实依赖：imgcore-io/Cargo.toml:28-32（libraw-rs/libheif-rs/jpegxl-rs/ravif/image webp）、imgcore-color/Cargo.toml:12（lcms2）、faq.md:49-50（VS Build Tools/WebView2）
+   - 链路状态：通
+   - 维测：无测试（文档性条目）
+   - 问题：libdav1d 为 ravif 传递依赖，文档直接列为系统库；libssl/libwebkit2gtk 由 tauri/reqwest 需要
+
+### 状态与事件（4 条：完整2 部分2 降级0 桩0 未实现0）
+
+- **GD-187 前端 Store 与事件** — 🟡部分(85%) 🔗断
+   - 链路：7 个 Zustand Store（useAppStore.ts:57/useFilmstripStore.ts:73/usePluginStore.ts:45/usePipelineStore.ts:173/useOverrideStore.ts:23/useBatchStore.ts:55/useSettingsStore.ts:25）→ AppEvent 枚举 events.rs:15-73（7 变体）→ main.rs:104-125 BatchProgress、main.rs:156-163 StateChanged、settings.rs:32 SettingsChanged、state.rs:194 PreviewUpdated、log_buffer.rs:268 LogEntry 发射 → 前端 events.ts:33-70 listen('app_event') 分发 → App.tsx:78-79 各 Store 更新
+   - 链路状态：断(事件→UI:ThumbnailReady/LogError 两变体在 events.rs:50/56 仅有定义无任何 emit 发射点，前端监听永不触发)
+   - 维测：main.rs 事件桥有单测（events.rs:77-130）；e2e 10-backend-real.spec.ts:128/164 覆盖 preview_updated/batch_progress 事件
+   - 问题：文档称 6 个 AppEvents，实现 7 个变体（多 LogEntry）；thumbnail_ready（文档 E3 点名）与 log_error 无发射点——缩略图实际走 files_thumbnails 轮询路径，事件仅作备用
+- **GD-188 BatchFullStatus 数据结构** — ✅完整(95%) 
+   - 链路：batch.rs:359-380 BatchFullStatus（batch_id/state/items/total/done/success/failed/started_at/elapsed_sec/eta_sec/stages）→ batch_status 命令 batch.rs:452-480 → 前端 batch.ts:14 invoke → useBatchStore.ts:71 loadStatus 轮询 → 队列/进度条渲染（BatchQueueRow 消费 items）
+   - 链路状态：通
+   - 维测：crates/imgcore-tui/tests/batch_commands_test.rs:100 item_status_maps_to_frontend_union；e2e 06-batch.spec.ts:6（batch_status 5s 轮询+事件双通道）、10-backend-real.spec.ts:164
+   - 问题：elapsed/eta 由调度器进度消息计算（main.rs:115-121），线性外推仅在运行态有效，终态 eta 为 null
+- **GD-189 WidgetKind 推断规则** — 🟡部分(70%) 🔗断
+   - 链路：后端推断真实：operators/mod_utils.rs:107-119 schema_to_operator_schema（Bool/Enum/Curve/Slider/Number/Text 六规则）→ 前端 types/operator.ts:80-86 WidgetKind 联合（slider/number/enum/bool/color/curve/path 7 种）→ ParamRow.tsx:102-175 switch 分发 → components/widgets/ 仅 6 个组件（Bool/Curve/Enum/Number/Slider/Text）
+   - 链路状态：断(设计→实现:docs/frontend/widgets.md 定义 14 种控件（slider/number/enum/bool/color/point/size/path/curve/mask_hls/lensfun/rectangle/brush/custom），实际 WidgetKind 仅 7 种、渲染组件仅 6 个)
+   - 维测：crates/imgcore-tui/tests/operators_consistency.rs:71 widgets_match_frontend_contract（仅验证 6 类契约）；frontend/src/__tests__/components/ 有控件组件测试
+   - 问题：color/path/point/size/mask_hls/lensfun/rectangle/brush/custom 未实现——ParamRow.tsx 注释承认 'color' 类型参数回落到 TextWidget；后端推断永不产出 'color'/'path'
+- **GD-190 ImageF32 数据载体** — ✅完整(95%) 
+   - 链路：crates/imgcore-buffer/src/image.rs:10 ROW_ALIGNMENT_BYTES=64 → image.rs:33-47 ImageF32（width/height/stride/channels/color_space/icc/orientation/premultiplied/gain_map + AlignedVec<f32>）→ image.rs:101-105 行对齐分配 → aligned.rs AlignedVec → 管线解码（registry.read 返回 SharedImage 含 ImageF32）
+   - 链路状态：通
+   - 维测：imgcore-buffer 单测（image.rs 序列化/对齐测试）
+   - 问题：GainMap 字段存在但管线内 HDR 路径使用频率低；ImageF32 未实现 Serialize（image.rs:266 注释），跨进程需自实现
+
+### 命令 files（11 条：完整11 部分0 降级0 桩0 未实现0）
+
+- **BE-001 files_list 列出文件库** — ✅完整(95%) 
+   - 链路：frontend/src/api/files.ts:16-17 filesApi.list → commands/files.rs:90-94 files_list（state.library.files() 全量）→ useAppStore.ts:112 loadFiles → ImageList 渲染
+   - 链路状态：通
+   - 维测：crates/imgcore-tui/tests/e2e_commands.rs:18 test_app_state_persistence；e2e 10-backend-real.spec.ts:63（FP1 files_list 刷新）
+   - 问题：契约声明的 state_error 实际不可达：main.rs:44-50 状态加载失败仅记 error 并继续启动（容错设计），files_list 本身不返回该码
+- **BE-002 files_add 批量导入** — ✅完整(95%) 
+   - 链路：前端 filesApi.add（files.ts:22-23）→ commands/files.rs:135-148 files_add → add_paths_to_library:75-88（先全量校验后写入，任一无效整体报错）→ insert_prepared_path:42-62（canonical 去重+新 UUID+真实 size/mtime）→ save() save_error
+   - 链路状态：通
+   - 维测：crates/imgcore-tui/tests/files_import_test.rs:41-115（拒绝缺失/目录/原子性/去重/真实元数据）
+   - 问题：无
+- **BE-003 files_remove 移除文件** — ✅完整(95%) 
+   - 链路：前端 ImageCard.tsx:166（removeFilesById→filesApi.remove）→ commands/files.rs:168-180 files_remove → remove_files:153-166（逐 id 移除+缩略图缓存失效+悬垂 active_file_id 置 None）→ save() save_error
+   - 链路状态：通
+   - 维测：crates/imgcore-tui/tests/files_import_test.rs:154 remove_files_clears_dangling_active_file_id
+   - 问题：无
+- **BE-004 files_read 读取解码** — ✅完整(90%) 
+   - 链路：commands/files.rs:182-203 files_read（file_not_found/decode_error）→ registry.read 真实解码（imgcore-io CodecRegistry）→ 返回 (SharedImage, MetaDataBag)
+   - 链路状态：通
+   - 维测：无直接单测；解码能力由 pipeline_execute 集成测试与 e2e 10-backend-real.spec.ts:128 覆盖
+   - 问题：前端无 UI 直连消费（仅 api/files.ts:28-29 封装，invoke<unknown>）——预览走 preview_request/pipeline_execute 路径，命令本身完整真实
+- **BE-005 files_thumbnails 批量缩略图** — ✅完整(90%) 
+   - 链路：前端 ImageList→useFilmstripStore.loadThumbnails（useFilmstripStore.ts:138-171）→ filesApi.thumbnails（files.ts:34-35）→ commands/files.rs:283-305 files_thumbnails（尺寸映射 invalid_param）→ thumbnails_for_ids:221-281（逐文件错误隔离+EXIF 方向+spawn_blocking）→ imgcore-thumb 生成 JPEG→convertFileSrc 渲染
+   - 链路状态：通
+   - 维测：crates/imgcore-tui/tests/thumbnails_test.rs:69/109/158（契约形状/错误隔离/EXIF 方向）；e2e 08-errors.spec.ts:25-67（无整批 invoke_error）
+   - 问题：契约差异：文档写 {file_id, image_url}[]，实现返回 {file_id, path, error}[]（error 字段替代 generate_error 错误码，逐文件隔离）——前端已适配（files.ts:7-13），文档未更新
+- **BE-006 files_metadata 完整元数据** — ✅完整(95%) 
+   - 链路：前端 InfoPanel → filesApi.metadata（files.ts:37-38）→ commands/files.rs:424-430 files_metadata → metadata_for_id:353-422（fs::metadata+EXIF 摘要+GPS+图片头信息，spawn_blocking）→ FileMetadataResponse 全字段
+   - 链路状态：通
+   - 维测：crates/imgcore-tui/tests/metadata_histogram_test.rs:255-344（真实 EXIF/GPS/缺字段/缺文件/未知 id）
+   - 问题：无
+- **BE-007 files_histogram 直方图** — ✅完整(90%) 
+   - 链路：前端 HistogramView.tsx:34 filesApi.histogram(fileId)（不传 bins）→ commands/files.rs:527-534 files_histogram（bins.unwrap_or(256)）→ histogram_for_id:495-525（校验 [16,1024]）→ compute_histogram:446-490（Rec.709 亮度）→ InfoPanel 画布渲染
+   - 链路状态：通
+   - 维测：crates/imgcore-tui/tests/metadata_histogram_test.rs:375-482（真实数据/bins 生效/非法 bins/损坏文件/纯函数）
+   - 问题：契约差异：文档称'后端固定 256 忽略 bins 参数'，实现实际尊重 bins（[16,1024] 范围校验，默认 256）——实现比文档更灵活，文档过时；历史测试 histogram_respects_bins_parameter 证实 bins 生效
+- **BE-008 files_set_rating 评分与色标** — ✅完整(90%) 
+   - 链路：前端 ImageCard.tsx:161/198 filesApi.setRating → commands/files.rs:536-571 files_set_rating（1-5 校验 invalid_rating；None 清除；color_label 同设）→ save() → RatingEditor 星级渲染
+   - 链路状态：通
+   - 维测：无直接命令单测；state_test.rs:32-51 覆盖 rating/color_label 持久化透传；RatingEditor.test.tsx 前端组件测试
+   - 问题：files_set_rating 无后端单测（rating 越界/清除路径仅代码审查覆盖）
+- **BE-009 files_set_tags 覆盖标签** — ✅完整(90%) 
+   - 链路：前端 TagEditor→filesApi.setTags（files.ts:46-47）→ commands/files.rs:573-601 files_set_tags（file.tags = tags 整体覆盖）→ save() save_error
+   - 链路状态：通
+   - 维测：无直接单测；state_test.rs 覆盖 tags 持久化
+   - 问题：无直接命令单测（覆盖写入路径由代码与持久化测试间接覆盖）
+- **BE-010 files_open_dialog 原生对话框导入** — ✅完整(95%) 
+   - 链路：FilmstripToolbar.tsx:67 filesApi.openDialog(true) → EmptyState.tsx:41 同入口 → commands/files.rs:613-657 files_open_dialog（tauri_plugin_dialog blocking_pick_files 真实 GTK 对话框，spawn_blocking）→ add_path_to_library 入库→返回 UUID 列表；取消返回空数组；tracing 写 dialog_opened 日志码（files.rs:651-655）
+   - 链路状态：通
+   - 维测：e2e 10-backend-real.spec.ts:343（CP11 文档化差距：WebDriver 无法驱动原生 GTK 对话框，仅验证触发面）；frontend/__tests__/components/FilmstripImport.test.tsx
+   - 问题：e2e 无法自动化原生对话框（Playwright 限制，已文档化）；multiple=false 路径返回单元素 vec 语义正常
+- **BE-011 files_select 活动文件** — ✅完整(95%) 
+   - 链路：前端 useAppStore.ts:188 filesApi.select(id) → commands/files.rs:117-133 files_select（写 active_file_id，None 清除，变化才 save）→ pipeline_execute 的 no_active_file 来源（pipeline.rs:761-763 active_file()）
+   - 链路状态：通
+   - 维测：crates/imgcore-tui/tests/files_import_test.rs:116 select_file_changed_only_on_real_change
+   - 问题：无
+
+### 命令 operators（3 条：完整3 部分0 降级0 桩0 未实现0）
+
+- **BE-012 operators_list 算子列表** — ✅完整(95%) 
+   - 链路：前端 usePluginStore.ts:98 operatorsApi.list → commands/operators/mod.rs:20-24 operators_list → operators_data.rs:19-43 all_operators（OpRegistry.list() 派生 10 个 image.*：registry.rs:27-137 register_all）→ PluginBrowser 渲染
+   - 链路状态：通
+   - 维测：crates/imgcore-ops-builtin/src/registry.rs:145-173 register_all_10_operators；crates/imgcore-tui/tests/operators_consistency.rs:15/115
+   - 问题：无
+- **BE-013 operators_categories 算子分类** — ✅完整(95%) 
+   - 链路：前端 usePluginStore（categories 加载）→ commands/operators/mod.rs:26-57 operators_categories（固定 7 类 Input/Output/Filter/Transform/Geometry/Color/Metadata，count 按真实注册算子聚合）→ PluginBrowser 分类栏
+   - 链路状态：通
+   - 维测：crates/imgcore-tui/tests/operators_consistency.rs（list 与 registry 一致性间接覆盖）
+   - 问题：无
+- **BE-014 operators_schema 算子 Schema** — ✅完整(95%) 
+   - 链路：前端 usePluginStore.schema/useOperatorSchema → commands/operators/mod.rs:59-97 operators_schema → resolve_op_id（imgcore-tasks/src/execution.rs:17-27 四别名 builtin:exposure/tone_curve/raw_input/colorspace→image.*）→ 未知 op_id 返回 operator_not_found（mod.rs:73-81）→ schema_to_operator_schema 转换 + apply_operator_meta 真实文案
+   - 链路状态：通
+   - 维测：crates/imgcore-tui/tests/operators_consistency.rs:41/71（每算子有 schema、widget 契约）；mod_utils.rs:217 apply_meta_overrides_placeholder_fields
+   - 问题：无
+
+### 命令 system（4 条：完整4 部分0 降级0 桩0 未实现0）
+
+- **BE-015 system_ping 健康检查** — ✅完整(95%) 
+   - 链路：前端 ImageList.tsx:222 pingBackend → api/system.ts systemApi.ping → commands/system.rs:16-23 system_ping（status/version/uptime_sec）→ 连接状态展示
+   - 链路状态：通
+   - 维测：crates/imgcore-tui/tests/system_commands_test.rs（memory 读取）；e2e 00-smoke.spec.ts 后端连通断言
+   - 问题：uptime 为进程内 OnceLock Instant（system.rs:12-14），跨重启不持久——符合'后端健康状态'语义
+- **BE-016 system_info 系统信息** — ✅完整(95%) 
+   - 链路：前端 useAppStore.ts:253-254 systemApi.info → commands/system.rs:62-81 system_info（/proc/meminfo 真实内存 total/available、process_mb 读 VmRSS、cache 配置读 settings）→ 状态栏内存显示
+   - 链路状态：通
+   - 维测：crates/imgcore-tui/tests/system_commands_test.rs:18 system_memory_mb_reads_real_total_on_linux
+   - 问题：非 Linux 平台 process_mb/memory 返回 0 如实上报（system.rs:28-37 注释）
+- **BE-017 system_diagnostics 诊断** — ✅完整(95%) 
+   - 链路：前端设置/诊断面板 → commands/system.rs:83-109 system_diagnostics（dag_nodes/dag_edges 读 active_pipeline、loaded_plugins、cache_hit_ratio 恒 0.0、active_tasks、recent_logs=log_buffer.recent(50)）→ 日志环容量 512（logging.rs:28、state.rs:95 LogBuffer::new(512)）→ recent() 时间倒序（log_buffer.rs:65-73）
+   - 链路状态：通
+   - 维测：crates/imgcore-tui/tests/log_buffer_test.rs（环容量/倒序/增量）
+   - 问题：cache_hit_ratio 无统计源恒 0 如实上报（system.rs:105 注释，规格明确接受）；active_tasks 仅按 pipeline_state running 计 1（system.rs:100），不覆盖批处理任务
+- **BE-018 system_geocode 地理编码** — ✅完整(95%) 
+   - 链路：api/system.ts systemApi.geocode → commands/system.rs:198-230 system_geocode（validate_geocode_request 参数校验→resolve_provider 按 settings.gps_provider/gps_api_keys 解析）→ imgcore-gps providers（baidu.rs/gaode.rs/google.rs 真实 reqwest HTTP 调用）→ 返回经纬度/地址 JSON
+   - 链路状态：通
+   - 维测：crates/imgcore-tui/tests/system_commands_test.rs:42-138（provider 解析/参数校验全路径）
+   - 问题：文档过时：commands.md:695-733 仍写'当前未实现，返回 not_implemented'，实际已真实接线（未配置 provider/key 返回 gps_provider_not_configured/gps_api_key_not_configured，不再有 not_implemented 码）；provider 网络调用无 e2e（需真实 key）
+
+### 命令 pipeline（18 条：完整18 部分0 降级0 桩0 未实现0）
+
+- **BE-019 pipeline_get_graph 获取图** — ✅完整(95%) 
+   - 链路：前端 usePipelineStore.ts:307 pipelineApi.getGraph → commands/pipeline.rs:273-281 pipeline_get_graph（None→active_pipeline，无则空图不报错；Some→preset 解析）→ 管线编辑器恢复
+   - 链路状态：通
+   - 维测：pipeline.rs:1282 get_graph_resolves_pipeline_id 单测；tests/pipeline_execute_test.rs:138
+   - 问题：无
+- **BE-020 pipeline_set_graph 整体替换图** — ✅完整(95%) 
+   - 链路：前端 usePipelineStore.ts:264/286/334 pipelineApi.setGraph → commands/pipeline.rs:283-299 pipeline_set_graph（整体替换 active_pipeline+立即 save，save_error；返回新 UUID）→ 图刷新
+   - 链路状态：通
+   - 维测：pipeline.rs 单测覆盖保存路径（save 失败路径 dirty 标记）
+   - 问题：返回的 UUID 为新建随机值而非持久化图标识（pipeline.rs:298）——前端未消费该返回值，无实际影响
+- **BE-021 pipeline_save 保存预设** — ✅完整(90%) 
+   - 链路：前端 PipelineToolbar.tsx:88-96 handleSavePreset → savePipelineAs → usePipelineStore.ts:351 pipelineApi.save → commands/pipeline.rs:303-337 pipeline_save（name/description/graph → Preset 入库 → 返回 preset ID）
+   - 链路状态：通
+   - 维测：e2e 10-backend-real.spec.ts:300（CP10 presets_save 持久化验证，走的是 presets_save 而非 pipeline_save）
+   - 问题：规格要求'成功写日志码 preset_saved'——pipeline_save 本身无该日志（preset_saved 日志在 presets.rs:77 的 presets_save 命令，presetsApi.save 无前端 UI 入口，e2e 注释已文档化该产品差距）
+- **BE-022 pipeline_load 加载预设** — ✅完整(95%) 
+   - 链路：前端 PipelineToolbar.tsx:99-106 handleLoadPreset → loadPipeline → usePipelineStore.ts:360 pipelineApi.load → commands/pipeline.rs:361-375 pipeline_load（preset_not_found；load_pipeline_core:341-359 安装为 active_pipeline）
+   - 链路状态：通
+   - 维测：pipeline.rs:1070 load_installs_active_pipeline、:1086 load_missing_preset_errors 单测
+   - 问题：无
+- **BE-023 pipeline_add_node 添加节点** — ✅完整(90%) 
+   - 链路：前端 addNode action → usePipelineStore.ts:378 pipelineApi.addNode → commands/pipeline.rs:379-409 pipeline_add_node（PersistedNode 参数 {}/enabled:true/新 UUID；get_or_insert_with 自建空图）→ 画布渲染
+   - 链路状态：通
+   - 维测：e2e 03-pipeline.spec.ts:17-88（addNode 多场景+undo）；pipeline.rs 单测
+   - 问题：旧 builtin:* ID 兼容映射不在 add_node 层（op_id 原样存储），由执行层 resolve_op_id（execution.rs:17-27）兜底——规格语义等效；spec 也要求 add_node 映射，实际为延迟映射
+- **BE-024 pipeline_remove_node 移除节点** — ✅完整(95%) 
+   - 链路：前端 deleteNode → usePipelineStore.ts:390 区域 pipelineApi.removeNode → commands/pipeline.rs:411-442 pipeline_remove_node（no_active_pipeline/node_not_found；edges.retain 自动清理关联连线）
+   - 链路状态：通
+   - 维测：pipeline.rs 单测（remove 路径）；e2e 03-pipeline.spec.ts 删除节点
+   - 问题：无
+- **BE-025 pipeline_rename_node 节点重命名** — ✅完整(95%) 
+   - 链路：前端节点重命名 → usePipelineStore.ts:390 pipelineApi.renameNode → commands/pipeline.rs:444-470 pipeline_rename_node（node.label = Some(label)）
+   - 链路状态：通
+   - 维测：无直接单测；e2e 03-pipeline.spec.ts 未专门覆盖重命名
+   - 问题：无直接单测（代码路径与 toggle/remove 同构）
+- **BE-026 pipeline_toggle_node 节点启停** — ✅完整(95%) 
+   - 链路：前端节点启停 → usePipelineStore.ts:431 pipelineApi.toggleNode → commands/pipeline.rs:472-498 pipeline_toggle_node（enabled 持久化）→ 执行层 execution.rs:76-79 仅构建 enabled 节点（disabled 记 node_skipped 跳过）
+   - 链路状态：通
+   - 维测：pipeline.rs 单测（toggle 状态写入）；执行层 node_skipped 路径由集成测试间接覆盖
+   - 问题：无
+- **BE-027 pipeline_connect_nodes 连接节点** — ✅完整(95%) 
+   - 链路：前端 PipelineEditor onConnect → usePipelineStore.ts:449 pipelineApi.connectNodes → commands/pipeline.rs:502-581 pipeline_connect_nodes（源/目标存在性→duplicate_edge→validate_edge_ports 端口校验→would_create_cycle Kahn 环检测→返回边 UUID）
+   - 链路状态：通
+   - 维测：pipeline.rs:1136 connect_ports_validation、:1213 validate_rejects_cycle_graph 单测；e2e 03-pipeline.spec.ts:69 连线
+   - 问题：端口名归一化：算子声明 in/out，前端传 input/output（pipeline.rs:54-58 port_name_matches 双名兼容）——契约表面差异但功能等价
+- **BE-028 pipeline_disconnect_nodes 断开连线** — ✅完整(95%) 
+   - 链路：前端断开连线 → usePipelineStore.ts:473 pipelineApi.disconnectNodes → commands/pipeline.rs:583-608 pipeline_disconnect_nodes（edge_not_found；按边 ID 移除）
+   - 链路状态：通
+   - 维测：无直接单测；e2e 03-pipeline.spec.ts 连线/断开场景
+   - 问题：无直接单测
+- **BE-029 pipeline_set_params 增量参数** — ✅完整(95%) 
+   - 链路：前端 ParameterPanel 滑块 onChange（debounce）→ usePipelineStore.ts:512 pipelineApi.setParams → commands/pipeline.rs:612-644 pipeline_set_params（obj.insert 仅写传入键，其余保留；validate_node_params schema 兜底校验）
+   - 链路状态：通
+   - 维测：pipeline.rs:1099 set_params_validation_rejects_invalid_and_accepts_defaults 单测；e2e 04-params.spec.ts 参数调节
+   - 问题：无
+- **BE-030 pipeline_get_params 读取参数** — ✅完整(95%) 
+   - 链路：ParameterPanel(本地节点状态) → api/pipeline.ts:36-37 getParams → pipeline_get_params → commands/pipeline.rs:646-668（读 active_pipeline 节点 params 字典，no_active_pipeline/node_not_found 错误）
+   - 链路状态：通
+   - 维测：无 e2e 直接覆盖（04-params.spec.ts 覆盖 set_params 持久化隐含 get 路径）；前端单测 stores.test.tsx
+   - 问题：getNodeParams(usePipelineStore.ts:527) 无 UI 调用点——参数面板读取走本地 store 状态，命令为程序化接口，不影响命令本身完整性
+- **BE-031 pipeline_copy_node 复制节点定义** — ✅完整(100%) 
+   - 链路：PipelineToolbar.tsx:68-70 Copy按钮 → usePipelineStore.copyNode(405-413) → api/pipeline.ts:28-29 → pipeline_copy_node → commands/pipeline.rs:681-703（只读返回 CopiedNodeData：op_id/params/label/enabled/position，不修改管线）→ 存入 s.clipboard
+   - 链路状态：通
+   - 维测：frontend/__tests__/stores.test.tsx:599-620（clipboard 成功/失败路径）
+- **BE-032 pipeline_duplicate_node 复制插入节点** — ✅完整(100%) 
+   - 链路：PipelineToolbar.tsx:72-74 Duplicate按钮 + App.tsx:151-155 Ctrl+D → usePipelineStore.duplicateNode(415-425) → api/pipeline.ts:30-31 → pipeline_duplicate_node → commands/pipeline.rs:705-741（新 UUID + 指定 position + 推入管线 + save）
+   - 链路状态：通
+   - 维测：frontend/__tests__/stores.test.tsx:622-640；App.test.tsx:290-296（Ctrl+D 接线）
+- **BE-033 pipeline_execute 执行管线** — ✅完整(98%) 
+   - 链路：usePipelineStore.execute(536-549) → api/pipeline.ts:41-42 → pipeline_execute → commands/pipeline.rs:745-816（graph_empty:756-759 / no_active_file:761-763 / begin_pipeline_execution 并发守卫 → spawn 后台 render_pipeline_for_file(108-170)：解码 f32 → build_graph_from_persisted → execute_built_graph(CancelToken) → render_cache/{execution_id}.png 写盘）→ recomputing 事件(state.rs:166-202) → finish_pipeline_run(206-248) ok/error 事件 → 前端 usePipelineStore.onPreviewUpdated(591-613)
+   - 链路状态：通
+   - 维测：e2e 10-backend-real.spec.ts:128-162 FP3（invoke_ok(pipeline_execute) + decode_done→op_process×N→evaluate_done→encode_done→write_done→preview_rendered 全指纹链 + FP4 预览图自然宽>0）；单测 pipeline.rs finish_pipeline_run_error_path:1169
+   - 问题：前端无 Execute 按钮 UI 入口——DevelopView/PipelineToolbar 均无 execute 触发点，仅 store 方法存在（e2e 经 window.__stores 驱动）；用户侧执行通过参数变更自动触发 preview_request 而非 pipeline_execute
+- **BE-034 pipeline_validate 图校验** — ✅完整(98%) 
+   - 链路：PipelineToolbar.tsx:64-66,168-170 Validate按钮 → usePipelineStore.validate(551-558) → api/pipeline.ts:43-44 → pipeline_validate → commands/pipeline.rs:951-967 → validate_pipeline_core(873-949)：empty_graph(warning)/invalid_edge_source/invalid_edge_target/node_not_found + 增强 cycle_detected/unknown_operator
+   - 链路状态：通
+   - 维测：e2e 09-degradation.spec.ts:116-138（empty_graph issue）；单测 pipeline.rs:1213-1276（cycle/unknown_op/有效图）
+   - 问题：实现比规格多 cycle_detected/unknown_operator 两类 issue（合理增强）；empty_graph 为 warning 级——空图 valid 仍为 true，若规格期望空图为 error 需确认（commands.md:1342 未限定 severity）
+- **BE-035 pipeline_status 管线状态** — ✅完整(100%) 
+   - 链路：usePipelineStore.getStatus(560-567) → api/pipeline.ts:45-46 → pipeline_status → commands/pipeline.rs:996-1014（state/node_count/edge_count/execution_time_ms/error_summary，elapsed_ms 时钟回拨 clamp:983-994）
+   - 链路状态：通
+   - 维测：单测 pipeline.rs elapsed_ms_clamps_clock_rewind:1308-1321
+   - 问题：前端 getStatus 无 UI 轮询调用点（仅 store 方法 + e2e 可经 __stores 访问）；内部 state 值 idle/running/done/error 与事件载荷 ok/error 分离（内部状态机注释 pipeline.rs:229-232）
+- **BE-036 pipeline_logs 管线日志** — ✅完整(90%) 
+   - 链路：usePipelineStore.getLogs(569-574) → api/pipeline.ts:47-48 → pipeline_logs → commands/pipeline.rs:1016-1036（按 pipeline_state.execution_id 过滤日志环 by_execution，无执行返回空数组）
+   - 链路状态：通
+   - 维测：无专门测试（by_execution 逻辑在 log_buffer.rs:75）
+   - 问题：实现已超越规格/文档：commands.md:1400,1426 仍声明'占位实现恒返回空数组、尚未接线'，实际已真实接线（按 execution_id 过滤）——文档过时未更新；前端 getLogs 无 UI 调用点
+
+### 命令 groups（7 条：完整7 部分0 降级0 桩0 未实现0）
+
+- **BE-037 groups_list 分组列表** — ✅完整(100%) 
+   - 链路：useFilmstripStore.loadGroups(196) / useAppStore.loadFiles(116) → api/groups.ts:5 → groups_list → commands/groups.rs:26-30（返回全部 FileGroup：id/name/file_ids/color/created_at）
+   - 链路状态：通
+   - 维测：e2e cycle-3-library.spec.ts:17-21 T2（Group chips 可见）
+- **BE-038 groups_create 创建分组** — ✅完整(100%) 
+   - 链路：useFilmstripStore.createGroup(205) → api/groups.ts:7-8 → groups_create → commands/groups.rs:32-71（name 非空校验+file_ids 库内存在性校验+create_group→create_failed）
+   - 链路状态：通
+   - 维测：无 e2e/单测直接覆盖（审计 F14 校验逻辑无测试）
+   - 问题：审计 F14 新增的 invalid_name/file_not_found 校验码未在 commands.md 错误码表登记（文档滞后）
+- **BE-039 groups_remove 删除分组** — ✅完整(100%) 
+   - 链路：useFilmstripStore.removeGroup(229) → api/groups.ts:9 → groups_remove → commands/groups.rs:73-85（library.delete_group 不存在时静默成功，不影响组内文件）
+   - 链路状态：通
+   - 维测：无测试
+- **BE-040 groups_rename 重命名分组** — ✅完整(100%) 
+   - 链路：useFilmstripStore.renameGroup(217) → api/groups.ts:10 → groups_rename → commands/groups.rs:87-120（找不到 group_not_found）
+   - 链路状态：通
+   - 维测：无测试
+- **BE-041 groups_add_files 追加文件** — ✅完整(100%) 
+   - 链路：useFilmstripStore.addFilesToGroup(241) → api/groups.ts:11 → groups_add_files → commands/groups.rs:122-175（file_ids 存在性校验 + group_not_found）
+   - 链路状态：通
+   - 维测：无测试
+- **BE-042 groups_remove_files 移除文件** — ✅完整(100%) 
+   - 链路：useFilmstripStore.removeFilesFromGroup(257) → api/groups.ts:12 → groups_remove_files → commands/groups.rs:177-212（group_not_found）
+   - 链路状态：通
+   - 维测：无测试
+- **BE-043 groups_set_color 分组色标** — ✅完整(100%) 
+   - 链路：useFilmstripStore.setGroupColor(277) → api/groups.ts:13 → groups_set_color → commands/groups.rs:214-247（group_not_found）
+   - 链路状态：通
+   - 维测：无测试
+
+### 命令 presets（3 条：完整3 部分0 降级0 桩0 未实现0）
+
+- **BE-044 presets_list 预设摘要** — ✅完整(100%) 
+   - 链路：PresetsPanel/usePipelineStore.savePipelineAs → api/presets.ts → presets_list → commands/presets.rs:20-39（PresetSummary：id/name/description/created_at/modified_at/node_count，不含 graph）
+   - 链路状态：通
+   - 维测：e2e 10-backend-real.spec.ts:300-341 CP10（presets_list 可见）；frontend/__tests__/presetsApi.test.ts:65
+- **BE-045 presets_get 预设详情** — ✅完整(100%) 
+   - 链路：api/presets.ts get → presets_get → commands/presets.rs:41-58（返回完整 Preset 含 graph，找不到 preset_not_found）
+   - 链路状态：通
+   - 维测：frontend/__tests__/presetsApi.test.ts:39
+   - 问题：后端 presets.rs 无单元测试
+- **BE-046 presets_save upsert 预设** — ✅完整(100%) 
+   - 链路：PipelineToolbar.tsx:85-93 save-preset 按钮 → usePipelineStore.savePipelineAs → pipeline_save(commands/pipeline.rs:303-337) 写 state.presets；presets_save(commands/presets.rs:60-79) upsert → save() 立即持久化 imgcore-state.json → preset_saved 日志码:77；重启经 main.rs:31 handle.load() 恢复
+   - 链路状态：通
+   - 维测：e2e 10-backend-real.spec.ts:300-341 CP10（preset_saved 日志 + presets_list 可见 + 磁盘持久化）
+   - 问题：UI 为 prompt 简化交互（PipelineToolbar.tsx:84 注释'完整预设列表/重命名对话框属于后续功能'）；presets_save 命令本身前端无直接调用点（UI 走 pipeline_save），presets_save 由 e2e/程序化调用
+
+### 命令 batch（7 条：完整7 部分0 降级0 桩0 未实现0）
+
+- **BE-047 batch_start 启动批处理** — ✅完整(98%) 
+   - 链路：BatchView sendToBatch → useBatchStore.start(90, presetId||UuidNil) → api/batch.ts:5-6 → batch_start → commands/batch.rs:292-300 → schedule_batch(80-290)：preset nil 派生 active_pipeline+preset_derived 日志(105-108) / output_dir 缺省 '.'(298) / F23 src≠dst 防护(158-163) / 历史+逐项 queued 持久化(166-194) / batch_scheduler.run() 阻塞至结束(210-213) → 逐项 done/failed+cancelled 回写(218-274) → 解码→图恢复→求值→编码→写盘(imgcore-tasks)
+   - 链路状态：通
+   - 维测：e2e 10-backend-real.spec.ts:164-214 FP5（batch_started→batch_completed + 每文件指纹链 + 输出落盘异于原图）；06-batch.spec.ts:38-60；单测 batch.rs:719-743（src≠dst 防护）
+   - 问题：spec 要求日志码 batch_started——需确认 imgcore-tasks 发射（FP5 断言命中）；concurrency/retry 参数在 run() 中生效需依赖 imgcore-tasks 实现（未逐行核验）
+- **BE-048 batch_cancel 取消批处理** — ✅完整(100%) 
+   - 链路：useBatchStore.cancel(125) → api/batch.ts:7-8 → batch_cancel → commands/batch.rs:302-320 → BatchScheduler::cancel(imgcore-tasks/src/batch.rs:133-144)：batch_id=None 作用于运行中批次（全局），非 None 需匹配
+   - 链路状态：通
+   - 维测：e2e 10-backend-real.spec.ts:264-299 CP8（取消真实面）
+   - 问题：实现比 expectation 更严谨：指定 batch_id 且不匹配时返回 batch_not_running 而非忽略；前端调用无参（全局语义）与规格一致
+- **BE-049 batch_pause 暂停批处理** — ✅完整(100%) 
+   - 链路：useBatchStore.pause(101) → api/batch.ts:9-10 → batch_pause → commands/batch.rs:322-338 → BatchScheduler::pause(imgcore-tasks/src/batch.rs:150-158)：文件粒度暂停 + 补发 paused 状态事件
+   - 链路状态：通
+   - 维测：e2e 10-backend-real.spec.ts:264-299 CP8（暂停日志 batch_paused）
+- **BE-050 batch_resume 恢复批处理** — ✅完整(100%) 
+   - 链路：useBatchStore.resume(113) → api/batch.ts:11-12 → batch_resume → commands/batch.rs:340-356 → BatchScheduler::resume(imgcore-tasks/src/batch.rs:160-167)：补发 Running 状态事件
+   - 链路状态：通
+   - 维测：e2e 10-backend-real.spec.ts:264-299 CP8（恢复日志 batch_resumed）
+- **BE-051 batch_status 批次状态** — ✅完整(98%) 
+   - 链路：useBatchStore.loadStatus(64-81) → api/batch.ts:13-14 → batch_status → commands/batch.rs:451-606（state 推导：终态保持/任一 cancelled/completed/paused/running:475-498；实时快照合并 drain progress_rx:517-530；逐项映射 map_item_status:388-396；stages 由 recent(64) 按 decode_done/op_process/encode_done/write_done 推导:423-449）
+   - 链路状态：通
+   - 维测：单测 batch.rs derive_stages_filters_by_batch_id:746-781；e2e 06-batch.spec.ts 轮询完成态
+   - 问题：cancelled 项映射为前端 error 而非 cancelled（batch.rs:388-396 注释——前端联合类型无 cancelled，取消项渲染为重试按钮，行为合理但语义丢失）
+- **BE-052 batch_retry 重试失败项** — ✅完整(98%) 
+   - 链路：BatchQueueRow.tsx:126,196 重试按钮 → useBatchStore.retryItems(144) → api/batch.ts:15-16 → batch_retry → commands/batch.rs:608-701（batch_not_found:623 / 空选集 batch_retry_empty:636-641 / retries>=3 batch_retry_limit:642-656 / 原 preset_id+output_dir+params+图快照重调度:659-667 / 文件级+批级 retries+1 并持久化:669-692 / batch_retried 日志:693-699）
+   - 链路状态：通
+   - 维测：e2e 10-backend-real.spec.ts:216-262 CP9（空选集 → batch_retry_empty 真实 invoke_error + toast）；成功路径需失败项（08-errors.spec.ts 伪 PSD 失败面），无直接 batch_retried 成功断言
+   - 问题：retries 计数持久化于 batch_history（重启不归零 ✓），但 batch_retry_limit 判定基于记录的 retries——重新调度后仅新批次累加，旧批次记录保留，语义正确
+- **BE-053 batch_params 批次参数** — ✅完整(100%) 
+   - 链路：useBatchStore（params 默认值 48-53）→ api/batch.ts:17-18 → batch_params → commands/batch.rs:703-710（最近批次参数；无历史 → BatchProcessParams::default{concurrency:4,retry_count:3,retry_delay_sec:5,on_error:'pause'}，imgcore-state/src/batch.rs:54-63）
+   - 链路状态：通
+   - 维测：无专门测试（前端 DEFAULT_PARAMS 与后端默认值一致）
+   - 问题：前端 useBatchStore 默认参数为前端常量而非启动时调 batch_params 获取（loadStatus 不更新 params），后端默认值仅经无历史时返回——两处默认值一致无实际分歧
+
+### 命令 preview（3 条：完整3 部分0 降级0 桩0 未实现0）
+
+- **BE-054 preview_request 请求渲染** — ✅完整(95%) 
+   - 链路：triggerPreview(usePipelineStore.ts:164-171)/useAppStore.ts:198 → api/preview.ts:5-6 → preview_request → commands/preview.rs:179-271（file_not_found:192 / resolve_preview_pipeline:198-202 / graph_empty:203-205 / preview_start_render:210 / recomputing 事件:216 / spawn render_pipeline_for_file 共享路径:226-235 / 条目 done+progress+image_id:238-254 / finish_pipeline_run ok/error 事件:257-266）
+   - 链路状态：通
+   - 维测：e2e 10-backend-real.spec.ts FP4（preview-img naturalWidth>0 真实渲染）；单测 preview.rs:352-395（终态可观测）、511-541（pipeline_id 解析）
+   - 问题：与 expectation 差异：成功不'清除' preview_status 记录——终态条目保留供观测（audit P0-E-2，preview.rs:238-254，下一次请求才清空；commands.md:2141 文档仍写'随后清除状态记录'，文档滞后）
+- **BE-055 preview_status 渲染状态** — ✅完整(92%) 
+   - 链路：api/preview.ts:7-8 status → preview_status → commands/preview.rs:273-287（state/progress/image_id/error；条目不存在 render_not_found）
+   - 链路状态：通
+   - 维测：单测 preview.rs terminal_status_observable_after_done:352-395（done 条目可查询）；frontend/__tests__/api.test.ts:141
+   - 问题：与 expectation 差异：done/cancelled 终态条目保留（可查询到 done/cancelled 而非 render_not_found），仅下一次 preview_request 清空——实现更宽容；前端无 UI 调用点（无轮询 preview_status 的组件，仅 API 封装）
+- **BE-056 preview_cancel 取消渲染** — ✅完整(95%) 
+   - 链路：api/preview.ts:9-10 cancel → preview_cancel → commands/preview.rs:289-304 → cancel_render(145-175)：置位 CancelToken（渲染链各层+算子内检查感知）+ 条目 cancelled + 当前执行复位 pipeline_state idle；不存在 render_not_found
+   - 链路状态：通
+   - 维测：单测 preview.rs cancel_suppresses_completion_and_events:399-436（取消后无事件/状态复位）；frontend/__tests__/api.test.ts:150
+   - 问题：前端无 UI 取消入口（triggerPreview 不保存 render_id，preview_cancel 仅 API 封装存在）；取消语义为真取消（写入缓存前各边界检查）
+
+### 命令 settings（2 条：完整2 部分0 降级0 桩0 未实现0）
+
+- **BE-057 settings_get 读取设置** — ✅完整(98%) 
+   - 链路：useSettingsStore.loadSettings(36) → api/settings.ts toFrontend → settings_get → commands/settings.rs:7-10（返回 Settings 全部 21 项：gps_provider/gps_api_keys/smart_debounce_ms/thumbnail_cache_mb/raw_engine/default_output_format/default_output_dir/default_jxl_effort/default_jxl_distance/default_avif_quality/default_heif_quality/theme/language/preview_cache_mb/auto_clear_cache/worker_threads/gpu_acceleration/default_jpeg_quality/plugin_directory/log_level/max_log_size_mb，imgcore-state/src/settings.rs:24-57）；启动接线 App.tsx:112
+   - 链路状态：通
+   - 维测：frontend/__tests__/settingsApi.test.ts（toFrontend/toBackend 映射）
+   - 问题：前端 RawSettings 多声明 memory_budget_mb 字段（settings.ts:31）后端 Settings 无此字段——多余声明无实际影响；load 时仅 thumbnail_cache_mb 生效消费（state.rs:118-119），其余设置字段消费点有限（装饰性，审计 F15 注明）
+- **BE-058 settings_set 保存设置** — ✅完整(98%) 
+   - 链路：SettingsDialog → useSettingsStore.set(50) → api/settings.ts toBackend → settings_set → commands/settings.rs:12-34（SettingsPatch 合并写入 + save() + save_error:26-28 + SettingsChanged 事件:32）→ 前端 onSettingsChanged → useSettingsStore.onSettingsChanged 刷新
+   - 链路状态：通
+   - 维测：frontend/__tests__/settingsApi.test.ts:52-98（toBackend 映射/空目录转 null）
+   - 问题：与 expectation 差异：'整体覆盖保存'实现为 merge 语义（审计 F15——只覆盖载荷中出现字段，未出现/为 null 保留现值，settings.rs:20-22）——前端 toBackend 发送全管理列表故等效；整体覆盖语义已被刻意替换（防清空 v2 配置）
+
+### 事件（7 条：完整4 部分3 降级0 桩0 未实现0）
+
+- **BE-059 log_entry 日志增量事件** — ✅完整(100%) 
+   - 链路：log_buffer.rs:259-272 spawn_log_bridge（200ms interval + drain_since 增量）→ main.rs:61-64 setup 接线 → app_event{kind:'log_entry', entry}（events.rs:66-68，载荷 ts/level/code/message/batch_id?/file_id?/execution_id?/node_id?/duration_ms?）→ 前端 events.ts:44-47 → App.tsx:84-91（source 恒 'backend'，snake→camel 映射）→ useLogStore.addMany
+   - 链路状态：通
+   - 维测：e2e 10-backend-real.spec.ts 全程依赖（readStream 读 window.__E2E_LOG_STREAM 断言 write_done/preset_saved 等日志码）
+- **BE-060 batch_progress 批处理进度事件** — ✅完整(95%) 
+   - 链路：BatchScheduler progress 通道 → main.rs:78-144 桥（drain_since 日志增量 + derive_stages 阶段 + item_statuses + elapsed/eta）→ app_event{kind:'batch_progress'}（events.rs:16-39）→ 前端 events.ts:35-36 → useBatchStore.onBatchProgress(164-176)（logs 增量 → useLogStore）
+   - 链路状态：通
+   - 维测：e2e 10-backend-real.spec.ts CP8（pause/resume 经进度桥）；events.rs:98-155 序列化契约单测
+   - 问题：与 expectation 差异：'桥接事件 state 恒为 running'已过时——实现发真实状态（含 paused/completed/cancelled 终态消息，events.rs:17-20 注释，调度器 send_state_event 补发），功能增强；前端 useBatchStore.onBatchProgress 按 payload.state 更新 isRunning/isPaused 与规格兼容
+- **BE-061 preview_updated 预览更新事件** — ✅完整(100%) 
+   - 链路：state.rs:166-202 emit_preview_updated（含 spec §16 logs 增量 + image_url 真实渲染缓存路径）→ pipeline_execute/preview_request 的 recomputing/ok/error 发射（pipeline.rs:779-781,808-810）→ 前端 App.tsx:66-77 → usePipelineStore.onPreviewUpdated(591-613：recomputing→computing / ok→done+previewImageUrl / error→error，image_id 失配防护) → PreviewView preview-img
+   - 链路状态：通
+   - 维测：e2e 10-backend-real.spec.ts FP3/FP4（preview_updated{ok} → preview-img src 非空 + naturalWidth>0）；单测 finish_pipeline_run_error_path:1169-1192（ok/error 事件载荷）
+- **BE-062 thumbnail_ready 缩略图完成事件** — 🟡部分(40%) 🔗断
+   - 链路：后端 AppEvent::ThumbnailReady(events.rs:50-55) 定义但全仓零发射点 → 前端 events.ts:41-42 case → App.tsx:78-79 → useFilmstripStore.onThumbnailReady(287-298 → thumbnailEntries)，files_thumbnails(files.rs:284-304) 仅生成写盘不发事件
+   - 链路状态：断(实现→事件：后端无 emit 点)
+   - 维测：无（前端分发链存在但无端到端测试）
+   - 问题：审计 F08 类似问题的残留变体：ThumbnailReady 是零发射点变体——缩略图完成从不通知前端，前端 onThumbnailReady/thumbnailEntries 永远不会收到真实数据；命令 docs 事件表声明存在
+- **BE-063 log_error 后端错误事件** — 🟡部分(45%) 🔗断
+   - 链路：后端 AppEvent::LogError(events.rs:56-61) 定义但全仓零发射点（rg 确认仅定义处）→ 前端 events.ts:49-62（severity fatal→error 级、其余 warn，code 'log_error'，source backend）→ useLogStore
+   - 链路状态：断(实现→事件：后端无 emit 点)
+   - 维测：无（前端分发逻辑无单测）
+   - 问题：log_error 后端从不发射——错误信息只经 log_entry 桥（level error）+ invoke 错误码传递；前端消费分支形同虚设；若设计意图为后端主动错误事件需补发射点
+- **BE-064 state_changed 状态变更事件** — 🟡部分(75%) 
+   - 链路：AppStateHandle::save 成功 → state_saved_tx → main.rs:150-164 桥 → app_event{kind:'state_changed', state_kind:'library'} → 前端 events.ts:63-65 → App.tsx:81 → useAppStore.onStateChanged(260-262) → loadFiles
+   - 链路状态：通（state_kind 覆盖不全）
+   - 维测：无直接测试（事件桥无单测）
+   - 问题：state_kind 恒为 'library'（main.rs:158-161），规格要求 batch/library/pipeline 三类通知——管线/批次变化同样触发该事件但载荷不区分来源，前端仅用于刷新文件列表；batch/pipeline 变化无针对性 state_kind
+- **BE-065 settings_changed 设置变更事件** — ✅完整(95%) 
+   - 链路：SettingsDialog.tsx:95 saveSettings → useSettingsStore.saveSettings:46-50 → api/settings.ts settingsApi.set → settings_set (commands/settings.rs:13-34，merge+save+emit) → AppEvent::SettingsChanged (events.rs:65，unit variant 序列化为 {"kind":"settings_changed"} 无 payload) → app.emit("app_event") settings.rs:32 → frontend/api/events.ts:66 case 'settings_changed' → App.tsx:82 onSettingsChanged → useSettingsStore.ts:73 loadSettings
+   - 链路状态：通
+   - 维测：无直接 e2e/单测断言事件流（01-app.spec.ts:33 仅测设置按钮可见）；api.test.ts 无 settings_changed 分支
+   - 问题：审计 F08 修复后发射点真实（settings.rs:29-32）；无测试覆盖该事件链路
+
+### 错误体系（3 条：完整2 部分1 降级0 桩0 未实现0）
+
+- **BE-066 ApiError 统一错误结构** — ✅完整(95%) 
+   - 链路：全部 58 处 #[tauri::command] 返回 ApiResult<T>（files.rs:91-614 / settings.rs:8-34 / batch.rs / preview.rs / groups.rs / presets.rs / system.rs 等）→ error.rs:4-31 ApiError{code,message,details:Option<Value>} + ApiResult<T> + api_err! 宏（error.rs:27-31）
+   - 链路状态：通
+   - 维测：frontend/__tests__/api.test.ts:12-51（api-error 事件）；e2e 08-errors.spec.ts:70-152（cycle 拒绝/恢复）；crates/imgcore-tui/tests/operators_consistency.rs
+   - 问题：无
+- **BE-067 错误码体系** — 🟡部分(80%) 
+   - 链路：码构造点：save_error(batch.rs/groups.rs/files.rs 等 52 处)、no_active_pipeline(18)、file_not_found(16)、node_not_found(14)、decode_error(10)、graph_empty(6)、cycle_detected(pipeline.rs:553,928)、group_not_found(groups.rs:116,171,208,243)、batch_retry_empty(batch.rs:638)、batch_retry_limit(batch.rs:652)、render_not_found(preview.rs:283,300)、not_found(pipeline.rs:519,525)、invalid_rating(files.rs:545) 等
+   - 链路状态：通（码表与文档有出入，见 issues）
+   - 维测：e2e 10-backend-real.spec.ts:216 CP9（batch_retry_empty 文档化契约）；08-errors.spec.ts
+   - 问题：文档称 26 个在用码，实际在用文档码 23 个：generate_error、not_implemented 无任何使用（system.geocode 已改 geocode_failed，system.rs:124 注释 F09）；另有未入文档的在用码 internal_error×11、cancelled×4、geocode_failed、pipeline_busy、invalid_port、invalid_name、execution_error、encode_error、invalid_params
+- **BE-068 前端错误传播链路** — ✅完整(95%) 
+   - 链路：api/client.ts:65-88 invoke try/catch → console.error(:71) → parseInvokeError(:14-62) → dispatch CustomEvent 'imgcore:api-error' detail{cmd,code,message,error}(:75-79) → Toast.tsx:121-127 监听 → useToastStore.showToast → 重新 throw err(:86) → 调用方按 code 分支
+   - 链路状态：通
+   - 维测：frontend/__tests__/api.test.ts:12-51；e2e 08-errors.spec.ts（错误注入与恢复）；12-watchdog-self.spec.ts M9（未预期 toast 文本匹配）
+   - 问题：detail 比文档多 code/message 字段（超集兼容）；useLogStore 同步记录 invoke_error(:81-85)
+
+### 编解码（14 条：完整1 部分7 降级4 桩0 未实现2）
+
+- **BE-069 JPEG 编解码** — ⚠️降级(60%) ⚠️
+   - 链路：StdImageReader (readers/standard.rs:68-108，image crate 0.25.10 解码+方向应用) → StdImageWriter (writers/standard.rs:117-179 JpegEncoder::new_with_quality) → registry.rs:147-153 注册 → CodecRegistry::read/write (registry.rs:32-79)
+   - 链路状态：通
+   - 维测：crates/imgcore-io/tests/codec_roundtrip.rs:102（jpeg 往返）；e2e 02-file-filmstrip.spec.ts:33（jpg 导入）；e2e_category1_decode.rs
+   - 问题：非 mozjpeg：image crate JPEG（Cargo.lock 无 mozjpeg/libjpeg-turbo）；渐进式编码不支持（standard.rs:87-99 显式 warn '无法生成渐进式流'）；色度子采样 4:4:4/4:2:2/4:2:0 不可配；96+ 无损模式无（quality 钳制 1-100 standard.rs:75-86）；默认质量 92 ✓；EXIF 嵌入 ✓（:134-143）；无损旋转 ✓（方向应用 :81-85）；60MP/s 性能未验证
+- **BE-070 PNG 编解码** — ⚠️降级(55%) ⚠️
+   - 链路：StdImageReader PNG 解码（standard.rs:31-47 dynamic_to_f32）→ StdImageWriter PNG 编码（standard.rs:183-249 PngEncoder + compression none/deflate 映射）
+   - 链路状态：通
+   - 维测：codec_roundtrip.rs:102（png 往返）；e2e 02-file-filmstrip.spec.ts:33；09-degradation.spec.ts:91
+   - 问题：编码恒 8bit RGBA（f32_to_rgba8 :14-28）；16bit 输入经 to_rgba8 降为 8bit；压缩级别非 1-9 粒度（仅 none/deflate/默认 :186-191）；隔行编码不支持；APNG 帧列表无；纯 Rust png+miniz_oxide ✓（Cargo.lock png 0.17/0.18 + miniz_oxide）
+- **BE-071 TIFF 编解码** — ⚠️降级(40%) ⚠️
+   - 链路：StdImageReader TIFF 解码（image crate tiff feature，standard.rs:68-108）→ StdImageWriter TIFF 编码（standard.rs:251-269 save_with_format 默认参数）
+   - 链路状态：通
+   - 维测：codec_roundtrip.rs:102（tiff 往返）；09-degradation.spec.ts:144（tiff 批次解码）
+   - 问题：多页 TIFF/BigTIFF（>4GB）不支持（image crate 单页）；压缩算法无选择（LZW/Deflate/PackBits/CCITT Group 4 均不可控，compression 参数仅记录警告 standard.rs:100-105）；无自定义扩展
+- **BE-072 WebP 编解码** — 🟡部分(55%) 🔗断
+   - 链路：FormatDetector RIFF+WEBP 魔数（format.rs:25-27）→ StdImageReader webp 注册（registry.rs:147）→ StdImageWriter webp 导出（standard.rs:60-65,251-269 save_with_format）
+   - 链路状态：通（编解码）；断(实现→存储格式: 缩略图恒 JPEG)
+   - 维测：codec_roundtrip.rs:102（webp 往返）；09-degradation.spec.ts:144
+   - 问题：编解码真实；但'作为缩略图存储格式之一'未实现——imgcore-thumb/generate.rs:123-152 恒写 JPEG（质量 85），无 WebP 选项
+- **BE-073 AVIF 编解码** — 🟡部分(60%) 🔗断
+   - 链路：AvifReader 委托 libheif（readers/avif.rs:24-33 + heif.rs:22-60）→ AvifWriter ravif 编码（writers/avif.rs:61-71 quality 参数默认 85）→ 注册（registry.rs:170-174）→ 往返测试
+   - 链路状态：通（编解码）；断(设置项→编码: default_avif_quality 无消费者)
+   - 维测：avif_heif_roundtrip.rs:44-78（ravif→libheif 往返）；codec_roundtrip.rs:117；format_test.rs
+   - 问题：default_avif_quality 设置仅定义（imgcore-state/src/settings.rs:34）无任何编码路径读取——质量只来自节点 params 默认 85；'内置 AVIF 解码/编码实现' ✓（ravif/libheif，F21 移除旧恒失败存根 avif.rs:10-12）
+- **BE-074 HEIF/HEIC 编解码** — 🟡部分(60%) 🔗断
+   - 链路：ftyp 魔数探测（format.rs:73-87 mif1/msf1/heic/heix/heim/heis/hevc→heif）→ HeifReader libheif（readers/heif.rs:22-60）→ HeifWriter HEVC 编码回退 AV1（writers/heif.rs:90-110）→ 注册（registry.rs:175-179）
+   - 链路状态：通（编解码）；断(设置项→编码: default_heif_quality 无消费者)
+   - 维测：avif_heif_roundtrip.rs:83-131（HEIF 往返+EXIF 嵌入验证）；codec_roundtrip.rs:124
+   - 问题：default_heif_quality 无消费者；HEIF 编码为 RGB8（heif.rs:52-66），无 16bit/alpha 路径
+- **BE-075 JPEG XL (JXL) 编解码** — 🟡部分(60%) 🔗断
+   - 链路：JXL 魔数（format.rs:64-71 codestream 0xFF0A + ISOBMFF 容器）→ JpegXlReader（readers/jxl.rs:36-212，jpegxl-rs）→ JpegXlWriter effort→EncoderSpeed 映射 + distance（writers/jxl.rs:31-50）→ 注册（registry.rs:165-169）
+   - 链路状态：通（编解码）；断(设置项→编码: default_jxl_effort/distance 无消费者)
+   - 维测：codec_roundtrip.rs:110（jxl 往返）
+   - 问题：default_jxl_effort(7)/default_jxl_distance(1.0) 设置仅定义（imgcore-state/src/settings.rs:32-33）无消费者，writer 用自身默认值；JXL 编码不嵌 EXIF（writers/jxl.rs:99-104 仅日志）
+- **BE-076 RAW 族解码（libraw）** — ⚠️降级(45%) 🔗断
+   - 链路：魔数→LibRawReader（raw.rs:50-110 libraw::Processor::process_16bit）→ 注册（registry.rs:155-164 仅 dng/cr2/nef/arw/raf 5 名）→ files_read/files_add 全链路
+   - 链路状态：通（5 格式）；断(实现→格式覆盖: orf/rw2/pef/x3f/gpr 无魔数识别未注册)
+   - 维测：e2e_category1_decode.rs（raw 解码）；format_test.rs（magic 识别）
+   - 问题：FormatDetector 仅识别 dng/cr2/nef/arw/raf（format.rs:29-63），Orf/Rw2/Pef/X3f/Gpr（及 CR3 ISOBMFF）无魔数路由，can_read 声明 17 种扩展名（raw.rs:22-47）但注册表按检测名分派（registry.rs:33）到不了；RawDecodeParams 镜头校正/降噪/阴影校正/高光恢复/白平衡全部未实现——params 恒忽略（raw.rs:50 _params）；方向已读 EXIF 不应用（raw.rs:128-147）
+- **BE-077 RAW 去马赛克与 DecodeParam** — 🟡部分(40%) 🔗断
+   - 链路：libraw 默认处理管线（raw.rs:70-76 process_16bit，libraw 内置默认去马赛克）→ ImageF32 转换（raw.rs:84-110）
+   - 链路状态：通（默认管线）；断(实现→参数: 8 算法/DecodeParam 无)
+   - 维测：e2e_category1_decode.rs（raw 解码往返）
+   - 问题：8 种去马赛克算法选择（Linear/VNG/PPG/AHD/DCB/AMaZE/Rcd/Lmmse）无任何实现；DecodeParam（输出色彩空间/位深度/去马赛克开关/白平衡/Region/MaxDimension）无对应代码，read 忽略 params
+- **BE-078 格式内容探测** — ✅完整(95%) 
+   - 链路：FormatDetector::detect 魔数匹配（format.rs:12-90，JPEG/PNG/WebP/TIFF-le+CR2/DNG(NEF/ARW 品牌串)/RAF/JXL/AVIF/HEIF）→ detect_file 读取 4KB（format.rs:93-115）→ CodecRegistry::read 按检测名路由（registry.rs:33）
+   - 链路状态：通
+   - 维测：format.rs:151-339 内嵌 15 个单测（含 DNG/B3、NEF/ARW/F21 回归）；format_test.rs；registry_test.rs
+   - 问题：<5ms 性能目标无基准验证；探测实际读 4KB（DNG 判定需要，format.rs:110-114 注释）
+- **BE-079 零拷贝 mmap 读取** — ❌未实现(0%) 🔗断
+   - 链路：无实现——全仓库 grep 无 MmapReader/MMAP_THRESHOLD/mmap 任何代码
+   - 链路状态：断(实现: 不存在)
+   - 维测：无
+   - 问题：io.md:419-438 设计的 >50MB 自动 mmap 完全未实现；所有读取均为 tokio::fs::read 全量进内存（raw.rs:53、jxl.rs:31、registry read 链）
+- **BE-080 Lazy 解码与 ImageInfo** — 🟡部分(70%) 🔗断
+   - 链路：等效元数据路径：files_metadata → metadata_for_id（files.rs:353-425）spawn_blocking 内 read_exif_summary/read_image_info（imgcore-io/src/metadata/exif.rs，无像素解码）→ ImageInfoResponse（files.rs:313）→ 前端 LibraryView；全量解码延迟到 files_read/执行
+   - 链路状态：通（行为等效）；断(实现→设计: open_lazy/LazyImage/ImageInfo 结构无)
+   - 维测：metadata_test.rs；e2e 02-file-filmstrip（元数据展示）
+   - 问题：io.md:518-534 的 open_lazy/LazyImage 与 ImageInfo 结构（帧数/压缩比/内嵌缩略图尺寸等字段）不存在；ImageInfoResponse 仅 width/height/format/bit_depth/color_space 5 字段；'<50ms' 无验证
+- **BE-081 Decoder/Encoder trait 与 FormatManager** — 🟡部分(50%) 
+   - 链路：等效抽象：ImageReader trait（reader.rs:14-21）+ ImageWriter trait（writer.rs:11-24）+ CodecRegistry 注册/扩展（registry.rs:10-93,144-180）→ 各格式实现（readers/*.rs、writers/*.rs）
+   - 链路状态：通（统一抽象+注册表）
+   - 维测：registry_test.rs（注册完整性）；codec_roundtrip.rs:50-130
+   - 问题：设计 Decoder/Encoder 能力子集大量缺失：无 probe/open/decode_resized/read_metadata/decode_region/embedded_thumbnail/progress/set_param（decode 侧仅 read 单方法，params 大多忽略）；encode 侧仅 write，无 quality/set_param/set_metadata/estimate_size——io.md:118-282 设计未落地
+- **BE-082 嵌入式缩略图提取与定向降采样** — ❌未实现(10%) 🔗断
+   - 链路：无嵌入式缩略图提取：imgcore-thumb/generate.rs:78-121 缩略图=全尺寸解码（decode_image 注释明示 image 0.25 无 scale-down API）→ resize（FilterType::Triangle）→ 写 JPEG
+   - 链路状态：断(实现: 不存在)
+   - 维测：imgcore-thumb 单测 generate.rs:236-244（仅缓存命中测试）；e2e 02-file-filmstrip（缩略图 UI）
+   - 问题：EXIF/RAW 内嵌预览缩略图优先提取无实现（近零成本路径缺失）；max_dimension/哈夫曼级跳过（libjpeg-turbo DRI）无实现——大图缩略图成本=全尺寸解码，仅靠 spawn_blocking（files.rs:235,249）与磁盘缓存缓解
+
+### 内置算子（10 条：完整7 部分0 降级3 桩0 未实现0）
+
+- **BE-083 image.input 输入算子** — ✅完整(90%) 
+   - 链路：注册 image.input（registry.rs:29-37，category Input，display 'Image Input'）→ 执行层 build 期替代 MemoryInput（execution.rs:85-93，F20）→ FileInput 真实解码（imgcore-io/src/nodes.rs:48-60 registry.read）→ 兼容 builtin:raw_input（execution.rs:21）
+   - 链路状态：通
+   - 维测：operators_consistency.rs（10 算子注册）；imgcore-tasks/tests/parallel_test.rs；e2e 10-backend-real.spec.ts:85-127（FP2/FP3 真实 IPC 链）
+   - 问题：注册表版本 ImageInput.process 无内存图时返回 NotImplemented（input.rs:101）——执行层必替代，算子本体为骨架（与 output 对称的 F20 设计，注释说明）
+- **BE-084 image.output 输出算子** — ✅完整(90%) 
+   - 链路：注册 image.output（registry.rs:40-48，category Output）→ 执行层 materialize 写盘节点（execution.rs:92-124：destination 空则 build 期报错）→ imgcore-io/src/nodes.rs FileOutput:106-126 write_with_params 真实落盘 → writers/*.rs
+   - 链路状态：通
+   - 维测：e2e 10-backend-real.spec.ts:164-215（FP5 批处理输出落盘且异于原图）；e2e_encode.rs；e2e_category2_encode.rs
+   - 问题：算子本体 process 恒 NotImplemented（output.rs:1-9 骨架，F20 代偿）；MetaDataBag 在写盘节点恒空（nodes.rs:118-122 注释'待上游接线'）→ 导出不含原图 EXIF
+- **BE-085 image.exposure 曝光算子** — ✅完整(85%) 
+   - 链路：注册 image.exposure（registry.rs:51-59，category Filter）→ process factor=2^ev（exposure.rs:99-100）→ schema ev（builtin_schemas.rs:31-40）→ 前端 Slider 控件（widgets 契约）
+   - 链路状态：通
+   - 维测：exposure.rs 内嵌单测（:315-382 含零 EV 恒等）；visual_diff.rs；e2e 10-backend-real FP2（真实参数生效）
+   - 问题：设计'另有 mode: global/highlight/shadow'未实现（schema 仅 ev，builtin_schemas.rs:31-40）；ev 范围 [-10,10]（设计 [-5,5,0.1]——超集，widget 契约测试断言 -10/10/0.01 operators_consistency.rs:83-89）
+- **BE-086 image.tone_curve 色调曲线** — ✅完整(85%) 
+   - 链路：注册 image.tone_curve（registry.rs:62-70）→ 1D LUT 线性插值 R/G/B 通道（tone_curve.rs:119-186）→ schema curve_r/g/b maxItems 256（builtin_schemas.rs:64-85）→ 前端 CurveWidget LUT↔控制点双向（CurveWidget.tsx:42-75，MAX_CONTROL_POINTS=32 覆盖 30 点）+ ParamRow.tsx:172（F04 LUT 转换）
+   - 链路状态：通
+   - 维测：operators_consistency.rs widgets_match_frontend_contract（curve_r→Curve）；tone_curve.rs 内嵌单测；e2e 11-sequence.spec.ts:46（tone_curve 算子池）
+   - 问题：设计 x4（RGB/R/G/B）仅实现 3 通道 R/G/B，无 RGB 组合通道；'30 控制点 10MP <100ms'性能目标无基准验证
+- **BE-087 image.levels 色阶算子** — ⚠️降级(60%) ⚠️
+   - 链路：注册 image.levels（registry.rs:73-81）→ process black/white/gamma（levels.rs:95-98 + SSE 实现 :146-186）→ schema black_point/white_point/gamma（builtin_schemas.rs:88-108）
+   - 链路状态：通
+   - 维测：levels.rs 内嵌单测；e2e 11-sequence.spec.ts:46（levels 算子池）
+   - 问题：设计 in_black/in_gamma/in_white/out_black/out_white 5 滑块仅实现 3 参数（缺 out_black/out_white），参数名亦不同（black_point vs in_black）——前端按 schema 渲染故无 5 滑块 UI
+- **BE-088 image.white_balance 白平衡算子** — ⚠️降级(75%) ⚠️
+   - 链路：注册 image.white_balance（registry.rs:84-92）→ process（white_balance.rs）→ schema temperature[2000,10000]+tint[-100,100]（builtin_schemas.rs:111-124）
+   - 链路状态：通
+   - 维测：white_balance.rs 内嵌单测；visual_diff.rs
+   - 问题：temperature 上限 10000K（设计 [2000,50000]）——范围缩窄，高色温场景（>10000K）不可达；默认 5500 ✓
+- **BE-089 image.contrast 对比度算子** — ✅完整(85%) 
+   - 链路：注册 image.contrast（registry.rs:95-103，category Filter）→ SSE2 快速路径+标量（contrast.rs:123-223：contrast (p-0.5)*(1+c)+0.5、saturation 亮度加权、vibrance 低饱和优先）→ schema contrast[-1,1]+saturation[-1,2]+vibrance[-1,2]（builtin_schemas.rs:159-189）
+   - 链路状态：通
+   - 维测：contrast.rs 内嵌单测（:326-483 含 SSE vs 标量一致性、vibrance 生效回归）；visual_diff.rs；e2e 10-backend-real FP2
+   - 问题：设计 amount: Slider[-100,100] 参数名/值域不同（contrast∈[-1,1]）——功能等效且扩展 saturation/vibrance；前端按 schema 渲染无 'amount'
+- **BE-090 image.crop_rotate_flip 裁剪旋转翻转** — ✅完整(75%) 
+   - 链路：注册 image.crop_rotate_flip（registry.rs:106-114，category Geometry）→ process 旋转（angle 取整 90° 倍数）→ 裁剪 clamp 边界 → flip_h/flip_v（crop_rotate_flip.rs:89-133）→ schema x/y/width/height+angle[0,360]+flip（builtin_schemas.rs:193-222）
+   - 链路状态：通
+   - 维测：crop_rotate_flip.rs 内嵌单测；operators_consistency.rs（flip_h→Bool widget）
+   - 问题：angle 仅 90° 步进取整（crop_rotate_flip.rs:104，audit F19 修复自 stub）——非自由角度旋转（设计 Dial[-180,180]）；0 尺寸裁剪回退全图（:117-124）
+- **BE-091 image.metadata 元数据算子** — ⚠️降级(40%) 🔗断
+   - 链路：注册 image.metadata（registry.rs:117-125，category Metadata）→ process：空 tag/value 恒等通过，非空返回 OpError::InvalidParam 明确拒绝（metadata.rs:80-108，audit F33）
+   - 链路状态：通（读/传递）；断(实现→写: 明确不支持)
+   - 维测：metadata.rs:127-137 内嵌单测（拒绝路径）
+   - 问题：'读写/传递图像元数据'仅实现读/传递；写路径硬拒——'metadata write requires the codec...'（metadata.rs:93-95）；且 MetaDataBag 在输出节点恒空（nodes.rs:118-122），整链元数据写闭环缺失
+- **BE-092 image.color_space 色彩空间算子** — ✅完整(85%) 
+   - 链路：注册 image.color_space（registry.rs:128-136，category Color）→ IccTransform::transform_builtin 真实转换（color_space.rs:86-96，imgcore-color lcms）→ schema from/to/intent 7 空间（builtin_schemas.rs:243-274）→ 兼容 builtin:colorspace（execution.rs:22）
+   - 链路状态：通
+   - 维测：color_space.rs 内嵌单测；imgcore-color/tests（transform）；e2e 04-params
+   - 问题：from==to 恒等短路（color_space.rs:85 注释）
+
+### 设计算子（ops.md）（16 条：完整0 部分1 降级1 桩0 未实现14）
+
+- **BE-093 brightness 亮度算子** — ❌未实现(0%) 🔗断
+   - 链路：无实现——ops.md:149 设计 builtin:brightness；注册表仅 10 个 image.* 算子（registry.rs:27-137），resolve_op_id 仅 4 个别名（execution.rs:17-24），无 brightness
+   - 链路状态：断(实现: 不存在)
+   - 维测：无（operators_consistency.rs 仅验证 10 个现有算子）
+   - 问题：设计算子（ops.md:149-171 整表）均未实现；exposure_schema 注释虽称 'exposure / brightness operator'（builtin_schemas.rs:28）但无独立算子
+- **BE-094 shadows_highlights 阴影/高光** — ❌未实现(0%) 🔗断
+   - 链路：无实现——ops.md:151 设计 builtin:shadows_highlights（shadows/highlights Slider[-100,100]），代码中无符号
+   - 链路状态：断(实现: 不存在)
+   - 维测：无
+   - 问题：无
+- **BE-095 whites_blacks 白场/黑场** — ❌未实现(0%) 🔗断
+   - 链路：无实现——ops.md:152 设计 builtin:whites_blacks（whites/blacks Slider[-100,100]），代码中无符号
+   - 链路状态：断(实现: 不存在)
+   - 维测：无
+   - 问题：无
+- **BE-096 hsl HSL 调整算子** — ❌未实现(0%) 🔗断
+   - 链路：无实现——ops.md:159 设计 builtin:hsl（8 色通道 hue[-180,180]/sat[-100,100]/lum[-100,100]），代码中无符号
+   - 链路状态：断(实现: 不存在)
+   - 维测：无
+   - 问题：无
+- **BE-097 color_balance 色彩平衡** — ❌未实现(0%) 🔗断
+   - 链路：无实现——ops.md:160 设计 builtin:color_balance（ColorWheel x3），代码中无符号（ColorWheel 控件类型亦不存在于 schemaToWidget.ts:13-40 的 widget 推断）
+   - 链路状态：断(实现: 不存在)
+   - 维测：无
+   - 问题：无
+- **BE-098 split_toning 分离色调** — ❌未实现(0%) 🔗断
+   - 链路：无实现——ops.md:161 设计 builtin:split_toning（Dial[0,360] x2 + balance），代码中无符号
+   - 链路状态：断(实现: 不存在)
+   - 维测：无
+   - 问题：无
+- **BE-099 vibrance/saturation 饱和度族** — 🟡部分(40%) 🔗断
+   - 链路：独立 builtin:vibrance/builtin:saturation 算子无（ops.md:169-170 设计）；功能以 image.contrast 复合参数形式真实实现：saturation 亮度加权（contrast.rs:186-195）、vibrance 低饱和优先（:197-211，SSE+标量双路径）→ schema saturation[-1,2]/vibrance[-1,2]（builtin_schemas.rs:170-189）
+   - 链路状态：通（功能）；断(实现→算子 ID: 独立算子不存在)
+   - 维测：contrast.rs:451-483 test_vibrance_parameter_effective（vibrance 生效回归）；visual_diff.rs
+   - 问题：功能真实但以 image.contrast 参数承载，设计要求的独立算子 ID 与 amount 参数形态（[0,100]/[-100,100]）不成立；前端无独立 vibrance/saturation 算子入口
+- **BE-100 color_lookup LUT 映射** — ❌未实现(0%) 🔗断
+   - 链路：无实现。ops.md:171 规格 color_lookup(lut FileSelector .cube/.3dl)；ops-builtin/src/registry.rs 仅注册 10 个 image.* 算子，无 color_lookup；全库 grep 'builtin:color_lookup|LUT|apply_lut' 仅 docs 命中；docs/api/commands.md:473 明确当前 10 个真实算子
+   - 链路状态：断(实现:算子不存在)
+   - 维测：无测试
+   - 问题：设计规格 docs/backend/ops.md:171 列出的 builtin:color_lookup 完全未实现；apply_lut 辅助函数（ops.md:286）亦不存在
+- **BE-101 sharpen 锐化算子** — ❌未实现(0%) 🔗断
+   - 链路：无实现。ops.md:177 规格 sharpen(amount[0,200]/radius[0.5,5]/threshold[0,10])；registry.rs 10 算子清单中无 sharpen；imgcore-schema/builtin_schemas.rs:292 注册表无该 schema
+   - 链路状态：断(实现:算子不存在)
+   - 维测：无测试
+   - 问题：锐化算子完全缺失；10MP<200ms 性能目标无从验证
+- **BE-102 denoise 降噪算子** — ❌未实现(0%) 🔗断
+   - 链路：无实现。ops.md:178 规格 denoise(luminance/chroma/detail)；registry.rs 无 denoise（imgcore-tui/tests/operators_consistency.rs:120 出现 'builtin:ai_denoise' 仅为断言列表内容的测试字符串，非实现）
+   - 链路状态：断(实现:算子不存在)
+   - 维测：无测试
+   - 问题：降噪算子完全缺失
+- **BE-103 clarity/dehaze 清晰度与去雾** — ❌未实现(0%) 🔗断
+   - 链路：无实现。ops.md:179-180 规格 clarity(amount[-100,100]/radius[1,50])、dehaze(amount[0,100])；registry.rs 与 imgcore-schema 均无
+   - 链路状态：断(实现:算子不存在)
+   - 维测：无测试
+   - 问题：clarity/dehaze 算子完全缺失
+- **BE-104 crop/rotate/flip 几何族** — ⚠️降级(60%) ⚠️
+   - 链路：前端 addNode(04-params.spec.ts:21 flip_h) → pipeline_add_node(commands/pipeline.rs:380) → OpRegistry → CropRotateFlip(crates/imgcore-ops-builtin/src/ops/crop_rotate_flip.rs:48-197) → Scheduler.process_node → execute_node_with_cancel(executor.rs:28)；schema 见 imgcore-schema/src/builtin_schemas.rs:196-221
+   - 链路状态：通
+   - 维测：crop_rotate_flip.rs:246-310 单测(rotate90/180/270/默认裁剪/裁剪前旋转)；frontend/e2e/specs/04-params.spec.ts:21；crates/imgcore-tui/tests/pipeline_execute_test.rs
+   - 问题：相对规格降级：①旋转仅取整到最近 90° 步进(crop_rotate_flip.rs:105)，非自由角度，无 auto_crop；②无 aspect_ratio 预设（schema 仅 x/y/width/height/angle[0,360]/flip_h/flip_v，规格 angle Dial[-180,180] 为负值区间差异）；③裁剪为数值输入非 RectSelector 视觉控件。核心裁剪/旋转/翻转功能真实可用
+- **BE-105 perspective 透视校正** — ❌未实现(0%) 🔗断
+   - 链路：无实现。ops.md:189 规格 perspective(corners: PointSelector x 4)；registry.rs、imgcore-schema 均无
+   - 链路状态：断(实现:算子不存在)
+   - 维测：无测试
+   - 问题：透视校正完全缺失；10MP<300ms 目标无从验证
+- **BE-106 lens_correction 镜头校正** — ❌未实现(0%) 🔗断
+   - 链路：无实现。ops.md:190 规格 lens_correction(distortion[-100,100]/chromatic[0,100])；registry.rs 无
+   - 链路状态：断(实现:算子不存在)
+   - 维测：无测试
+   - 问题：镜头校正完全缺失
+- **BE-107 gaussian_blur 高斯模糊** — ❌未实现(0%) 🔗断
+   - 链路：无实现。ops.md:196 规格 gaussian_blur(radius[0.5,50])；registry.rs 无
+   - 链路状态：断(实现:算子不存在)
+   - 维测：无测试
+   - 问题：高斯模糊完全缺失（SDK 宏示例 CustomBlur 仅为文档示意）
+- **BE-108 noise/grain/vignette 滤镜族** — ❌未实现(0%) 🔗断
+   - 链路：无实现。ops.md:197-199 规格 noise/grain/vignette 三算子；registry.rs 无
+   - 链路状态：断(实现:算子不存在)
+   - 维测：无测试
+   - 问题：noise/grain/vignette 滤镜族完全缺失
+
+### 算子机制（6 条：完整1 部分5 降级0 桩0 未实现0）
+
+- **BE-109 Operator trait 契约** — 🟡部分(60%) 
+   - 链路：所有算子统一实现 SDK ImageOp trait：crates/imgcore-ops-sdk/src/image_op.rs:16-63（id/schema/params/set_params/process/inputs_meta/outputs_meta/needs_io/clone_box）→ 命令层 operators_list/operators_schema(commands/operators/) → 前端 usePluginStore/api/operators.ts:5；执行路径 Scheduler.process_node(scheduler.rs:153-206) 与 execute_layer_parallel(imgcore-tasks/src/parallel.rs:28-133)
+   - 链路状态：通
+   - 维测：crates/imgcore-tui/tests/operators_consistency.rs（list_matches_registry_exactly/all_ids_have_image_prefix/every_op_has_schema）；frontend/e2e/specs/03-pipeline.spec.ts
+   - 问题：与规格差异：①trait 名为 ImageOp 非 Operator，无 preview()/version()/resource_estimate() 方法；②无 PREVIEW_MAX_DIM(1920px) 自动降采样——预览=完整分辨率执行 render_pipeline_for_file(commands/pipeline.rs:105) 后 PNG 落盘，无 preview 专用降采样路径；③全库无 PREVIEW_MAX_DIM 符号。核心 execute/process 契约一致
+- **BE-110 ImageOp 五元组契约与 set_params 校验** — ✅完整(95%) 
+   - 链路：ImageOp 五元组 image_op.rs:16-63 → 10 个内置算子统一实现 set_params（如 crop_rotate_flip.rs:58-66、exposure.rs:59：先 imgcore_schema::fill_defaults+validate 再赋值，失败时 self.params 不变）→ Scheduler.set_param(scheduler.rs:130-145) → pipeline_set_params(commands/pipeline.rs:613) → 前端参数面板
+   - 链路状态：通
+   - 维测：operators_consistency.rs every_op_has_schema；commands/pipeline.rs:1099 set_params_validation_rejects_invalid_and_accepts_defaults；frontend/e2e/specs/04-params.spec.ts:12
+   - 问题：规格'失败返回 SchemaError 且参数不变'达成（校验先于赋值）；纯函数语义由 trait 注释约束(image_op.rs:11-12)并靠 clone_box 快照执行保证，无独立性测试
+- **BE-111 OpContext 执行上下文** — 🟡部分(55%) 
+   - 链路：OpContext：crates/imgcore-ops-sdk/src/context.rs:26-63（thread_pool: Arc<rayon::ThreadPool>、roi: Option<Rect>、cancel: CancelToken）→ execute_layer_parallel 注入调用方取消令牌(parallel.rs:101-102) → 算子内 ctx.cancel.is_cancelled() 检查(parallel.rs:103-104)
+   - 链路状态：通
+   - 维测：parallel_test.rs:82 test_execute_layer_parallel_cancel；imgcore-tasks/tests/cancel_test.rs:5；parallel_test.rs:103 中间结果释放
+   - 问题：①线程池为 num_threads(1) 单线程占位(context.rs:53-55，F22 注释：算子内部并行由 imgcore-tasks::parallel 统一管理)；②无'每 64 行/256 图块'取消检查机制（仅注释'每 N 像素'，实际仅层边界+进程入口检查）；③规格要求的进度报告未接入——ProgressFn 类型(context.rs:113)定义了但 OpContext 无 progress 字段
+- **BE-112 端口系统与兼容性** — 🟡部分(55%) 
+   - 链路：PortMeta(port.rs:6-15, name/channels/color_space/optional) + is_compatible_with 通道数检查(port.rs:43-45) → 算子声明 ports_meta（如 crop_rotate_flip.rs:12-17）→ 命令层 pipeline_connect_nodes 的 validate_edge_ports(commands/pipeline.rs:60-90) 校验端口名存在性 → DAG connect(graph.rs:73-93)
+   - 链路状态：通
+   - 维测：imgcore-tasks/tests/port_routing_test.rs（多输入按端口路由）；imgcore-tui/tests/pipeline_execute_test.rs
+   - 问题：①规格'DAG 连接时检查通道数兼容'未落地：graph.rs connect 只查环不查通道数，is_compatible_with 无调用点（仅 ops-sdk 内部，grep 无引用）；②validate_edge_ports 仅校验端口名是否声明，不校验通道数/色彩空间；③色彩空间转换由 ColorSpace 算子显式处理——该算子存在且真实
+- **BE-113 OpRegistry 算子注册表** — 🟡部分(65%) 
+   - 链路：OpRegistry：crates/imgcore-ops-sdk/src/registry.rs:41-74（BTreeMap 存实例，register/get/list）← register_all 注册 10 个内置(crates/imgcore-ops-builtin/src/registry.rs:30+) → 命令层 operators_data.rs 派生列表 → BatchScheduler 共享 op_registry(batch.rs:107-118)；插件走独立 PluginRegistry(crates/imgcore-plugin/src/registry.rs:44 load_plugin_dir)
+   - 链路状态：通
+   - 维测：operators_consistency.rs list_matches_registry_exactly；system_commands_test.rs（system_diagnostics loaded_plugins）
+   - 问题：与规格差异：①无 register_builtin/register_plugin/create 工厂实例化——注册的是实例而非工厂（规格 ops.md:349-364）；②无独立 InputOp/OutputOp 辅助 trait，needs_io() 内嵌于 ImageOp(image_op.rs:50-52)；③插件算子未并入 OpRegistry（imgcore-plugin 为独立 CDylib 注册表，system.rs:92 loaded_plugins 即 10 个 image.*，说明插件加载未接线）
+- **BE-114 OpCache 结果缓存与资源估算** — 🟡部分(30%) 
+   - 链路：替代实现：imgcore-dag/src/cache.rs:12-55 NodeCache（LRU<NodeId, Vec<SharedImage>>，节点输出缓存）→ Scheduler.process_node 写入(scheduler.rs:199)、干净节点跳过读取(scheduler.rs:164)；ResourceEstimator 无实现
+   - 链路状态：通(部分)
+   - 维测：imgcore-dag/tests/dag_test.rs（节点缓存行为）；parallel_test.rs:103 中间结果释放
+   - 问题：①规格核心的 OpCache（key=参数哈希+输入节点ID+版本号，命中<0.1ms，ops.md:314-325）不存在——NodeCache 仅按 NodeId 缓存，参数变更经脏追踪失效而非哈希键控；②ResourceEstimator/ResourceRequirement 全库无符号，'内存估算供调度器'完全缺失；③无缓存命中率统计
+
+### 任务调度（5 条：完整1 部分2 降级0 桩0 未实现2）
+
+- **BE-123 TaskManager 线程池** — ❌未实现(15%) 🔗断
+   - 链路：无 TaskManager。tasks.md:132-160 规格 API（submit/submit_all/cancel/cancel_by/snapshot/events/wait_for_idle/resize_pool）全库无符号（rg 确认 0 命中）；实际替代为批处理专用 BatchScheduler(crates/imgcore-tasks/src/batch.rs:68-596) + 命令层 batch_start/cancel/pause/resume/status/retry/params(main.rs:228-234)
+   - 链路状态：断(实现:TaskManager 不存在)
+   - 维测：crates/imgcore-tasks/tests/e2e_batch.rs（18 个测试）；frontend/e2e/specs/06-batch.spec.ts:38；10-backend-real.spec.ts:164
+   - 问题：任务系统设计完全未按规格落地：无通用任务抽象（TaskHandle/TaskInfo/TaskSnapshot）、无线程池管理（min(num_cpus,16)/设置覆盖/resize_pool）、无 wait_for_idle；仅批处理单场景的 BatchScheduler 可用（并发上限 concurrency 参数，默认 4，非规格线程池语义）
+- **BE-124 优先级任务队列** — ❌未实现(0%) 🔗断
+   - 链路：无实现。tasks.md:191-227 规格 BinaryHeap 四级优先级(Low/Normal/High/Critical)+队列深度 10000+低优先级 5000 水位丢弃+同名去重；全库无 BinaryHeap/PriorityQueue 任务队列
+   - 链路状态：断(实现:优先级队列不存在)
+   - 维测：无测试
+   - 问题：优先级任务队列完全缺失——批处理按文件列表顺序 par_iter 执行，无优先级概念
+- **BE-125 取消机制与传播** — 🟡部分(70%) 
+   - 链路：CancelToken(AtomicBool)：crates/imgcore-ops-sdk/src/context.rs:75-104 → 执行层注入 parallel.rs:101-102 → 层边界检查(parallel.rs:54,103-104)+算子内 ctx.cancel 检查 → Scheduler 取消（scheduler.rs:108-111 返回 DagError::Cancelled）→ 命令层 preview_cancel(commands/preview.rs:290)
+   - 链路状态：通
+   - 维测：parallel_test.rs:82 test_execute_layer_parallel_cancel；imgcore-tasks/tests/cancel_test.rs:5,15；cancel_threading_test.rs；10-backend-real.spec.ts:264
+   - 问题：①无 cancel_recursive 递归子任务取消（tasks.md:434——任务系统本就不存在）；②'取消传播延迟<1ms'无基准；③DAG 执行器取消错误为 OpError::InvalidInput("cancelled")(parallel.rs:55,104) 而非规格 ExecError::Cancelled——Scheduler 路径才是 DagError::Cancelled，两套执行器错误语义不统一
+- **BE-126 进度报告与事件** — 🟡部分(60%) 
+   - 链路：ProgressChannel（tokio broadcast，tasks/progress.rs:59-75）→ BatchScheduler.run 逐文件实时发送(batch.rs:434-484)+终态(batch.rs:524-545) → commands/batch.rs:518 订阅 → app_event batch_progress → 前端 api/events.ts → useBatchStore.onBatchProgress(frontend/src/stores/useBatchStore.ts:164-252)
+   - 链路状态：通
+   - 维测：imgcore-tasks/tests/progress_test.rs；frontend/e2e/specs/06-batch.spec.ts:38,104；10-backend-real.spec.ts:164（FP5 批处理指纹链）
+   - 问题：①实现用 tokio broadcast 替代规格 crossbeam_channel MPMC（等效，无锁语义近似）；②无 UI 33ms/30fps 去抖聚合——事件按文件粒度直推，高频场景缺失节流；③规格 TaskEvent 枚举（Submitted/Started/Progress/Completed/Failed/Cancelled）无——替代为 log 事件桥（log_entry 200ms 增量，commands.md:2311）+ batch_progress 消息
+- **BE-127 批处理逐文件并行与错误隔离** — ✅完整(90%) 
+   - 链路：BatchScheduler.run(batch.rs:254-595)：受限 rayon 池(concurrency) par_iter 逐文件(batch.rs:320-330) → BatchTask.run 解码/图恢复/执行/编码(task.rs:60-117) → 单文件失败隔离为 FileOutcome::Failed/TaskResult::failure 不中止批次(batch.rs:395-430) → DAG 逐层并行 execute_layer_parallel 已接线(execution.rs:289, parallel.rs:28-133)
+   - 链路状态：通
+   - 维测：e2e_batch.rs:228 e2e_batch_mixed_success_failure、:255 all_files_fail、:358 cancel_during_run；batch_real_test.rs；frontend/e2e/specs/10-backend-real.spec.ts:164；06-batch.spec.ts:38
+   - 问题：SP3 验收项'逐文件并行+错误隔离'已达成且测试充分；规格注记'executor 当时未接线'的状态已修复（execute_layer_parallel 为现役执行路径）；批处理阻塞式 run()（前端轮询 batch_status）与规格事件驱动模型有出入，但事件通道已并行存在
+
+### DAG 引擎（12 条：完整3 部分8 降级0 桩0 未实现1）
+
+- **BE-128 图结构与节点模型** — 🟡部分(45%) 
+   - 链路：Graph：petgraph DiGraph 邻接表 + nodes HashMap(graph.rs:40-44)；NodeDescriptor(id/op/dirty/cached/last_good_params, node.rs:15-26) → Scheduler(graph.rs 包装 Arc<RwLock>) → 命令层 pipeline_get_graph(commands/pipeline.rs:274)
+   - 链路状态：通(部分)
+   - 维测：imgcore-dag/tests/dag_test.rs（empty/add_node/connect/topological）；scheduler_concurrency.rs
+   - 问题：①规格 NodeKind 7 类（Input/Operator/Output/Group/Mask/Parameter/Annotation）无——节点仅持 Box<dyn ImageOp>；②NodeState 状态机（Pending/Ready/Running/Completed/Failed/Disabled）无——以 dirty bool + cached Option 替代；③Graph 无 metadata 字段；④NodeId 为 u64 自增，非 UUID
+- **BE-129 拓扑排序（Kahn）** — 🟡部分(80%) 
+   - 链路：topo_order（petgraph::algo::toposort=Kahn O(V+E)，topology.rs:10-13）+ topo_layers 分层(topology.rs:23-75) → 执行层 parallel.rs:29-30；环检测 DagError::Cycle(errors.rs:8-10)；connect 时环预检(graph.rs:80-82 has_path)
+   - 链路状态：通
+   - 维测：dag_test.rs:38 test_topological_order、:79 test_would_create_cycle_back_edge_detected、:90 parallel_paths；parallel_test.rs:56 cycle_detected；invalidate_test.rs
+   - 问题：①规格 TopoError::CycleDetected 附带环路径——实现 DagError::Cycle 无环路径（errors.rs:8）；②'100 节点 200 边 <1ms'无基准测试；其余核心（拓扑序/分层/环检测）真实且测试覆盖
+- **BE-130 图合法性验证（7 规则）** — 🟡部分(50%) 
+   - 链路：无 ValidationEngine 可插拔规则；替代为命令层 validate_pipeline_core(commands/pipeline.rs:873-951)：空图警告/边引用缺失节点/节点不存在/成环(graph_has_cycle Kahn)/op_id 注册表存在性 → pipeline_validate 命令(pipeline.rs:952) → 前端
+   - 链路状态：通(部分)
+   - 维测：pipeline.rs:1099 附近单测；frontend/e2e/specs/03-pipeline.spec.ts；08-errors.spec.ts
+   - 问题：规格 7 规则（Acyclic/Connected/PortCompat/RequiredPort/DuplicateEdge/UniqueId/DimensionConsistency）未成体系：已覆盖 AcyclicCheck、UniqueId(部分)、RequiredPort 类存在性；缺 ConnectedCheck、DuplicateEdgeCheck（connect 允许重复边）、PortCompatCheck（通道数）、DimensionConsistency；'100 节点验证 <5ms'无基准
+- **BE-131 执行引擎 Executor** — 🟡部分(75%) 
+   - 链路：两套真实执行器：①Scheduler.evaluate/process_node(scheduler.rs:67-206)：拓扑序→跳过干净节点(scheduler.rs:164)→收集上游按端口路由(scheduler.rs:170-182)→clone_box 快照实例化→execute_node_with_cancel(executor.rs:28-36)→写回缓存；②execute_layer_parallel(tasks/parallel.rs) 逐层并行；命令层 pipeline_execute→render_pipeline_for_file(commands/pipeline.rs:105+ 起)
+   - 链路状态：通
+   - 维测：pipeline_execute_test.rs；scheduler_concurrency.rs；parallel_test.rs:19；watchdog_test.rs；10-backend-real.spec.ts:128（FP3 指纹链）
+   - 问题：①无 execute_subgraph；②ExecutionContext 规格含 memory_budget+资源管理器——OpContext 无内存预算字段（context.rs:26-33 仅 pool/roi/cancel），'收集上游→实例化→执行→缓存输出'流程完整
+- **BE-132 脏追踪与选择性执行** — ✅完整(85%) 
+   - 链路：invalidate_downstream（DFS 遍历 petgraph 下游，置 dirty=true+cached=None，invalidation.rs:8-19）← Scheduler.set_param 触发(scheduler.rs:130-145) → 执行时选择性跳过（scheduler.rs:164 !dirty&&cached.is_some() 跳过；executor.rs:50-53 同）→ 执行后写回缓存清 dirty(scheduler.rs:198-203)
+   - 链路状态：通
+   - 维测：invalidate_test.rs:62,109（传播与缓存清理）；scheduler_concurrency.rs:82；dag_test.rs
+   - 问题：①规格 BFS 传播、实现 DFS——结果等效（均遍历全部下游），差异已在代码注释中说明；②'50 下游脏标记传播 <0.5ms'无基准；③skip 依据 dirty 标志而非规格 Pending 状态，语义一致
+- **BE-133 执行策略与失败行为** — 🟡部分(35%) 
+   - 链路：无 ExecutionStrategy 枚举；并行语义由 execute_layer_parallel 同层 rayon par_iter 提供(parallel.rs:95-109)；失败行为=错误直接传播中止整个求值(parallel.rs:109 ? 早退)；watchdog 超时取消(watchdog.rs, scheduler.rs:56-59) 为唯一'策略'性机制
+   - 链路状态：通(部分)
+   - 维测：parallel_test.rs:19 simple；scheduler_concurrency.rs:155；watchdog_test.rs:290
+   - 问题：规格 on_failure(Abort/SkipAndContinue/AbortDependents)/parallel/lazy/max_concurrency 策略枚举完全未实现——parallel 有实际并行（等效规格 parallel 项），其余策略缺失；同层内单节点失败即中止（无 SkipAndContinue 选项）
+- **BE-134 端口与边类型系统** — 🟡部分(30%) 
+   - 链路：Edge(graph.rs:21-28: src_port/dst_port/sync_id) → connect/disconnect/predecessor_ports(graph.rs:73-177)；端口元信息为 ops-sdk PortMeta(port.rs:6-15: name/channels/color_space/optional)；命令层端口名校验 validate_edge_ports(commands/pipeline.rs:60-90)
+   - 链路状态：通(部分)
+   - 维测：port_routing_test.rs（多输入按端口路由）；dag_test.rs connect 系列
+   - 问题：①DataType 8 种（Image/Mask/Number/Color/Point/Curve/Histogram/Metadata/Any）无；②EdgeKind 4 种（Data/Mask/Parameter/Control）无——仅边权 src_port/dst_port/sync_id；③Port 结构（required 等）无，仅有算子侧 PortMeta；④mask/parameter 端口语义完全缺失（所有算子单 in/out 图像端口）
+- **BE-135 图序列化与版本迁移** — 🟡部分(65%) 🔗断
+   - 链路：usePipelineStore.saveGraph(usePipelineStore.ts:321) → pipelineApi.setGraph → pipeline_set_graph(pipeline.rs:284) → PersistedGraph serde(persistence.rs:11-48, format_version=1) → Persister 落盘；pipeline_get_graph(pipeline.rs:274) → 前端 loadGraph；反序列化验证在执行路径 build_graph_from_persisted(execution.rs:66-277: OperatorNotFound/MissingEdgeNode/ParamError) 与 pipeline_validate(pipeline.rs:873-949)
+   - 链路状态：断(实现→规格：GraphMetadata(SemVer/创建修改时间)与 GraphMigration trait 无，pipeline.ts:80-87 注释确认后端 PersistedGraph 无 metadata 字段)
+   - 维测：pipeline.rs 单测 1213/1244/1271(validate 环/未知op/合法图)；e2e 03-pipeline.spec.ts；crates/imgcore-test-utils/tests/e2e_category5_persistence.rs
+   - 问题：设计要求的 GraphMetadata(version SemVer/created_at/modified_at/app_version/custom)、GraphMigration trait、MigrationError 均未实现（rg 全库无命中）；format_version:u32 为唯一版本机制，加载后无独立 re-validate（依赖执行/validate 时验证）；创建/修改时间仅前端本地维护（pipeline.ts:102-107），pipeline_save 丢弃 metadata
+- **BE-136 子图（Group 折叠）** — ❌未实现(0%) 🔗断
+   - 链路：无实现——后端 groups.rs 为文件库 FileGroup 分组(commands/groups.rs:26-247, imgcore-state/library.rs:23-37)，非 DAG 子图；前端无节点组折叠 UI（仅面板折叠 ResizablePanel.tsx:12）
+   - 链路状态：断(实现→规格：SubGraph/PortMapping/exposed_inputs 无任何代码)
+   - 维测：无测试
+   - 问题：dag-engine.md:486-498 的 SubGraph{graph,exposed_inputs,exposed_outputs}、嵌套模板均未实现；同名概念 'Group' 被文件库分组占用，易混淆
+- **BE-137 撤消/重做（命令模式）** — ✅完整(85%) 
+   - 链路：各 mutating action pushUndo(usePipelineStore.ts:242-250, 快照+去重守卫+50条上限) → undo/redo(251-294) 恢复快照 → markDirty + pipelineApi.setGraph(toPersistedGraph) → pipeline_set_graph(pipeline.rs:284) → 持久化
+   - 链路状态：通（等效实现：前端快照栈代替后端 GraphCommand trait）
+   - 维测：e2e 03-pipeline.spec.ts:82-92(undo removes node, redo restores it 真实断言)；frontend/__tests__/stores.test.tsx:368-400,500-512,751
+   - 问题：设计要求后端 GraphCommand trait(execute/undo/name)支撑图操作——未实现；imgcore-dag/src/undo.rs UndoStack 仅被 e2e_category5_persistence.rs 测试引用，无生产调用点；undo 后依赖 setGraph 全图重传而非命令式撤销
+- **BE-138 运行时验证** — 🟡部分(70%) 🔗断
+   - 链路：连接期：pipeline_connect_nodes 环检测(persistence.rs:69-104 would_create_cycle)+端口名校验 validate_edge_ports(pipeline.rs:60-85)；显式校验：pipeline_validate 环/节点存在/op_id(pipeline.rs:836-949)；执行期：拓扑序 scheduler.rs:96-113 + 上游 cached 按 dst_port 路由(scheduler.rs:153-206, executor.rs:42-79) + MissingEdgeNode(execution.rs:197-209)
+   - 链路状态：断(实现→规格：尺寸兼容性检查与 DataType::Any 运行时类型检查无；无 DataType/端口类型系统)
+   - 维测：pipeline.rs 单测 1136(connect_ports_validation)/1213/1244；e2e 08-errors.spec.ts
+   - 问题：设计三项运行时检查缺两项：无图像尺寸兼容性检查（rg 'dimension' 无命中）、无 Any 端口类型擦除检查；端口校验在 build 时回退 0 仅告警(execution.rs:157-190)，严格校验只在连接期
+- **BE-139 算子 ID 兼容映射 resolve_op_id** — ✅完整(100%) 
+   - 链路：resolve_op_id(imgcore-tasks/src/execution.rs:17-29: builtin:exposure→image.exposure, builtin:tone_curve→image.tone_curve, builtin:raw_input→image.input, builtin:colorspace→image.color_space, image.*直通, 其余 None) → build_graph_from_persisted OperatorNotFound(execution.rs:74-77) → api_err operator_not_found(commands/operators/mod.rs:66-81, pipeline.rs:934-940)
+   - 链路状态：通
+   - 维测：pipeline.rs 单测 1244(validate_rejects_unknown_op_id)；e2e 08-errors.spec.ts(unknown operator)
+   - 问题：与 commands.md:564 契约完全一致；无问题
+
+### 持久化（11 条：完整2 部分2 降级2 桩0 未实现5）
+
+- **BE-140 AppConfig 三层配置** — ❌未实现(5%) 🔗断
+   - 链路：settings_get/settings_set(commands/settings.rs:8-34) → imgcore-state Settings 扁平结构(settings.rs:24-57) + SettingsPatch.merge(141-205) → AppState.settings(app_state.rs:16) 整体 JSON 落盘
+   - 链路状态：断(实现→规格：无 user_overrides/detected_config/defaults 三层、无 ConfigKey 点分路径、无硬件自动检测层)
+   - 维测：无测试（仅 10-backend-real.spec.ts 间接覆盖 settings 读写）
+   - 问题：state.md:48-186 的三层配置与 DetectedConfig{cpu_cores,total_memory,gpu_info,monitor_color_space} 未实现；system_info(system.rs:63-81) 仅内存(/proc/meminfo)+进程 RSS+缩略图缓存，无 CPU 核心数/GPU/显示器色彩空间；ConfigDefaults 分组域无；仅 Default impl 提供硬编码默认值
+- **BE-141 配置持久化与变更事件** — 🟡部分(50%) 🔗断
+   - 链路：settings_set(settings.rs:13-34) 合并写盘 → emit app_event SettingsChanged(settings.rs:32) → 前端 App.tsx:82 onSettingsChanged → useSettingsStore.onSettingsChanged(useSettingsStore.ts:73) → loadSettings 刷新
+   - 链路状态：断(实现→规格：存储路径与 watch API 不同——状态存 CWD imgcore-state.json(main.rs:22) 而非 ~/.config/photopipeline/settings.json；无 AppConfig.watch/ConfigEvent::Changed/Reset)
+   - 维测：e2e gui-v2.spec.ts / 01-app.spec.ts(设置面板读写)
+   - 问题：state.md:125-160 的 watch/ConfigEvent 未实现，事件改为命令层显式 emit AppEvent::SettingsChanged（等效但粒度粗）；settings 与图库/预设/批历史混存同一文件；平台配置目录约定未遵守
+- **BE-142 FileLibrary SQLite 文件库** — ⚠️降级(30%) 🔗断
+   - 链路：files_list/files_add(commands/files.rs:90-148) → FileLibrary 内存 HashMap(imgcore-state/library.rs:40-43, FileEntry:9-20 仅 path/size/mtime/rating/color_label/tags) → AppState 整体 JSON 持久化；FileGroup 近似 collections(groups.rs 7 命令真实)
+   - 链路状态：断(实现→规格：无 SQLite/files/metadata/tags/collections/collection_members 表、无 files_fts FTS5、无 LRU 缓存——Cargo.toml 无 sqlite 依赖)
+   - 维测：e2e cycle-3-library.spec.ts(T1-T4 排序/过滤控件、组、多选)、02-file-filmstrip.spec.ts
+   - 问题：state.md:229-294 的 SQLite 架构整体缺失；FileEntry 无 file_hash/collections/thumbnail_status 等字段；元数据(EXIF 等)按需从磁盘实时读(files_metadata)，不入库
+- **BE-143 导入流程** — ⚠️降级(30%) 🔗断
+   - 链路：files_add(commands/files.rs:136-148)/files_open_dialog(613-657 原生 GTK 对话框) → prepare_path 存在性+canonicalize(files.rs:18-31) → insert_prepared_path 路径去重幂等(42-62) → save；元数据按需 metadata_for_id(353-422, 解码头信息不读全图)
+   - 链路状态：断(实现→规格：无 SHA-256 哈希、无 import/scan_directory 增量目录扫描命令(commands.md 无此命令)、无缩略图预生成触发(缩略图按需 files_thumbnails:283-305)、无目录监听启动)
+   - 维测：e2e 02-file-filmstrip.spec.ts(导入/元数据/缩略图)、cycle-3-library.spec.ts
+   - 问题：state.md:296-317 导入流程仅保留'路径去重'一环且为 canonical 路径去重而非'路径+哈希双重去重'；无 100 张<500ms 性能验证
+- **BE-144 文件库查询 FileFilter** — ❌未实现(10%) 🔗断
+   - 链路：前端 FilterBar(frontend/src/components/filmstrip/FilterBar.tsx:38-81) 本地文本/类型过滤(useFilmstripStore.filterText/filterType) + 前端排序；无后端 query/search/by_date_range/by_camera/by_gps_bounds 命令
+   - 链路状态：断(UI→命令：前端无对应 invoke，后端无 FileFilter 实现)
+   - 维测：e2e cycle-3-library.spec.ts T1(前端排序/过滤控件存在)
+   - 问题：state.md:319-355 的 FileFilter 多维筛选(标签/评分/收藏/集合/格式/日期/相机/有无 GPS+分页)与 FTS 搜索(10000条<50ms)全部未实现；文件量大时前端全量拉取 files_list 内存过滤
+- **BE-145 目录监视** — ❌未实现(0%) 🔗断
+   - 链路：无实现——rg inotify/notify/WatchedDirectory/fs_watcher 全库无命中（imgcore-dag watchdog.rs 是执行超时看门狗，与文件监视无关）
+   - 链路状态：断(实现→规格：inotify/FSEvents/ReadDirectoryChangesEx 目录监视、事件聚合批量入库、<1s 延迟均无)
+   - 维测：无测试
+   - 问题：state.md:357-368 的 WatchedDirectory{recursive,auto_import} 未实现
+- **BE-146 Session .pps 会话包** — ❌未实现(0%) 🔗断
+   - 链路：无实现——图保存仅 pipeline_save 存为 preset(PersistedGraph 嵌于 imgcore-state.json)；无 .pps ZIP 包/session.json/graph.json/view_state.json/undo_history.json/preview.png/export_snapshot
+   - 链路状态：断(实现→规格：SessionManager/Session 结构无)
+   - 维测：无测试
+   - 问题：state.md:404-428 的会话包设计整体未实现；保存/加载由 pipeline 命令+preset 机制等效替代但无快照导出/嵌入依赖能力
+- **BE-147 自动保存与崩溃恢复** — 🟡部分(60%) 🔗断
+   - 链路：main.rs:54 start_auto_save(state.rs:123-151: 5s 定时器+dirty 预取 compare_exchange+失败恢复 dirty 重试) → save() 快照串行化(state.rs:101-110) → Persister；启动恢复 main.rs:31-51(load 失败记录 error 不阻断)
+   - 链路状态：断(实现→规格：无备份文件机制/backup_dir、无'启动时检测备份提示恢复'流程——直接加载主状态文件)
+   - 维测：e2e 10-backend-real.spec.ts CP10(磁盘 state 文件断言持久化)
+   - 问题：5s 间隔+脏标记满足 SP3'至多 5s 状态丢失'（state.rs:126 注释确认 F32 修复）；设计 60s 默认未采用；崩溃恢复无提示 UI
+- **BE-148 最近文件列表** — ❌未实现(0%) 🔗断
+   - 链路：无实现——rg recent/Recent 仅命中 log_buffer.recent(system.rs:107) 与 batch 日志，与最近文件无关
+   - 链路状态：断(实现→规格：recent_files 字段/add/clear 无)
+   - 维测：无测试
+   - 问题：state.md:463-473 的最近文件列表(settings.json 最多 20 条)未实现
+- **BE-149 原子写入持久化 Persister** — ✅完整(90%) 
+   - 链路：AppStateHandle.save(state.rs:101-110: save_lock 快照串行化 F17) → Persister.save(persist.rs:25-34: serde_json 序列化 → 唯一 tmp 文件(pid+seq+uuid, persist.rs:39-45) → fs::rename 原子替换) → load 版本校验(persist.rs:47-57, STATE_VERSION 不匹配报错)
+   - 链路状态：通
+   - 维测：e2e 10-backend-real.spec.ts CP10；F16/F17/F23 审计修复单测
+   - 问题：SP3 验收项 9 通过（文档声明）；唯一小差异：文件名为 imgcore-state.json 非 AppState 命名约定，无实质影响
+- **BE-150 批次历史与重试计数持久化** — ✅完整(95%) 
+   - 链路：batch_start → schedule_batch(batch.rs:80-290): 历史 running+queued 落盘(165-208) → run() → 逐项 done/failed/cancelled+error+finished_at 落盘(218-286) → cap_history 10 条(imgcore-state/batch.rs:66-70)；batch_retry(609-701): 文件级+批级 retries 累积(668-684) + retries>=3→batch_retry_limit(642-656) + dirty+save(685-692)
+   - 链路状态：通
+   - 维测：e2e 10-backend-real.spec.ts CP9(batch_retry_empty 契约)；batch.rs 单测 720-779；e2e 06-batch.spec.ts、cycle-4-batch.spec.ts
+   - 问题：重试计数重启后不归零（F2 修复，batch.rs:685-687 注释）；批运行中 items 状态不实时写盘（批结束后一次性落盘），batch_status 轮询读内存/日志——与设计'逐项状态持久化'在运行期间有延迟差
+
+### 插件系统（15 条：完整0 部分9 降级0 桩0 未实现6）
+
+- **BE-151 .imgplugin 打包格式** — ❌未实现(0%) 🔗断
+   - 链路：无实现——无 .imgplugin ZIP 打包(读/写)；插件以目录形式加载(loader.rs:35-39 读 plugin_dir/manifest.json)，manifest.md:3-14 审计 F22 确认未在生产接线
+   - 链路状态：断(实现→规格：ZIP 包结构 manifest.json+动态库+assets+schemas 无)
+   - 维测：无测试
+   - 问题：manifest.md 顶部审计标注(2026-08-02)：插件子系统整体未接线——main.rs invoke_handler 无任何插件命令、imgcore-tui Cargo.toml 无 imgcore-plugin 依赖
+- **BE-152 插件清单 manifest** — 🟡部分(40%) 🔗断
+   - 链路：PluginManifest::from_json(manifest.rs:63-67) 解析 manifest.json(name/version/author/description/entry_point/abi_min/abi_max/provides/permissions, manifest.rs:31-61) + supports_abi(69-72)
+   - 链路状态：断(实现→规格：id/min-max app version/entry_points(library+init_fn+deinit_fn)/operators 列表/capabilities(gpu/parallel/color_management)/checksums(SHA-256) 字段无；未接线生产)
+   - 维测：imgcore-plugin/tests/plugin_test.rs(manifest 解析/ABI/missing field)；imgcore-test-utils/tests/e2e_category1_plugin.rs
+   - 问题：设计文档 plugin.toml 为旧规格（manifest.md 审计明确 JSON 为权威）；但 JSON 清单字段仍远少于设计字段集；entry_point 单字符串默认 imgcore_register_nodes，无 operators 声明
+- **BE-153 ABI 版本协商** — 🟡部分(60%) 🔗断
+   - 链路：LoadedPlugin::load(loader.rs:35-81): ①manifest.supports_abi 检查(41-47) ②dlopen(Library::new:58) ③立即调用 imgcore_plugin_abi_version() 符号核对(60-70)，不匹配返回 PluginError::AbiVersion(43-47,66-70)；ABI_VERSION=1(abi.rs:4)；拒绝后 Library Drop 即 dlclose
+   - 链路状态：断(实现→规格：无 PLUGIN_LOAD_LOCK 全局加载锁串行化；拒绝路径无显式 dlclose 依赖 RAII；未接线生产)
+   - 维测：plugin_test.rs test_manifest_abi_check；e2e_category1_plugin.rs manifest_supports_abi/min_max_range
+   - 问题：architecture.md:265-275 的全局加载锁未实现（dlopen 线程安全声明的防护缺失）；握手双检查(manifest+符号)齐全，但无调用点则永不执行
+- **BE-154 符号契约** — 🟡部分(40%) 🔗断
+   - 链路：abi.rs:6-15 定义 imgcore_plugin_abi_version/imgcore_register_nodes/imgcore_plugin_init/fini/configure 符号常量 → loader.rs 解析 abi_version(61-64)；lifecycle.rs call_init/call_fini/call_configure(10-77, 可选 init/fini)
+   - 链路状态：断(实现→规格：imgcore_register_nodes 无 dlsym 无调用(loader.rs 全文无 register_nodes 符号解析)、无'init 失败撤销已注册算子'逻辑、NUL 结尾 UTF-8 约定无实际 FFI 链路可执行)
+   - 维测：plugin_test.rs(仅 Send/Sync 与 manifest)
+   - 问题：architecture.md:245-261 的符号契约仅实现 abi_version 一环；register_nodes/init/fini 均为独立函数无编排
+- **BE-155 权限模型** — 🟡部分(50%) 🔗断
+   - 链路：Permission 8 位(permissions.rs:24-41: fs_read/fs_write/network/exec/env_read/ui_panel/large_alloc/gpu) → PermissionSet::new 默认全空(69-71) → check() 返回 PermissionError::Denied(139-145) → manifest 解析未知权限拒绝(parse_permission 150-162)
+   - 链路状态：断(实现→规格：宿主 API 入口无权限检查点(HostApiV1 无 read_file 等受限函数)、无审计日志；未接线生产)
+   - 维测：permissions_test.rs；permissions.rs 内单测 164-232(empty_set_denies_all 等 5 项)
+   - 问题：设计 7 权限位 vs 实现 8 位：raw_syscall 无、多了 ui_panel/gpu；architecture.md:319-343 的 HostApiV1 入口检查/审计日志(允许与拒绝均记录)未实现；PermissionRequested 事件无
+- **BE-156 宿主 API HostApiV1/PluginApi** — 🟡部分(40%) 🔗断
+   - 链路：HostApiV1(descriptor.rs:26-37: abi_version/permissions/log/alloc_aligned/free_aligned, #[repr(C)]) → static_host_api/make_host_api(host_api.rs:38-54) → host_log(64-78)/host_alloc_aligned(86-96)
+   - 链路状态：断(实现→规格：read_file/get_image_info/report_progress 无；free_aligned 为 no-op(host_api.rs:113-115 'SP1 no-op')；无 PluginApi(register_operator/get_resource/request_permission/get_app_version)；无 size 字段版本化(abi_version 字段代替)
+   - 维测：host_api.rs 单测 118-156(权限携带/对齐分配)
+   - 问题：plugin.md:189-221 的 PluginApi 结构整体缺失；设计'追加函数不破坏 ABI'的 size 版本化机制未实现
+- **BE-157 插件生命周期状态机** — ❌未实现(0%) 🔗断
+   - 链路：无状态机——无 Discovered/Loaded/Registered/Initialized/Active/Degraded/Unloading 枚举；无 PluginManager(load/unload/reload/list_loaded)；registry.rs:15-49 仅 insert/get/iter/load_plugin_dir(同名直接替换)
+   - 链路状态：断(实现→规格：生命周期状态机与 PluginManager API 无)
+   - 维测：e2e_category1_plugin.rs(registry insert/get 空注册表)
+   - 问题：lifecycle.rs 仅 init/fini/configure 三次函数调用，无状态流转管理；architecture.md:359-412 全部缺失
+- **BE-158 热重载 WatchDog** — ❌未实现(0%) 🔗断
+   - 链路：无实现——无插件目录 inotify/ReadDirectoryChangesW 监视、无 500ms 防抖、无 5s 执行等待、无 30s 重试、无删除→Degraded 标记、无 DAG 缓存失效通知；imgcore-dag watchdog.rs 为执行超时看门狗(与热重载无关)
+   - 链路状态：断(实现→规格：WatchDog/热重载全缺)
+   - 维测：无测试
+   - 问题：architecture.md:414-436 与 552-579 的热重载设计全部未实现
+- **BE-159 插件发现搜索路径** — ❌未实现(0%) 🔗断
+   - 链路：无实现——无 discover()/搜索路径集合/同名插件优先级；PluginRegistry::new 空注册表(registry.rs:17-21)且无路径参数
+   - 链路状态：断(实现→规格：5 级搜索路径(~/.config/imgcore/plugins、/usr/local/lib/imgcore/plugins、%APPDATA%/imgcore/plugins、{app_dir}/plugins、IMGORE_PLUGIN_PATH)无)
+   - 维测：无测试
+   - 问题：manifest.md:522-565 的发现机制整体缺失；settings 虽有 plugin_directory 字段(settings.rs:52)但无消费点
+- **BE-160 清单验证与签名校验** — 🟡部分(30%) 🔗断
+   - 链路：清单验证：serde 解析失败报错(manifest.rs:65-67)+supports_abi 版本兼容(loader.rs:41-47)；registry.insert 同名覆盖(registry.rs:26-29)
+   - 链路状态：断(实现→规格：无数字签名(Ed25519/EcdsaP256/P384/RsaPkcs1v15Sha256/RsaPssSha256)/JCS 规范化/证书链验证、无动态库 SHA-256 校验和、无未验证开发者警告、ID 唯一性为覆盖而非拒绝)
+   - 维测：plugin_test.rs(manifest_missing_field/invalid_json)
+   - 问题：plugin.md:363-391 的签名与校验和体系未实现；'未签名插件显示未验证警告'无 UI
+- **BE-161 执行隔离与安全** — ❌未实现(5%) 🔗断
+   - 链路：仅 Send+Sync 手工 impl(descriptor.rs:63-64,105-106 unsafe impl) 一处符合设计
+   - 链路状态：断(实现→规格：catch_unwind 防 panic、每插件内存配额(超限卸载/挂起)、插件算子执行超时、写操作重定向沙箱目录全部无)
+   - 维测：plugin_test.rs test_plugin_op_output_is_send/test_plugin_node_descriptor_is_send(仅编译期断言)
+   - 问题：plugin.md:301-312 的沙箱机制整体缺失；dag watchdog 超时是通用执行预算非插件隔离
+- **BE-162 插件日志与事件** — 🟡部分(25%) 🔗断
+   - 链路：host_log(host_api.rs:64-78) → tracing info/warn 前缀 'plugin: '
+   - 链路状态：断(实现→规格：PluginLogger 独立通道/按插件名前缀展示无(日志不携带 plugin_id)；PluginEvent(PluginLoaded/Unloaded/Error/PermissionRequested)无；未接线生产)
+   - 维测：无测试
+   - 问题：plugin.md:412-438 的事件体系缺失；host_log 无 level 之外的任何上下文
+- **BE-163 插件算子注册流程** — 🟡部分(40%) 🔗断
+   - 链路：PluginNodeDescriptor(descriptor.rs:68-91: id/display_name/schema_json/create/destroy/set_params/process) #[repr(C)]
+   - 链路状态：断(实现→规格：imgcore_register_nodes 回调无解析无调用(loader.rs 未接线)、无注册到 OpRegistry 的代码、DAG 无法调度插件算子；process 签名 (ctx,host,output) 与设计 (ctx,inputs,outputs) 不同
+   - 维测：plugin_test.rs(descriptor Send/Sync 断言)
+   - 问题：architecture.md:494-524 的注册流程仅剩结构定义；无 register_nodes→descriptor→OpRegistry 链路
+- **BE-164 插件管理 CLI（设计）** — ❌未实现(0%) 🔗断
+   - 链路：无实现——imgcore-tui 为 Tauri 应用无 CLI 子命令；无 plugin verify/install/list/uninstall/enable/disable
+   - 链路状态：断(实现→规格：管理 CLI 全缺)
+   - 维测：无测试
+   - 问题：manifest.md:495-607 的包验证/安装/启停命令全部未实现
+- **BE-165 多平台插件目录与资源引用** — 🟡部分(25%) 🔗断
+   - 链路：loader.rs:50-54 按平台选择库文件名(cfg!(unix) → lib{name}.so，否则 {name}.dll)
+   - 链路状态：断(实现→规格：无 aarch64 后缀变体选择、无清单资源路径(icon/assets/locale/presets/shaders)相对解析(manifest 无资源字段)、未接线)
+   - 维测：无测试
+   - 问题：manifest.md:400-422 多平台同目录与资源引用仅剩文件名选择一环
+
+### GPS/元数据（10 条：完整1 部分4 降级1 桩1 未实现3）
+
+- **BE-166 EXIF 解析引擎** — ✅完整(80%) 
+   - 链路：files_metadata(files.rs:425) → metadata_for_id(353-422) → read_exif_summary/read_gps/read_image_info/read_orientation(imgcore-io/src/metadata/exif.rs:170-269) → ExifSummary 响应 → 前端元数据面板；写回 build_exif_block(333-374, kamadak Writer 生成 TIFF EXIF 块)
+   - 链路状态：通（等效实现：kamadak-exif 库解析代替自研 TIFF 引擎；字段为 tag map + 类型化摘要读取器）
+   - 维测：exif.rs 单测充分：407-439(exif_block_roundtrip)、527-557(orientation 1-8 映射)、786-846(全字段夹具: Canon/EOS R5/50mm/f2.8/1/125s/ISO640/日期/GPS DMS→十进制/header-only)；e2e 02-file-filmstrip.spec.ts(元数据面板)
+   - 问题：实现方式差异：用 exif::Reader 而非自研字节序检测→IFD0/ExifIFD/GPS/Interop/缩略图遍历；ExifData 为 BTreeMap(String,ExifValue)(imgcore-meta/exif.rs:38-41) 而非 Ifd0Data/ExifIfdData 等类型安全结构；'JPEG 完全解析<5ms'性能目标无基准验证；GPS 读取走 kamadak 而非 imgcore-gps 的 from_exif
+- **BE-167 MakerNote 解析** — ❌未实现(0%) 🔗断
+   - 链路：仅容器 MakerNoteData{manufacturer,raw_bytes}(imgcore-meta/src/makernote.rs:5-10) + preserve_makernote(imgcore-io/src/metadata/makernote.rs:4-9)——无调用方(死代码)；无 Canon/Nikon/Sony/Fujifilm/Olympus/Panasonic 解析器、无 MakerNoteRegistry
+   - 链路状态：断(实现→规格：厂商解析器与注册表无；CR3 MakerNote<15ms 无从谈起)
+   - 维测：无测试
+   - 问题：meta.md:166-196 的 MakerNoteRegistry 设计未实现；'未识别保存 Raw 字节'是唯一被保留的语义且未接入任何解析/序列化路径
+- **BE-168 XMP 解析与序列化** — 🧩桩(5%) 🔗断
+   - 链路：read_xmp(xmp.rs:4-8) 仅将入参 XML 原样存入 XmpData.raw_xml(imgcore-meta/src/xmp.rs:5-8) → write_xmp 原样放回——无调用方(死代码)
+   - 链路状态：断(实现→规格：quick-xml 解析/DC/IPTC/rating/labels/region_info/extensions/find_xmp_offset/serialize 全无——占位容器)
+   - 维测：无测试
+   - 问题：meta.md:199-244 的 XMP 引擎整体未实现；read_xmp 甚至不做任何解析即返回，属占位恒值包装
+- **BE-169 元数据编辑引擎** — 🟡部分(40%) 🔗断
+   - 链路：评级/标签：files_set_rating(files.rs:537-571)/files_set_tags(574-601) 真实命令→FileEntry 字段→持久化；EXIF 文本字段写回：write_exif+build_exif_block(exif.rs:272-374, 仅 ImageDescription/Make/Model/Software/DateTime/Artist/Copyright/DateTimeOriginal/DateTimeDigitized 9 个文本标签, 数值型标签刻意排除 278-281)；MetaDataBag rating/user_tags(meta bag.rs:19-65)
+   - 链路状态：断(实现→规格：MetadataEdit 枚举(SetField/RemoveField/AddKeyword/RemoveKeyword/SetRating/SetCopyright/SetGps/RemoveGps)无；无 SetGps/RemoveGps 命令；'只改目标字段'由文本标签子集写回近似满足)
+   - 维测：exif.rs 单测 407-473(roundtrip/空块/未知标签跳过)；frontend/__tests__/components/RatingEditor.test.tsx
+   - 问题：meta.md:246-280 的 MetadataEdit 引擎未实现；元数据编辑入口仅 rating/tags 命令+JPEG 写回，无 keywords/copyright/GPS 编辑命令，无 sidecar 支持；'24MP<20ms'无基准
+- **BE-170 元数据写回与 sidecar** — 🟡部分(55%) 🔗断
+   - 链路：MetaDataBag(bag.rs:18) → build_exif_block(exif.rs:333, kamadak Writer 编码 TIFF 块) → JPEG set_exif_metadata(standard.rs:134) / PNG set_exif_metadata(standard.rs:204) / HEIF add_exif_metadata(heif.rs:137) → registry.write(pipeline.rs:156 导出链路)
+   - 链路状态：断(TIFF嵌入+sidecar缺失:无 embed_into_tiff、无 .xmp sidecar 写盘)
+   - 维测：crates/imgcore-io/src/metadata/exif.rs 单测 exif_block_roundtrip_through_kamadak:407 / exif_block_empty_when_no_writable_tags:443；e2e 07-results.spec.ts 'batch export creates valid output files':57
+   - 问题：设计要求 MetadataSerializer trait(serialize_exif/xmp+embed_jpeg/tiff/png)+sidecar；实际无该 trait、无 embed_into_tiff(standard.rs:251 注释说明 image crate 未暴露接口)、无 serialize_xmp(xmp.rs:4-8 read_xmp 仅透传 raw_xml 为 stub)、无 .xmp sidecar 全库搜索零命中；写回仅限 9 个文本标签白名单(exif.rs:282-297)，数值/枚举/ICC 之外无写回；无 UI 侧元数据编辑入口(files_metadata 只读)
+- **BE-171 GPS 坐标运算** — ⚠️降级(45%) 🔗断
+   - 链路：imgcore-gps dms_to_decimal(coord.rs:7-53 含度数域值/NaN 校验) + decimal_to_dms(coord.rs:56) + validate_lat_lon(coord.rs:70) → imgcore-io read_gps 解析 EXIF GPS IFD DMS→decimal(exif.rs:197-242)
+   - 链路状态：断(GpsCoordinates 结构与距离/方位角缺失)
+   - 维测：coord.rs 单测 18 个(test_dms_to_decimal_north:89 等含 F21 回归)；exif.rs read_gps_decodes_dms_to_decimal:818
+   - 问题：设计要求 GpsCoordinates(lat/lon/altitude/时间戳/精度/landmark)+from_exif+to_dms_string+distance_to(Haversine)+bearing_to；实际全库无 GpsCoordinates/MapProjection 符号，read_gps 返回独立 GpsData(exif.rs:76-81 仅 lat/lon/altitude)，无时间戳/精度/地标、无 Haversine 距离、无方位角
+- **BE-172 反向地理编码 GeoCoder** — 🟡部分(60%) 
+   - 链路：GeocodeProvider trait(geocode.rs:24-33) → gaode/baidu/google provider 真实 HTTP(google.rs:26-30 reqwest GET maps.googleapis.com) → resolve_provider(system.rs:131-158) → system_geocode 命令(system.rs:199-230) → 前端 settings 配置 gps_provider/gps_api_keys
+   - 链路状态：通(在线 provider 链路真实；两级查找+缓存缺失)
+   - 维测：crates/imgcore-gps/tests/provider_test.rs(仅创建断言 3 个)；无网络/e2e 测试
+   - 问题：设计要求 BuiltinGeoCoder 两级查找：本地 GeoNames 精简库(约 10 万条)→在线 Nominatim，LRU 缓存命中<1ms；实际无本地库、无 Nominatim、无 LRU 缓存(重复请求会重复出网)，无缓存命中性能证据；providers 为高德/百度/Google 而非设计指定的 Nominatim
+- **BE-173 地图投影 MapProjection** — ❌未实现(0%) 🔗断
+   - 链路：无实现（全库 rg 无 to_tile_coords/to_pixel_coords/pixel_distance/Web Mercator/EPSG:3857 符号）
+   - 链路状态：断(实现缺失)
+   - 维测：无测试
+   - 问题：设计 docs/backend/meta.md:441-456 要求 MapProjection 瓦片/像素坐标与像素距离支撑地图视图；代码库无任何地图投影代码，前端亦无地图视图
+- **BE-174 隐私过滤** — ❌未实现(0%) 🔗断
+   - 链路：无实现（全库 rg 无 PrivacyFilter/StripGps/StripPersonal/StripAll 符号）
+   - 链路状态：断(实现缺失)
+   - 维测：无测试
+   - 问题：设计 docs/backend/meta.md:481-494 要求导出时隐私剥离；实际导出路径(pipeline.rs registry.write)无任何隐私过滤逻辑
+- **BE-175 元数据校验与修复** — 🟡部分(40%) 🔗断
+   - 链路：kamadak-exif 解析(exif.rs:9-26/97-101 第三方容错) → 非法枚举 Orientation 越界返回 None(exif.rs:53) / 日期格式异常返回 None(parse_exif_datetime:128-134) / GPS 方向非法返回 None(exif.rs:209-211)
+   - 链路状态：断(无警告记录机制)
+   - 维测：exif.rs read_orientation_none_without_exif:545 等单测
+   - 问题：设计要求'记录警告继续解析最大化可恢复性'(ImageMetadata.warnings 字段)；实际 MetaDataBag 无 warnings 字段、无 ImageMetadata 统一容器，异常一律静默 None，不记录任何警告；无效 IFD 偏移/类型长度不匹配检测依赖 kamadak 内部行为，无自有校验层
+
+### 色彩管理（9 条：完整1 部分4 降级1 桩1 未实现2）
+
+- **BE-176 色彩空间定义（10 内置）** — 🟡部分(60%) 
+   - 链路：ColorSpaceTag 8 变体(color_space.rs:6-23) → builtin_icc OnceLock 缓存构造 lcms2 Profile(transform.rs:125-231) → ColorSpace op 转换(color_space.rs:86-130)
+   - 链路状态：通(8/10 内置空间经 lcms2 等效实现；缺 Adobe RGB/XYZ/ACEScg)
+   - 维测：transform.rs test_builtin_icc_profiles_differ_by_tag:272、test_transform_display_p3_to_srgb_is_not_identity:316
+   - 问题：设计要求 10 内置含 Adobe RGB/CIE XYZ/ACEScg 与 ColorSpaceDefinition 结构(primaries/white_point/transfer_function/rgb_to_xyz 矩阵)；实际缺 3 空间、无 ColorSpaceDefinition 结构(矩阵/白点信息散落在 builtin_icc 闭包 transform.rs:144-150)，Lab 与 Custom 回退 sRGB(transform.rs:229)；默认工作色域 Linear sRGB 无显式声明
+- **BE-177 传输函数 OETF/EOTF** — ⚠️降级(15%) 🔗断
+   - 链路：无自有 TransferFunction API；sRGB/伽马曲线由 lcms2 ToneCurve::new(gamma)(transform.rs:149) 隐式处理，无 eotf/oetf 公开实现
+   - 链路状态：断(传输函数 API 缺失，lcms2 隐式等效)
+   - 维测：transform.rs test_transform_linear_to_srgb_gamma_applies:367(仅验证 gamma 生效)
+   - 问题：设计要求 TransferFunction 枚举(sRGB 分段/Linear/Gamma PQ 1000/4000/10000/HLG/LStar/LUT)+eotf/oetf 对；实际无枚举无函数，PQ/HLG/LStar 全无，仅 lcms2 gamma 幂曲线近似
+- **BE-178 ColorTransform 管线** — 🟡部分(60%) 
+   - 链路：IccTransform.transform(lcms2 Profile→Transform→逐像素 transform_in_place, transform.rs:25-76) → transform_builtin(transform.rs:88-97) → ColorSpace op process(color_space.rs:86-130) → from==to 时 COW 短路跳过(color_space.rs:103-108)
+   - 链路状态：通(真实转换；阶段式管线与性能指标未实现)
+   - 维测：transform.rs 单测 5 个(恒等/P3/Rec2020/Linear gamma 验证)
+   - 问题：设计要求自研阶段式管线(整数归一化→EOTF→XYZ→OETF→色域映射)+process_image 缓冲标签识别；实际为 lcms2 黑盒逐像素浮点循环，'标签匹配则跳过'以 from==to 短路近似；sRGB↔ProPhoto 10MP<5ms 无基准证据；逐像素循环为性能瓶颈
+- **BE-179 渲染意图** — ✅完整(90%) 
+   - 链路：ColorIntent 四值(transform.rs:106-115, Perceptual/RelativeColorimetric/Saturation/AbsoluteColorimetric) → lcms2 Intent 映射(transform.rs:40-45) → ColorSpace op intent 参数解析(color_space.rs:110-115)
+   - 链路状态：通
+   - 维测：无专门单测(意图映射无直接断言)
+   - 问题：命名与设计 RenderingIntent 不同(ColorIntent)，语义四值完整等价；黑点补偿(RelativeColorimetric)依赖 lcms2 默认行为无显式控制；schema 默认 intent 为 relative(color_space.rs:34)
+- **BE-180 色域映射器** — 🧩桩(5%) 🔗断
+   - 链路：gamut.rs apply_gamut_mapping(gamut.rs:5-12) — 显式 no-op 占位
+   - 链路状态：断(实现为占位 no-op)
+   - 维测：无测试
+   - 问题：gamut.rs:4 注释自认 'Currently a no-op'；设计要求 GamutMapper 接口+5 策略(Clip/SLL/HPMinDe/LCLIP/Adaptive)+扇形采样+LUT 缓存+AdaptiveMapper 10MP<20ms 全部缺失；实际色域映射完全依赖 lcms2 intent 内部处理
+- **BE-181 ICC 配置文件支持** — 🟡部分(55%) 
+   - 链路：IccProfile 字节透传容器(icc.rs:15-20, 注释明确不解析) → 解码路径保存原始 ICC 字节(standard.rs:112) → lcms2 Profile::new_icc 真实解析转换(transform.rs:31-38) → ImageF32::with_color_space_and_icc 标签一致性校验(image.rs:90-97)
+   - 链路状态：通(转换真实；IccManager/to_cs_definition 缺失)
+   - 维测：无 ICC 专项测试(lcms2 依赖免测)；transform.rs 内置 profile 测试:272 间接覆盖
+   - 问题：设计要求 IccProfile 解析(header/tag_table/description/copyright)→to_cs_definition→create_transform+IccManager 动态构建 Custom 转换；实际 IccProfile 是字节透传(icc.rs:5-12 评估注释),无 IccManager、无 to_cs_definition；加载+解析<10ms 无基准；Custom 标签图像转换无消费路径验证(transform.rs:229 Lab/Custom 回退 sRGB)
+- **BE-182 色彩转换两级缓存** — 🟡部分(40%) 🔗断
+   - 链路：L2 近似：builtin_icc 内 OnceLock<HashMap<tag, Result<Vec<u8>>>>(transform.rs:127-129, 防击穿仅构建一次) → L1 缺失：无 LruCache 存 ColorTransform 实例
+   - 链路状态：断(L1 LRU 缺失)
+   - 维测：无测试
+   - 问题：设计要求 L1 最近 16 个 ColorTransform LRU(复合键)+L2 ICC Arc 共享+OnceCell 防击穿+命中率>90%；实际仅 OnceLock 内置 ICC 字节缓存(每请求 lcms2 重新构造 Profile 与 Transform)，无 L1、无命中率统计；lru crate 仅在 imgcore-thumb/cache.rs 与 imgcore-dag/cache.rs 使用
+- **BE-183 并行色彩转换** — ❌未实现(0%) 🔗断
+   - 链路：无实现：IccTransform.transform 双层串行循环(transform.rs:59-69)
+   - 链路状态：断(实现缺失)
+   - 维测：无测试
+   - 问题：设计要求像素数>100,000 自动分块 rayon 并行(每线程本地缓冲)；实际逐像素串行且无分块逻辑；rayon 依赖存在于 workspace/dag/tasks Cargo.toml 但 imgcore-color 未使用
+- **BE-184 CAM02 色彩外观模型** — ❌未实现(0%) 🔗断
+   - 链路：无实现（全库无 ViewingConditions/CAM02/明度/彩度/色调符号）
+   - 链路状态：断(实现缺失)
+   - 维测：无测试
+   - 问题：设计要求 ViewingConditions(适应场亮度/背景/周围环境/D 因子)下 XYZ→感知属性；全部缺失，HDR 宽色域管线无色彩外观支持
+
+### 缓冲区（6 条：完整1 部分3 降级1 桩0 未实现1）
+
+- **BE-185 ImageBuffer 与 PixelFormat** — ⚠️降级(50%) ⚠️
+   - 链路：ImageF32 核心载体(image.rs:33-47: width/height/stride/channels/color_space/icc/orientation/metadata/gain_map) → 64 字节行对齐分配(image.rs:99-105)
+   - 链路状态：通(载体存在；PixelFormat 14 变体缺失)
+   - 维测：image.rs new_creates_zeroed:528、gain_map_preserved_in_cow:537 等单测
+   - 问题：设计要求 PixelFormat 14 变体(U8x1-4/U16x1/3/4/F16x3/4/F32x1/3/4/U8BGR/U8BGRA/U32)与最大维度 65536；实际仅 channels 1/3/4 的 f32 存储(无 pixel_format 字段、无位深/格式变体、无 65536 上限校验仅 image.rs:82 零尺寸校验)，BGR/BGRA/U8/U16 全无；layout/data/metadata 字段设计映射为 stride/icc/orientation
+- **BE-186 内存布局与零拷贝** — 🟡部分(35%) 🔗断
+   - 链路：无 MemoryLayout/BufferData 枚举；近似零拷贝：crop_rotate_flip 无旋转时 COW 复用输入(crop_rotate_flip.rs:106-111) + cow_clone_for_write_mut 唯一所有权原地写(image.rs:491-506)
+   - 链路状态：断(设计类型缺失，部分借用语义等效)
+   - 维测：image.rs cow_mut_unique_reuses_shared_clones:560
+   - 问题：设计要求 MemoryLayout(Dense/Planar/Custom)+BufferData(Owned/Borrowed/BorrowedMut 零拷贝包装解码器输出与 mmap/DeviceMemory 预留 GPU)；实际无类型，解码器输出必经 f32 转换(非零拷贝包装)，无 mmap/GPU 预留
+- **BE-187 COW 写时复制** — ✅完整(85%) 
+   - 链路：cow_clone_for_write(image.rs:469-474, Arc::strong_count==1 复用/共享深拷贝) + cow_clone_for_write_mut(image.rs:491-506) → 算子使用(color_space.rs:106、crop_rotate_flip.rs:106-111 恒等/无旋转路径)
+   - 链路状态：通
+   - 维测：image.rs cow_mut_unique_reuses_shared_clones:560、gain_map_preserved_in_cow:537
+   - 问题：实现为 cow_clone_for_write 系列而非设计命名 make_mut，语义等价；无 COW 触发率统计(设计目标<5%)；唯一所有权路径经裸指针取 &mut(image.rs:499) 依赖调用方保证不并发访问，风险由调用约定约束
+- **BE-188 BufferPool 内存池** — ❌未实现(0%) 🔗断
+   - 链路：无实现（全库无 BufferPool/acquire/release/复用率符号）
+   - 链路状态：断(实现缺失)
+   - 维测：无测试
+   - 问题：设计要求同尺寸缓冲区 acquire/release 复用(1080p 预览帧)+reuse/allocation 复用率>95%；实际无内存池，预览管线每帧新分配，image.rs 分配路径无池化
+- **BE-189 SIMD 加速与对齐** — 🟡部分(55%) 
+   - 链路：SSE2 条件编译(exposure.rs:126/146 #[cfg(target_arch="x86_64")]、contrast.rs:134、levels.rs:139, 逐像素 4f32 批处理) + 64 字节行对齐(image.rs:10 ROW_ALIGNMENT_BYTES=64, aligned.rs AlignedVec)
+   - 链路状态：通(SSE2 真实；范围/加速比不达设计)
+   - 维测：无 SIMD 基准测试；exposure/contrast/levels 单测覆盖正确性
+   - 问题：设计要求 convert_format/fill_rect/行复制/伽马组合/逐像素 SIMD(SSE2/AVX2/AVX-512/NEON/SVE 约 4-10x)；实际仅 3 个算子的 SSE2 且注释自述加速 1.4-1.7x(exposure.rs:10)，无 AVX2/AVX-512/NEON/SVE；设计所列 convert_format/fill_rect 不存在故无 SIMD 版
+- **BE-190 调试安全与区域操作** — 🟡部分(35%) 🔗断
+   - 链路：几何操作(输入不可变输出新缓冲)：rotate_image(crop_rotate_flip.rs:186)、flip/crop(crop_rotate_flip.rs:100-135) → 调试安全缺失：无 0xDC/0xFD 填充、无 sub_region/blit_from/fill_rect/convert_format
+   - 链路状态：断(区域操作与调试填充缺失)
+   - 维测：crop_rotate_flip 相关单测存在(ops 层)
+   - 问题：设计要求调试构建边界检查+0xDC 死填/0xFD 释放填；实际无任何毒值填充(全库搜索零命中)；sub_region/blit_from/fill_rect/convert_format/resize 均无实现，仅部分几何操作在 ops 层满足不可变语义
+
+### Schema（6 条：完整0 部分4 降级0 桩0 未实现2）
+
+- **BE-191 WidgetKind 14 种控件** — 🟡部分(40%) 
+   - 链路：WidgetKind 14 变体(widgets.rs:14-41: Slider/Number/Enum/Bool/Color/Point/Size/Path/Curve/MaskHls/Lensfun/Rectangle/Brush) + CustomWidget trait(widgets.rs:4-9) + 前端独立渲染 schemaToWidget.ts(inferWidgetType:17, 7 种 WidgetType)
+   - 链路状态：通(枚举与前端渲染存在；Widget 结构/约束体系缺失)
+   - 维测：无直接测试；参数面板 e2e 04-params.spec.ts 覆盖前端控件交互
+   - 问题：种类与设计完全不同(设计为 Slider/Dial/NumberInput/Checkbox/Switch/Select/RadioGroup/ColorPicker/ColorWheel/CurveEditor/PointSelector/HistogramView/Group/Button)；无 Widget 结构即 constraints(range/step/options/pattern/length/required)/layout_hints/visibility 字段不存在；WidgetContext/WidgetHandle 为空占位(widgets.rs:45-53)；前后端两套 widget 体系无映射层
+- **BE-192 JSON Schema 自动生成** — 🟡部分(40%) 
+   - 链路：schemars generate::<T>() 从 Rust 类型生成(generate.rs:10-14) + builtin_schemas.rs 手工 JSON Schema(draft-07) → 前端 ParamSchema 消费(schemaToWidget.ts)
+   - 链路状态：通(生成器存在；按控件推导与命名兼容缺失)
+   - 维测：无单测；schema 有效性经 validate.rs 编译期校验间接覆盖
+   - 问题：设计要求 Widget.to_json_schema 按控件类型推导( numeric/enum/boolean/array/object)与 camelCase 序列化、反序列化兼容短名/imgcore:schema/* 全名；实际仅 schemars 通用生成+静态 JSON，无按控件推导、无 camelCase 约定(参数键为 snake_case 如 from/to)、无全名兼容层
+- **BE-193 参数校验引擎** — 🟡部分(60%) 
+   - 链路：fill_defaults 补默认值(validate.rs:10-24) → jsonschema crate 运行时校验 draft-07(validate.rs:32-45) → 各算子 set_params 调用(color_space.rs:57-61 等) → 前端 set_params 链路
+   - 链路状态：通(校验真实；错误模型与设计不同)
+   - 维测：ops 层 set_params 校验单测(如 color_space.rs:144 set_params 超范围用例)；e2e 04-params.spec.ts
+   - 问题：设计要求 Widget.validate 返回类型化 ValidationError(Required/OutOfRange/PatternMismatch/InvalidOption)；实际返回 SchemaError::Validate 拼接字符串(validate.rs:42-44)，前端无法按错误类型分支处理；required/range/enum 能力经 JSON Schema draft-07 等效实现(jsonschema 库支持)
+- **BE-194 自定义 Widget 扩展** — 🟡部分(30%) 🔗断
+   - 链路：CustomWidget trait(widgets.rs:4-9: kind/render) — 无 WidgetRegistry.register_custom、无插件注册调用点
+   - 链路状态：断(注册机制缺失)
+   - 维测：无测试
+   - 问题：设计要求 trait 含 kind_name/default_label/to_json_schema/validate/render 并经 WidgetRegistry.register_custom 注册供插件使用；实际 trait 仅 kind/render 两个方法、无 registry 类型(全库搜索零命中)、imgcore-plugin 无调用点，WidgetContext/WidgetHandle 空占位使 render 无法真正返回可渲染结果
+- **BE-195 i18n 与条件可见性** — ❌未实现(0%) 🔗断
+   - 链路：无实现（全库无 __tr 前缀处理、无 VisibilityRule/条件可见性符号）
+   - 链路状态：断(实现缺失)
+   - 维测：无测试
+   - 问题：设计要求 label 支持 __tr: i18n key(fallback 末段)+VisibilityRule 条件可见性(Equals/NotEquals/GreaterThan/LessThan/In/Expression)；实际前端 label 硬编码英文文案(如 PreviewView.tsx 'Zoom in')，无任何 i18n 或条件可见性机制
+- **BE-196 Value 类型系统** — ❌未实现(0%) 🔗断
+   - 链路：无实现：参数传递通行 serde_json::Value(如 color_space.rs params 字段)，无类型安全 Value 类型
+   - 链路状态：断(实现缺失)
+   - 维测：无测试
+   - 问题：设计要求 Value: Null/Bool/I64/F64/String/Vec/Map/Color[4]/Point[2]/Curve(ControlPoint 含贝塞尔切线/Step/Linear)；实际无 Value 类型系统，曲线/颜色参数以 JSON 数组透传，无类型约束
+
+### Tauri 壳（7 条：完整6 部分1 降级0 桩0 未实现0）
+
+- **BE-197 58 命令注册与 IPC 门禁** — ✅完整(90%) 
+   - 链路：main.rs:176-244 generate_handler 注册 58 命令(files 11/operators 3/pipeline 18/groups 7/presets 3/batch 7/preview 3/settings 2/system 4) → scripts/check-ipc-contract.sh 前后端命令名严格比对门禁 → 前端 api/*.ts invoke
+   - 链路状态：通
+   - 维测：check-ipc-contract.sh 脚本本身为门禁；e2e 全部 spec 经真实 invoke 链路
+   - 问题：main.rs:168 注释标注 files 10 实际 11(含 files_select)；与设计契约 57 命令差异为多了 files_select(commands.md 契约以 57 为准时存在 1 命令超集，功能清单中 files 11 与实际一致，判无碍)；其余分组数量与设计完全一致
+- **BE-198 日志环 log_buffer** — ✅完整(90%) 
+   - 链路：LogBuffer::new(512)(logging.rs:28) → LogBridgeLayer 桥接 tracing 事件(log_buffer.rs:155-194) → system_diagnostics.recent(50)(system.rs:107) → spawn_log_bridge 每 200ms drain_since 增量 emit log_entry(log_buffer.rs:259-272) → batch_status stages 经 derive_stages buffer.recent(64)(batch.rs:423-424)
+   - 链路状态：通
+   - 维测：log_buffer 单测(events.rs 序列化契约测试:99-154)；e2e 12-watchdog-self.spec.ts 等消费日志通道
+   - 问题：无问题；容量 512/recent 50/200ms 增量/64 条 stages 与设计一致
+- **BE-199 日志码体系** — ✅完整(90%) 
+   - 链路：执行路径：decode_done(io readers)→op_process(color_space.rs:124 等)→evaluate_done/evaluate_error(pipeline.rs)→encode_done(standard.rs:171)→write_done(pipeline.rs:158)→preview_rendered；失败路径 decode_error/encode_error(standard.rs:161)/graph_build_error；业务码 dialog_opened(files.rs:652)/preset_saved/preset_derived/batch_started/batch_completed(batch.rs)/batch_retried(batch.rs:694)
+   - 链路状态：通
+   - 维测：e2e 10-backend-real.spec.ts 验证 preview_updated 日志增量(spec §16)；08-errors.spec.ts 覆盖失败路径
+   - 问题：batch_retried/dialog_opened 等事件型日志码存在但无对应日志码文档聚合页；preview_rendered 出现频次低(1 处)与 preview_updated 事件同源
+- **BE-200 渲染缓存写盘** — ✅完整(90%) 
+   - 链路：preview_request 解析 app_data_dir(preview.rs:264-269) → render_pipeline_for_file 写 cache_dir/{execution_id}.png(pipeline.rs:152-162) → write_done 日志带 image_url(pipeline.rs:158-162) → emit_preview_updated(state.rs:166-198) → PreviewUpdated.image_url 事件 → 前端 previewImageUrl(usePipelineStore.ts) → convertFileSrc 加载(PreviewView.tsx:282-287)
+   - 链路状态：通
+   - 维测：e2e 10-backend-real.spec.ts(真实预览)；07-results.spec.ts batch export 输出文件断言
+   - 问题：设计措辞 {app_data_dir}/render_cache/{execution_id}.png：实际 cache_dir 由 preview_request 传入 app_data_dir(preview.rs:265-268)，pipeline.rs:152-154 create_dir_all 后写 {execution_id}.png，目录名即 app_data_dir 本身(未建 render_cache 子目录)，路径语义略有差异但等效；e2e 09-degradation.spec.ts 有 mock 降级路径
+- **BE-201 事件桥接与 E2E 证据通道** — ✅完整(90%) 
+   - 链路：setupEventListeners(events.ts:29-74, api.listen('app_event') 分发 batch_progress/preview_updated/thumbnail_ready/log_entry/log_error/state_changed/settings_changed) → useLogStore.appendStream 维护 window.__E2E_LOG_STREAM + __E2E_LOG_EVENT 事件(useLogStore.ts:14-23) → e2e helpers/session.ts readStream 读取(:44-50) 与 system_diagnostics.recent_logs 双通道
+   - 链路状态：通
+   - 维测：frontend/src/__tests__/stores/useLogStore.test.ts；e2e 12-watchdog-self.spec.ts 验证 watchdog 通道
+   - 问题：无问题；F01 并发守卫(setupPending)与三通道去重(entryKey 指纹)已处理竞态
+- **BE-202 Tauri v2 集成** — ✅完整(85%) 
+   - 链路：tauri = { version = "2", optional }(imgcore-tui/Cargo.toml:17) + tauri-backend feature 门控(main.rs:14-176 cfg(feature="tauri-backend")) + tauri.conf.json(crates/imgcore-tui/) → CI 双平台矩阵：ci-linux.yml:10 [ubuntu-22.04, ubuntu-24.04]、ci-windows.yml:10 [windows-2022, windows-2025]
+   - 链路状态：通
+   - 维测：CI 工作流本身为双平台验收证据(SP3 验收 12/13 项)
+   - 问题：SP3 验收项 12/13 的'通过'状态无法本地验证(需 CI 绿)；vcpkg.json 存在支撑 Windows lcms2 静态链接
+- **BE-203 tracing 三通道初始化** — 🟡部分(65%) 
+   - 链路：init_logging(logging.rs:27-90) 三目标：滚动文件 daily JSON(logging.rs:37-45, EnvFilter)+ fmt 终端 layer(logging.rs:46-51)+ LogBridgeLayer 内存环(logging.rs:56-59, 512 条)
+   - 链路状态：通(三通道存在；参数与设计有差异)
+   - 维测：无单测(logging 初始化未测)；日志环消费经 e2e 全覆盖
+   - 问题：差异：fmt 终端 layer 默认写 stdout 而非设计要求的 stderr(logging.rs:46-51 无 .with_writer 指定)；内存缓冲 512 条而非设计 1000 条(LogBuffer::new(512) logging.rs:28)；EnvFilter 默认 imgcore=info,warn(logging.rs:30) 非 debug 级；文件为 JSON 格式非 trace 级完整滚动；>10,000 条/秒吞吐无基准证据(tracing_appender rolling 为异步非阻塞 writer，机制上满足)
+
+### 验收清单 SP1（18 条：完整12 部分4 降级0 桩0 未实现2）
+
+- **BE-204 SP1-1 行覆盖率 >= 80%** — 🟡部分(30%) 🔗断
+   - 链路：ci-coverage.yml(PR 触发, cargo llvm-cov --workspace --lcov 生成 lcov.info 上传 artifact) → acceptance-checklist.md SP1-1 状态 ⬜ 未勾选
+   - 链路状态：断(80% 阈值无门禁断言、验收项未通过)
+   - 维测：ci-coverage.yml 工作流存在；仓库无已生成 lcov.info/覆盖率报告可查
+   - 问题：CI 仅生成并上传覆盖率报告，无 'line coverage >= 80%' 阈值断言(不达标不失败)；acceptance-checklist.md 第 1 项仍为 ⬜ 未通过状态；实际覆盖率数字未验证(需完整编译 workspace 含 lcms2/libraw 等系统依赖，未执行)
+- **BE-205 SP1-2 E2E >= 50 cases** — ✅完整(100%) 
+   - 链路：crates/*/tests/*.rs 共 442 个 #[test]/#[tokio::test]（acceptance-checklist.md:8 同口径 grep -c）→ cargo test --workspace；另有 frontend/e2e/specs 17 个 Playwright spec 97 个 test()（00-smoke.spec.ts ~ 12-watchdog-self.spec.ts）→ ci-e2e.yml
+   - 链路状态：通
+   - 维测：crates/*/tests/*.rs 442 例 + frontend/e2e/specs 17 文件 97 例
+   - 问题：清单口径为 Rust 测试（442 远超 50）；Playwright e2e 亦 97 例，双口径均达标
+- **BE-206 SP1-3 Integration >= 30** — ✅完整(100%) 
+   - 链路：crates/*/tests/*.rs 集成测试 442 个（如 imgcore-io/tests/e2e_decode.rs、imgcore-tasks/tests/batch_real_test.rs、imgcore-tui/tests/pipeline_execute_test.rs）→ cargo test --workspace
+   - 链路状态：通
+   - 维测：crates/*/tests/*.rs 共 442 例（>30 要求 14 倍）
+- **BE-207 SP1-4 Visual diff baseline** — ❌未实现(0%) 🔗断
+   - 链路：tests/ 目录下仅 tests/fixtures/sample.jpg，无 tests/snapshots/ 目录（ls 确认不存在）；frontend/e2e 无 toMatchSnapshot / 基线比对，global-teardown.ts 仅提到截图非基线 diff
+   - 链路状态：断(无实现:基线目录与比对机制均不存在)
+   - 维测：无测试（无基线可跑）
+   - 问题：视觉回归基线完全缺失；若需可基于 Playwright screenshot 补建基线目录
+- **BE-208 SP1-5 Criterion benchmarks** — ✅完整(100%) 
+   - 链路：Cargo.toml:60 criterion="0.5" → benches/builtin_ops_bench.rs:1（criterion_group/criterion_main）→ cargo bench
+   - 链路状态：通
+   - 维测：benches/builtin_ops_bench.rs / dag_bench.rs:69-70 / io_bench.rs:37-38 均 criterion 基准
+- **BE-209 SP1-6 CI green (Linux+Windows)** — 🟡部分(50%) 🔗断
+   - 链路：.github/workflows/ci-linux.yml:10（ubuntu-22.04/24.04 矩阵）+ ci-windows.yml:10（windows-2022/2025）+ ci-e2e.yml + ci-frontend.yml + ci-coverage.yml + release.yml 存在且步骤完整 → GitHub Actions
+   - 链路状态：断(门禁当前失败+状态不可核验:本地无 git remote，无法查实时状态；当前工作树 cargo fmt 145 处 diff、clippy 3 errors，HEAD 采样文件 heif.rs/batch.rs 亦不过 fmt——CI 在现有提交上大概率非绿)
+   - 维测：无（本地无法核验远程 CI 状态）
+   - 问题：ci-linux.yml:29-32 / ci-windows.yml:22-25 的 clippy/fmt 门禁与本地复现结果冲突（见 BE-214/215）；仓库未配置 git remote，绿色状态无证据
+- **BE-210 SP1-7 docs.rs public API** — ✅完整(100%) 
+   - 链路：cargo doc --no-deps 本地运行 exit 0、0 warnings（16 个 crate 公共 API 文档生成成功）
+   - 链路状态：通
+   - 维测：本地复现 cargo doc --no-deps 成功
+   - 问题：无 docs.rs 发布元数据（[package.metadata.docs.rs]），仅为本地生成成功，未确认 docs.rs 站点构建
+- **BE-211 SP1-8 >= 3 example plugins** — ✅完整(100%) 
+   - 链路：examples/plugins/{edge_detect,hue_shift,invert,blur}/manifest.json 4 个示例插件（>3）
+   - 链路状态：通
+   - 维测：4 个 manifest.json 存在；clippy 输出可见 4 个 example crate 参与编译
+- **BE-212 SP1-9 Plugin author manual** — ✅完整(100%) 
+   - 链路：docs/plugin-author.md 存在且含 ABI 契约（imgcore_plugin_abi_version/imgcore_register_nodes 等 4 个导出符号）与 manifest.json 文档
+   - 链路状态：通
+   - 维测：文档本身即交付物；examples/plugins/* 与之一致
+- **BE-213 SP1-10 Bench regression CI** — ✅完整(100%) 
+   - 链路：.github/workflows/benchmark-nightly.yml：schedule cron "0 3 * * 0" → ubuntu-24.04 → 安装 lcms2/libraw 等系统依赖 → cargo bench
+   - 链路状态：通
+   - 维测：workflow 定义完整（周日夜基准）
+   - 问题：无回归阈值/比较逻辑，仅跑 cargo bench，无失败判定（回归检测依赖人工比对）
+- **BE-214 SP1-11 clippy -D warnings** — 🟡部分(15%) 🔗断
+   - 链路：ci-linux.yml:30 / ci-windows.yml:23 有 cargo clippy --workspace --all-targets -- -D warnings 步骤；本地复现失败：imgcore-dag/src/scheduler.rs:143:31 explicit_auto_deref（&mut *g）、imgcore-color/src/interpolate.rs needless_range_loop ×2（lib test target）
+   - 链路状态：断(门禁失败:本地 clippy 报 3 errors 编译中止)
+   - 维测：本地复现 cargo clippy --workspace --all-targets -- -D warnings 失败
+   - 问题：scheduler.rs:143 `invalidate_downstream(&mut *g, id)` 应改 &mut g；interpolate.rs 约 :369 `for c in 0..3` 索引循环应改 enumerate（clippy 输出附修复建议）
+- **BE-215 SP1-12 cargo fmt --check** — 🟡部分(10%) 🔗断
+   - 链路：cargo fmt --all -- --check 本地 exit 1：145 处 diff 覆盖约 35 文件（benches/builtin_ops_bench.rs:89、io_bench.rs:17、imgcore-io/src/writers/heif.rs、imgcore-tasks/src/batch.rs、imgcore-tui/src/commands/* 等）
+   - 链路状态：断(门禁失败:fmt 未通过)
+   - 维测：本地复现 cargo fmt --all -- --check exit=1
+   - 问题：145 处 diff；HEAD 版本采样（heif.rs、batch.rs）同样不过 fmt，说明非仅未提交工作树问题；CI fmt 门禁（ci-linux.yml:32）会红
+- **BE-216 SP1-13 cargo audit** — ❌未实现(0%) 🔗断
+   - 链路：全部 .github/workflows/*.yml 与 Makefile.toml 无 cargo audit 步骤；cargo-audit 工具本地未安装
+   - 链路状态：断(无实现:审计门禁与工具均不存在)
+   - 维测：无测试
+   - 问题：依赖漏洞审计零覆盖；建议在 CI 增加 cargo-audit 步骤（或 cargo deny）
+- **BE-217 SP1-14 Fuzzing 1M runs** — ✅完整(100%) 
+   - 链路：.github/workflows/fuzz.yml：12 个 fuzz target（schema_parser/manifest_parser/dag_serde/abi_parser/exif_parser/color_space_lcms/format_detector/icc_parser/cube_lut_parser/batch_executor/app_state_persistence/preset_serde）各 -runs=100000 → 合计 120 万次运行（>1M）；fuzz/fuzz_targets/ 存在
+   - 链路状态：通
+   - 维测：fuzz.yml:19-41 12×100000 runs
+- **BE-218 SP1-15 AddressSan+ThreadSan** — ✅完整(100%) 
+   - 链路：.github/workflows/sanitizers.yml：RUSTFLAGS "-Z sanitizer=address"（:24/:26/:31）+ "-Z sanitizer=thread"（:50/:55）→ cargo test
+   - 链路状态：通
+   - 维测：sanitizers.yml 定义 address 与 thread 双消毒器 CI
+   - 问题：仅 ubuntu 平台，无 Windows/Linux 双平台消毒（清单未要求）
+- **BE-219 SP1-16 Performance benchmarks** — ✅完整(100%) 
+   - 链路：benches/dag_bench.rs（bench_dag_eval、bench_dag_eval_10_nodes）+ benches/io_bench.rs（bench_decode_jpeg）+ benches/builtin_ops_bench.rs（contrast_1920x1080_scalar 等）→ cargo bench
+   - 链路状态：通
+   - 维测：3 个 criterion 基准文件均可跑
+- **BE-220 SP1-17 vcpkg cross-platform** — ✅完整(100%) 
+   - 链路：vcpkg.json 存在：dependencies lcms2/libraw/libjxl/libheif/dav1d（imgcore-io 默认 features 与 imgcore-color 所需）
+   - 链路状态：通
+   - 维测：vcpkg.json 内容核验
+   - 问题：ci 未使用 vcpkg（Linux 用 apt、Windows 用 vendored），vcpkg.json 为声明性文件
+- **BE-221 SP1-18 lcms2 static linking** — ✅完整(100%) 
+   - 链路：imgcore-color/Cargo.toml:12 lcms2="6" → lcms2-sys 4.0.7 内嵌 vendor/ 目录（vendor/src/cms*.c + vendor/include/lcms2.h）经 build.rs 静态编译 → ci-windows.yml 无 vcpkg 步骤直接 cargo build --workspace（windows-2022/2025）
+   - 链路状态：通
+   - 维测：ci-windows.yml build 步骤 + lcms2-sys vendor 源码核验
+   - 问题：lcms2 经 Rust crate 内嵌源码静态链接，等效满足'Windows CI 静态链接验证'
+
+### 验收清单 SP3（18 条：完整16 部分2 降级0 桩0 未实现0）
+
+- **BE-222 SP3-1 22 Tauri commands** — ✅完整(100%) 
+   - 链路：crates/imgcore-tui/src/main.rs:176-244 注册 58 命令（files 11/operators 3/pipeline 18/groups 7/presets 3/batch 7/preview 3/settings 2/system 4）→ invoke_handler；原缺 7 命令全部补齐：groups_remove(groups.rs:74)、groups_add_files(groups.rs:123)、batch_status(batch.rs)、pipeline_status、system_diagnostics(system.rs:84)、system_geocode(system.rs)
+   - 链路状态：通
+   - 维测：imgcore-tui/tests/{files_import_test,groups_validation_test,pipeline_execute_test,system_commands_test}.rs
+   - 问题：原 geocode_query/geocode_search 两命令合并为单一 system_geocode（契约差异但功能等效，docs/api/commands.md 已对应）
+- **BE-223 SP3-2 6 个 Tauri 事件** — ✅完整(100%) 
+   - 链路：crates/imgcore-tui/src/events.rs AppEvent 枚举：BatchProgress/PreviewUpdated/ThumbnailReady/LogError/StateChanged/SettingsChanged（另加 LogEntry）→ main.rs 前端 app_event emit
+   - 链路状态：通
+   - 维测：events.rs 单测 batch_progress_serializes_tagged_contract / batch_progress_serializes_logs_and_item_statuses
+- **BE-224 SP3-3 批处理并行架构** — ✅完整(100%) 
+   - 链路：BatchScheduler::run（imgcore-tasks/src/batch.rs:329）按 params.concurrency 建受限 rayon 池逐文件 par_iter → 文件内 DAG 经 execute_layer_parallel（parallel.rs:28 topo_layers + :96 into_par_iter）→ execution.rs:289 execute_built_graph → pipeline.rs:144（预览）与批处理共用
+   - 链路状态：通
+   - 维测：batch_real_test.rs:383 concurrency_limits_parallelism（并发 1 vs 4 耗时断言）；cancel_threading_test.rs:92/136
+- **BE-225 SP3-4 错误隔离** — ✅完整(100%) 
+   - 链路：batch.rs:352-441 每文件独立执行+自动重试（:365-391 retry_count/retry_delay_sec）→ 失败产出 FileOutcome::Failed(file_id,err)（batch.rs:441）→ on_error pause/skip/continue 策略，不中止整批
+   - 链路状态：通
+   - 维测：e2e_batch.rs:198/243/270 断言单文件失败隔离、混合成败仍 Ok、全失败仍 Ok；batch_real_test.rs:589 取消后隔离
+- **BE-226 SP3-5 智能防抖** — 🟡部分(70%) 
+   - 链路：Debouncer 结构（imgcore-dag/src/scheduler.rs:244-278，debounce_ms:245 构造可配置）→ lib.rs:30 re-export；Settings.smart_debounce_ms（imgcore-state/src/settings.rs:27，默认 100:64，patch 应用:148）→ 前端 settings.ts:64/84 透传
+   - 链路状态：通(结构存在，但功能未接线)
+   - 维测：无 Debouncer 使用点测试
+   - 问题：Debouncer 无任何调用点（全仓库仅定义+re-export），智能防抖未实际接入预览请求/批处理节流——清单判据（结构+设置字段）满足，但防抖功能本身未生效，属死代码
+- **BE-227 SP3-6 缩略图四尺寸 LRU** — ✅完整(95%) 
+   - 链路：ThumbnailSize Tiny/Small/Medium/Large（imgcore-thumb/src/size.rs:5-9，16px 起:25）→ ThumbnailCache（cache.rs:13）entries=Arc<Mutex<LruCache>>（:14/:30）→ put 按字节预算 pop_lru 逐出（:52-67）→ generate.rs 生成
+   - 链路状态：通
+   - 维测：imgcore-thumb 相关单测（generate.rs:194 mod tests）
+   - 问题：条目数 unbounded（cache.rs:30），LRU 逐出仅由字节预算触发（audit F24 有意设计，等效 LRU 语义）；缓存键 CacheKey(file_id,size)
+- **BE-228 SP3-7 EXIF 方向** — ✅完整(100%) 
+   - 链路：apply_orientation（imgcore-thumb/src/generate.rs:170-193）match 全部 8 方向：Identity/Rotate90/180/270/FlipHorizontal/FlipVertical/Transpose（rot90+fliph）/Transverse（rot270+fliph）→ generate.rs:86 调用
+   - 链路状态：通
+   - 维测：generate.rs:194+ 单测（210-231 覆盖 4 旋转方向，default 断言）
+- **BE-229 SP3-8 文件库与分组** — ✅完整(100%) 
+   - 链路：FileEntry/FileGroup/FileLibrary（imgcore-state/src/library.rs:9/23/40）→ groups 命令 groups_create:33/groups_remove:74/groups_add_files:123（F14 加成员前校验）/groups_remove_files:178/groups_rename/groups_set_color/groups_list → main.rs:207-213 注册
+   - 链路状态：通
+   - 维测：imgcore-tui/tests/groups_validation_test.rs
+- **BE-230 SP3-9 状态持久化** — ✅完整(100%) 
+   - 链路：Persister（imgcore-state/src/persist.rs:24-32）唯一临时文件写入 + fs::rename 原子替换（:12 防并发撕裂注释）→ AppState JSON 序列化持久化
+   - 链路状态：通
+   - 维测：imgcore-state/tests/persist_test.rs
+- **BE-231 SP3-10 预设保存/加载** — ✅完整(100%) 
+   - 链路：Preset{name,graph:PersistedGraph}（imgcore-state/src/preset.rs:7-10）→ PersistedGraph（imgcore-dag/src/persistence.rs:11 版本化格式）→ presets_get/presets_save/presets_list（main.rs:221-223）
+   - 链路状态：通
+   - 维测：imgcore-state/tests/preset_test.rs
+- **BE-232 SP3-11 设置持久化** — ✅完整(100%) 
+   - 链路：settings_get/settings_set（crates/imgcore-tui/src/commands/settings.rs:8/13）→ Settings 作为 AppState 一部分持久化；thumbnail_cache_mb 生效接线（state.rs:113-117 load 时 set_cache_budget_mb，audit F15）
+   - 链路状态：通
+   - 维测：imgcore-state/tests/settings_test.rs
+- **BE-233 SP3-12 Linux+Windows 双平台** — ✅完整(100%) 
+   - 链路：.github/workflows/ci-linux.yml:10 os 矩阵 [ubuntu-22.04, ubuntu-24.04] + ci-windows.yml:10 [windows-2022, windows-2025]，各含 build/test/clippy/fmt/前端 typecheck/tauri 构建
+   - 链路状态：通
+   - 维测：双平台 workflow 定义核验
+   - 问题：实际绿/红状态本地不可核验（见 BE-209）
+- **BE-234 SP3-13 Tauri 2 集成** — ✅完整(100%) 
+   - 链路：imgcore-tui/Cargo.toml:17 tauri={version="2", optional} + :12 tauri-backend feature 门控（dep:tauri + tauri?/wry/compression/custom-protocol 等）→ tauri.conf.json（crates/imgcore-tui/tauri.conf.json）→ ci-windows.yml "Build Tauri 2" cargo check --features tauri-backend
+   - 链路状态：通
+   - 维测：ci-e2e.yml 前端构建 + tauri 构建步骤
+- **BE-235 SP3-14 自动保存 5s** — ✅完整(100%) 
+   - 链路：AppStateWrapper::start_auto_save（crates/imgcore-tui/src/state.rs:123-148）tokio interval 5s（:127）→ dirty compare_exchange 预取（:133，audit F18 不清新脏）→ save()，失败恢复 dirty 下轮重试（:142-144）→ main.rs:54 启动 → state_saved_tx broadcast → main.rs:152-158 app_event StateChanged
+   - 链路状态：通
+   - 维测：imgcore-tui/tests/state_test.rs
+- **BE-236 SP3-15 错误日志查询** — ✅完整(100%) 
+   - 链路：LogBuffer 512 容量日志环（state.rs:95 + log_buffer.rs）→ tracing LogBridgeLayer（main.rs:14-26）→ 批处理 set_on_log 落环（main.rs:159-163）→ system_diagnostics recent_logs（system.rs:107）+ batch_status 按 batch_id 过滤日志（batch.rs:425）+ LogError/LogEntry 事件 + spawn_log_bridge 200ms 增量推送（log_buffer.rs:263）
+   - 链路状态：通
+   - 维测：imgcore-tui/tests/system_commands_test.rs:9/20/91；log_buffer 单测
+   - 问题：无名为 get_error_log 的命令（以 system_diagnostics.recent_logs 等效实现，docs/api/commands.md 有对应契约）
+- **BE-237 SP3-16 DAG 逐层并行 >= 4x** — ✅完整(90%) 
+   - 链路：topo_layers（imgcore-dag/src/topology.rs:23-76）→ execute_layer_parallel（imgcore-tasks/src/parallel.rs:28，层内 :96 into_par_iter + 取消贯穿 :102-104 + F24 层间中间结果释放 :119-129）→ execution.rs:289 execute_built_graph → pipeline.rs:144（预览）与批处理路径
+   - 链路状态：通(生产路径已并行；imgcore-dag/executor.rs 顺序 evaluate_graph 仅剩测试用)
+   - 维测：cancel_threading_test.rs:92/136；batch_real_test.rs:383 concurrency_limits_parallelism 并行<串行断言
+   - 问题：imgcore-dag/src/executor.rs:42 evaluate_graph 仍顺序执行（现仅 imgcore-dag 自身 e2e_category2_dag.rs 使用）；无显式 >=4x/3.2x 加速比基准验证
+- **BE-238 SP3-17 >= 30 单元测试** — ✅完整(100%) 
+   - 链路：全 crate 584 个 #[test]/#[tokio::test]（crates/*/src 内 142 + crates/*/tests 442）远超 348 要求 → cargo test --workspace
+   - 链路状态：通
+   - 维测：计数核验：584 例
+- **BE-239 SP3-18 clippy + fmt 清洁** — 🟡部分(30%) 🔗断
+   - 链路：clippy：89 错误已收敛至 3（imgcore-dag/src/scheduler.rs:143 explicit_auto_deref + imgcore-color/src/interpolate.rs needless_range_loop ×2 test target）未清零；fmt：cargo fmt --all -- --check 仍 145 处 diff（~35 文件）
+   - 链路状态：断(clippy 3 errors + fmt 145 diffs)
+   - 维测：本地复现：cargo clippy -D warnings 失败、cargo fmt --check exit 1
+   - 问题：修复点：scheduler.rs:143 `&mut *g`→`&mut g`；interpolate.rs 索引循环→enumerate；随后 cargo fmt 全量格式化并提交
+
+### 验收清单 SP4（59 条：完整49 部分9 降级1 桩0 未实现0）
+
+- **BE-240 SP4-1 Vite dev server 启动** — ✅完整(100%) 
+   - 链路：npm run dev (package.json:9) → vite.config.ts (server.port 5173, strictPort) → 实测启动成功（VITE v5.4.21 ready in 95ms，端口 5173 监听）；CI ci-frontend.yml:31 亦有 vite build 佐证
+   - 链路状态：通
+   - 维测：无专门测试；CI ci-frontend.yml:31 (vite build)、release.yml:25；本机实测 npm run dev 启动成功
+- **BE-241 SP4-2 TypeScript 编译清洁** — ✅完整(100%) 
+   - 链路：tsconfig.json → npx tsc --noEmit → 本机实测 exit 0 无错误 → CI ci-frontend.yml:22 执行同样检查
+   - 链路状态：通
+   - 维测：CI ci-frontend.yml:22；本机实测通过（0 错误）
+- **BE-242 SP4-3 ESLint 清洁** — 🟡部分(85%) 
+   - 链路：eslint.config.js → npx eslint src/ → 本机实测 0 error、5 warning（CurveWidget.tsx:70,86 react-refresh/only-export-components、main.tsx:12 react-refresh、main.tsx:34 no-explicit-any）→ CI ci-frontend.yml:25 通过（warning 不阻断）
+   - 链路状态：通(告警)
+   - 维测：CI ci-frontend.yml:25；本机实测：✖ 5 problems (0 errors, 5 warnings)
+   - 问题：验收要求『无警告』未满足：5 个 warning（frontend/src/components/widgets/CurveWidget.tsx:70,86 导出 lutToPoints/pointsToLut 非组件；frontend/src/main.tsx:12,34 仅导出组件 + any）。exit code 0 故 CI 绿，但严格按验收标准为 partial
+- **BE-243 SP4-4 Prettier 清洁** — 🟡部分(30%) 🔗断
+   - 链路：.prettierrc（semi/singleQuote/printWidth 100 等）→ package.json:11 仅 format 脚本（prettier --write）→ npx prettier --check src/ 本机实测 103 个文件格式不通过
+   - 链路状态：断(检查失败)
+   - 维测：无测试；CI 未含 prettier 检查（ci-frontend.yml 仅 tsc/eslint/vitest/build）
+   - 问题：验收『prettier --check src/ 格式通过』未满足：103 个文件报 Code style issues（含 stores/*.ts、types/*.ts、styles/*.css）。项目从未执行 prettier --write 收口；CI 也未纳入 prettier 检查
+- **BE-244 SP4-5 TitleBar 渲染** — ✅完整(100%) 
+   - 链路：TitleBar.tsx:151-162 模式切换按钮（switch-library/develop/batch）→ useAppStore.setMode → App.tsx:217-245 路由渲染；TitleBar.tsx:177-179 设置按钮 → SettingsDialog（Fluent 组件）；TitleBar.tsx:139-143 监听 imgcore:open-settings 快捷键
+   - 链路状态：通
+   - 维测：e2e gui-v2.spec.ts:24-35（TitleBar 模式切换+设置按钮+backend indicator）、01-app.spec.ts:33-38（应用名+设置按钮）
+- **BE-245 SP4-6 StatusBar 渲染** — 🟡部分(80%) 
+   - 链路：StatusBar.tsx:114 文件数（files.length）+ :124 模式标签（MODE_TAGS）+ :100-102 pipeline 状态/RAM；脏状态不在 StatusBar——位于 PipelineToolbar.tsx:184-190（isDirty → ● Unsaved，data-testid=unsaved-indicator）
+   - 链路状态：通(位置差异)
+   - 维测：e2e gui-v2.spec.ts:69-75（后端状态+模式+文件数）、01-app.spec.ts:40（file-count）
+   - 问题：验收要求 StatusBar 显示『脏状态』，实际脏指示（isDirty 来自 useAppStore，由 saveGraph markClean 熄灭）渲染在 PipelineToolbar 而非 StatusBar——功能存在但组件位置与清单不符
+- **BE-246 SP4-7 EditLayout 三栏布局** — ✅完整(95%) 
+   - 链路：实际渲染 DevelopView.tsx:76-111：左栏 ResizablePanel（FilmstripPanel + PluginBrowser）| 中央（PipelineEditor 上 + PreviewView 下，Splitter 可调）| 右栏 ParameterPanel；EditLayout.tsx:59-135 组件存在（三栏 filmstrip|preview|panel + PluginBrowser 浮层）但为死代码（仅 layout/index.tsx:3 导出，无引用）
+   - 链路状态：通
+   - 维测：e2e gui-v2.spec.ts:8-22（模式切换各视图可见：developView/batchView）
+   - 问题：清单的『EditLayout 三栏』组件未投入使用；真实布局为 DevelopView，且中央栏为 DAG 编辑器+预览上下堆叠、左栏含常驻 PluginBrowser——功能齐全但结构比清单描述的更复杂
+- **BE-247 SP4-8 BatchLayout 双栏布局** — ✅完整(93%) 
+   - 链路：实际渲染 BatchView.tsx:23-86：左栏 BatchQueue | 中栏 BatchProgress+StageProgress+BatchLog | 右栏 BatchControls；BatchLayout.tsx:51-74 组件存在（双栏 queue+progress|log）但为死代码（仅 layout/index.tsx:4 导出）
+   - 链路状态：通
+   - 维测：e2e gui-v2.spec.ts:18-21（switchBatch 后 batchView+batchQueue 可见）；06-batch.spec.ts 覆盖批处理链路
+   - 问题：清单要求『双栏 queue+progress|log』，真实布局为三栏（队列|进度+日志|控制），BatchLayout.tsx 死代码未使用——功能元素（队列/进度/日志）齐全
+- **BE-248 SP4-9 FilmstripPanel 缩略图网格** — ✅完整(90%) 
+   - 链路：ImageList.tsx:129-146 可见区缺缩略图触发 loadThumbnails → useFilmstripStore.ts:138 → filesApi.thumbnails (api/files.ts:34) → files_thumbnails (commands/files.rs:284, main.rs:182 注册) → thumbnails_for_ids:221（imgcore-thumb 真实生成，含缓存）→ onThumbnailReady 事件回写 store → ImageCard.tsx:224-236 渲染 <img>（失败清条目重试）
+   - 链路状态：通
+   - 维测：e2e 02-file-filmstrip.spec.ts:14-19（导入后 image-card 出现）；单测 stores.test.tsx:268（loadThumbnails P1-A 契约）
+   - 问题：清单措辞『缩略图网格』，实际为垂直列表（ITEM_HEIGHT 52px 虚拟滚动，ImageList.tsx:8）——与设计文档 2026-07-26-filmstrip-design.md（ImageCard 列表三态）一致，与清单『网格』措辞有出入
+- **BE-249 SP4-10 ImageCard 选中态** — ✅完整(90%) 
+   - 链路：ImageList.tsx:257-261 传 selected/multiSelected → ImageCard.tsx:209-211 应用 cardSelected（brandFg1 边框+背景）与 cardMulti（虚线边框）→ 点击 selectFile/ctrl 多选/Shift 范围选择（ImageCard.tsx:143-152）
+   - 链路状态：通
+   - 维测：e2e 02-file-filmstrip.spec.ts:65-77（ctrl 多选后 selection-count=2 selected + multiSelectBar 可见）；选中高亮样式本身无直接断言
+- **BE-250 SP4-11 SortBar 排序栏** — ✅完整(100%) 
+   - 链路：SortBar.tsx:41-58（Select 排序模式 name/date/size/type + 方向按钮箭头切换）→ useFilmstripStore.setSortMode/toggleSortDirection（store 内同步 sortBy/sortOrder，useFilmstripStore.ts:106-114）→ ImageList.tsx:107-123 应用排序
+   - 链路状态：通
+   - 维测：e2e cycle-3-library.spec.ts:9-15（T1 排序/过滤控件可见）；单测 stores.test.tsx:115（sort state delegation）
+- **BE-251 SP4-12 FilterBar 过滤栏** — 🟡部分(60%) 
+   - 链路：FilterBar.tsx:60-88：搜索输入（300ms debounce → setFilter）+ 类型下拉（all/image/raw）→ ImageList.tsx:91-104 按路径文本过滤 + 扩展名类型过滤
+   - 链路状态：通
+   - 维测：e2e 02-file-filmstrip.spec.ts:31-43（搜索精确过滤/无匹配归零）
+   - 问题：清单要求『标签过滤与搜索』，实现为文件名搜索+文件类型（image/raw）过滤——无 tag（标签）过滤，ImageCard 虽有 tag 显示但 FilterBar 不按 tag 过滤
+- **BE-252 SP4-13 MultiSelectBar 多选栏** — ✅完整(100%) 
+   - 链路：MultiSelectBar.tsx:36-40（selectedFileIds.size===0 返回 null 不渲染）→ 出现后显示计数 + Group 按钮（createGroup/addFilesToGroup）+ Batch 按钮（sendToBatch）→ useAppStore.selectedFileIds
+   - 链路状态：通
+   - 维测：e2e 02-file-filmstrip.spec.ts:65-77（ctrl 多选 → multiSelectBar 可见 + 2 selected）
+- **BE-253 SP4-14 EmptyState 空状态** — ✅完整(100%) 
+   - 链路：ImageList.tsx:236-248（sortedFiles.length===0 → filmstrip-list-empty：Import images to get started）；另 :200-209 连接中 spinner、:211-234 断连错误+Retry
+   - 链路状态：通
+   - 维测：e2e gui-v2.spec.ts:37-44（Filmstrip 显示列表或空状态之一，真实状态断言）
+- **BE-254 SP4-15 PluginBrowser 分类列表** — 🟡部分(50%) 🔗断
+   - 链路：PluginBrowser.tsx:49-68：仅渲染 header（PLUGINS + 数量）+ PluginSearch + 扁平 PluginCard 列表（filteredPlugins）；categories 链路：operators_categories (commands/operators/mod.rs:27) → usePluginStore.loadCategories:107 → categoryDefs 存储后**无任何组件消费**
+   - 链路状态：断(实现→UI：categoryDefs 无 UI 消费)
+   - 维测：e2e 03-pipeline.spec.ts:15-21（drop 创建节点，证明列表渲染）；无分类 UI 相关测试
+   - 问题：验收要求『分类列表渲染（依赖 operators_list/categories）』——operators_categories 后端真实实现（按 7 类聚合 count）且前端已加载，但 PluginBrowser 不渲染分类：无分类侧栏/分组头，只有扁平列表。categoryDefs 全仓零 UI 引用（rg 验证）
+- **BE-255 SP4-16 PluginCard 可拖拽** — ✅完整(100%) 
+   - 链路：PluginCard.tsx:51-66（@dnd-kit useDraggable + 原生 HTML5 dragstart 写入 application/plugin 数据）→ PipelineEditor.tsx:234-255 onDrop（screenToFlowPosition + addOpNode）→ usePipelineStore.addOpNode:375 → pipelineApi.addNode → pipeline_add_node (commands/pipeline.rs:380, main.rs:198 注册)
+   - 链路状态：通
+   - 维测：e2e 03-pipeline.spec.ts:15-21（DataTransfer drop 模拟，真实 onDrop→pipeline_add_node IPC）
+- **BE-256 SP4-17 PluginSearch 搜索** — ✅完整(100%) 
+   - 链路：PluginSearch.tsx:21-31（300ms debounce）→ usePluginStore.setSearch:134 → applyFilter:143-156（display_name/id 匹配）→ PluginBrowser filteredPlugins 渲染
+   - 链路状态：通
+   - 维测：无直接 e2e（03 spec 未测搜索）；单测 stores.test.tsx:1073-1136（loadPlugins/filteredPlugins）
+- **BE-257 SP4-18 PreviewView 缩放** — ✅完整(100%) 
+   - 链路：PreviewView.tsx:314-316（zoom-in/zoom-out 按钮 1.25 倍步进 0.1-4）+ :179-181 fit（handleFit → fitMode='fit'）+ 滚轮缩放 :184-199 + 中键平移 :202-226 → PreviewImage.tsx:81-95 按 fitMode 应用样式；缩放经 imgcore:preview-zoom 事件同步 StatusBar
+   - 链路状态：通
+   - 维测：e2e 02-file-filmstrip.spec.ts:45-63（zoom-in 后画布显示 125%、zoom-out 回 100%）
+- **BE-258 SP4-19 缩放滑块百分比** — ✅完整(100%) 
+   - 链路：PreviewView.tsx:334-342：Slider（min 10 / max 400，value=Math.round(zoom*100)）onChange 实时 setZoom + fitMode='original' → 右侧 Text 显示 N%（:342）与画布徽标（:375-377）同步
+   - 链路状态：通
+   - 维测：e2e 02-file-filmstrip.spec.ts:45-63（百分比文本断言 125%/100%，经 canvas 徽标文本验证）
+- **BE-259 SP4-20 Before/After 对比** — ✅完整(100%) 
+   - 链路：PreviewView.tsx:318-324（before-after-toggle 按钮，active 态 primary）→ :353-371 分割视图（Before 原图 convertFileSrc(activeFile.path) + After PreviewImage 渲染缓存图，共享 zoomPanTransform）
+   - 链路状态：通
+   - 维测：e2e 07-results.spec.ts:20-38（切换后出现 Before/After 标签，再切换消失）
+- **BE-260 SP4-21 预览空状态** — ✅完整(100%) 
+   - 链路：PreviewView.tsx:289-308（!activeFileId → 工具栏禁用 + preview-empty 占位『Select an image to preview』）；activeFileId 由 selectFile 设置（useAppStore.ts:159）
+   - 链路状态：通
+   - 维测：e2e 02-file-filmstrip.spec.ts:27-29（选中文件后 previewEmpty 计数为 0，反证空态存在）；无选中态的空态无直接 e2e
+- **BE-261 SP4-22 DAG 画布网格背景** — ✅完整(95%) 
+   - 链路：PipelineEditor.tsx:301-303（{showGrid && <Background gap={gridSize} />}）→ useSettingsStore.settings.showGrid（默认 true，types/settings.ts:64,66 gridSize 20）→ React Flow Background 渲染
+   - 链路状态：通
+   - 维测：无测试（网格背景无 e2e 断言）
+- **BE-262 SP4-23 拖拽创建节点** — ✅完整(100%) 
+   - 链路：PluginCard dragstart（PluginCard.tsx:57-66）→ PipelineEditor onDrop:234-255（application/plugin 解析 + screenToFlowPosition 定位）→ usePipelineStore.addOpNode:375-385 → pipelineApi.addNode (api/pipeline.ts:18) → pipeline_add_node (commands/pipeline.rs:380，写入 active_pipeline + save) → 返回 PersistedNode → 前端 push 入 nodes
+   - 链路状态：通
+   - 维测：e2e 03-pipeline.spec.ts:15-21（真实 drop 事件 + dag-node 计数 +1）；cycle-1-workflow.spec.ts:24-32
+- **BE-263 SP4-24 DagNode 名称与参数** — 🟡部分(60%) 
+   - 链路：DagNode.tsx:119-123：名称行（node.label ?? displayId，font-weight 600）+ 类型行（displayId 9px）；状态点 :126-131、badge :134-136、输入/输出 Handle :106-150
+   - 链路状态：通(缺参数摘要)
+   - 维测：e2e 03-pipeline.spec.ts:23-35（选中节点后 plugin-header 显示 image.exposure——节点名称链路）；参数摘要无断言
+   - 问题：清单要求『算子名称与参数摘要』——节点只显示名称+op_id 类型，**不显示参数摘要**；设计文档 2026-07-26-dag-editor-design.md §3.3 亦未含参数摘要元素，实现与设计文档一致但与清单措辞不符
+- **BE-264 SP4-25 边连接** — ✅完整(100%) 
+   - 链路：React Flow onConnect (PipelineEditor.tsx:199-210) → usePipelineStore.connectNodes:446-468 → pipelineApi.connectNodes (api/pipeline.ts:22) → pipeline_connect_nodes (commands/pipeline.rs:503，含节点存在性+循环检测) → 返回 edge_id → 前端 push 边 → React Flow 渲染 .react-flow__edge
+   - 链路状态：通
+   - 维测：e2e 03-pipeline.spec.ts:45-80（store.connectNodes 真实 IPC + .react-flow__edge DOM 断言）
+- **BE-265 SP4-26 节点选中联动参数面板** — ✅完整(100%) 
+   - 链路：onNodeClick (PipelineEditor.tsx:212-217) → selectNode → usePipelineStore.selectedNodeId → ParameterPanel.tsx:97-113（无节点空态 / 有节点渲染 PluginHeader+ControlPanel）→ 节点 selected 样式（DagNode.tsx:29-32 选中边框+外发光，store→ReactFlow 同步保 selected，PipelineEditor.tsx:121-132）
+   - 链路状态：通
+   - 维测：e2e 03-pipeline.spec.ts:23-35（选中后 plugin-header 出现 + param-row ≥1）
+- **BE-266 SP4-27 Minimap 可见** — ✅完整(100%) 
+   - 链路：PipelineEditor.tsx:305-311：<MiniMap style={{width:130,height:80,bottom:12,right:12}} nodeColor maskColor pannable zoomable>——与设计文档 §3.5（130×80 右下角）一致
+   - 链路状态：通
+   - 维测：无测试（Minimap 无 e2e 断言）
+- **BE-267 SP4-28 控件缩放适配** — ✅完整(100%) 
+   - 链路：PipelineEditor.tsx:304 <Controls showInteractive={false}>（React Flow 内置缩放/适配按钮）→ reactFlowInstance.zoomIn/zoomOut/fitView（:158-171 亦接线 imgcore:zoom-in/out/fit-to-window 事件供 Ctrl+=/-/0 与 PipelineToolbar 复用）
+   - 链路状态：通
+   - 维测：无测试（Controls 无 e2e 断言）
+- **BE-268 SP4-29 网格吸附** — ✅完整(95%) 
+   - 链路：PipelineEditor.tsx:298-299：snapToGrid={useSettingsStore.settings.snapToGrid} snapGrid={[gridSize, gridSize]}（默认 true/20，types/settings.ts:65-66）→ 拖拽吸附由 React Flow 内置实现 → onNodeDragStop:226-232 moveNode 同步位置回 store
+   - 链路状态：通
+   - 维测：无测试（吸附无 e2e 断言）
+- **BE-269 SP4-30 Delete 键删除节点** — 🟡部分(70%) 
+   - 链路：两条路径：① React Flow deleteKeyCode="Delete"（PipelineEditor.tsx:295）→ onNodesChange remove:174-184 → store.removeNode；② App.tsx:188-198 全局 Delete 键 → removeNode(selectedNodeId)——均只改本地状态（usePipelineStore.ts:202-210），**pipelineApi.removeNode 无任何调用点**；后端 pipeline_remove_node (commands/pipeline.rs:412, main.rs:199) 存在且注册但前端不调用，后端图仅在下次 saveGraph（Ctrl+S）/undo/redo 时经 set_graph 整体同步
+   - 链路状态：通(后端同步延后)
+   - 维测：e2e 03-pipeline.spec.ts:37-43（Delete 键后 dag-node 数量-1，真实键盘路径）
+   - 问题：验收对应命令 pipeline_remove_node 未在删除链路中被调用（rg 验证 pipelineApi.removeNode 零调用）；删除仅本地生效 + 依赖显式保存同步后端——命令级删除链路缺失，重启后未保存的删除可能恢复
+- **BE-270 SP4-31 参数面板空状态** — ✅完整(100%) 
+   - 链路：ParameterPanel.tsx:99-113：selectedNode 不存在 → ContextBar + params-empty『Select a node in the pipeline to edit its parameters』（data-testid=params-empty）
+   - 链路状态：通
+   - 维测：e2e 04-params.spec.ts:35-43（无节点选中显示空状态）
+- **BE-271 SP4-32 PluginHeader 启用开关** — ✅完整(100%) 
+   - 链路：ParameterPanel.tsx:129-136（name=nodeLabel，category=Active/Disabled）→ PluginHeader.tsx:48-57（名称 + Switch checked=enabled）→ onToggleEnabled → usePipelineStore.toggleNode:427-444 → pipelineApi.toggleNode → pipeline_toggle_node (commands/pipeline.rs:473，真实改 enabled+save)
+   - 链路状态：通
+   - 维测：e2e 05-plugin-override.spec.ts（override 相关）；开关切换无直接 e2e，但 toggleNode 链路同 addNode/connect 的真实 IPC 模式
+- **BE-272 SP4-33 ContextBar 切换** — 🟡部分(70%) 🔗断
+   - 链路：ContextBar.tsx:68-74：onTogglePluginBrowser 存在时渲染 AppsList 按钮（title=Plugin Browser）→ ParameterPanel 透传；但实际视图 DevelopView.tsx:110 仅传 onTogglePanel，**未传 onTogglePluginBrowser**——按钮不渲染；PluginBrowser 在 DevelopView 左栏常驻（DevelopView.tsx:87），切换按钮形同虚设（仅死代码 EditLayout.tsx:119-123 接线了该开关）
+   - 链路状态：断(宿主未接线)
+   - 维测：无测试（toggle 按钮在真实视图不渲染）；gui-v2.spec.ts:24-35 仅断言 PluginBrowser 侧栏可见性未含切换按钮
+   - 问题：清单要求 ContextBar 提供插件浏览器切换按钮——组件具备能力但真实宿主（DevelopView）不传 prop，按钮不渲染；因浏览器常驻左栏，功能上等效可用，但与清单交互不符
+- **BE-273 SP4-34 ControlPanel Schema 驱动** — ✅完整(100%) 
+   - 链路：ControlPanel.tsx:55-59（选中节点 opId 缺失 schema 时 loadSchema）→ operatorsApi.schema (api/operators.ts:7) → operators_schema (commands/operators/mod.rs:60，registry+JSON Schema→OperatorSchema) → convertOperatorSchemaToParamSchemas (usePluginStore.ts:207-233，widget 名小写化映射类型) → 按 group 分组（ControlPanel.tsx:61-70）→ ParamRow.tsx:102-193 按 type 分派 SliderWidget/NumberWidget/EnumWidget/BoolWidget/TextWidget/CurveWidget
+   - 链路状态：通
+   - 维测：e2e 04-params.spec.ts:12-33（参数调整持久化、bool 切换）；单测 widgets.test.tsx:16-135（各 widget）+ stores.test.tsx:1062（plugin store）
+- **BE-274 SP4-35 ParamSection 手风琴分组** — ✅完整(100%) 
+   - 链路：ParamSection.tsx:36-45：Fluent UI Accordion/AccordionItem/AccordionHeader/AccordionPanel（defaultOpenItems 由 defaultOpen=true 控制，data-testid=param-section）→ ControlPanel.tsx:103-120 按 schema.group 分组成节（无 group 默认 General）
+   - 链路状态：通
+   - 维测：e2e 04-params.spec.ts（param-section 渲染随参数面板出现）；无手风琴展开/收起断言
+- **BE-275 SP4-36 ParamRow 类型匹配** — ✅完整(95%) 
+   - 链路：后端 schema: crates/imgcore-schema/src/builtin_schemas.rs:45-245 (JSON Schema) → crates/imgcore-tui/src/commands/operators/mod_utils.rs:107-140 widget 推断+value_type 透传 → operators_schema IPC → frontend/src/stores/usePluginStore.ts:116-123 loadSchema → convertOperatorSchemaToParamSchemas:207-243 (widgetKindToParamType:164-183 小写化修复 B1 + jsonTypeToParamType) → ControlPanel.tsx:108-117 → ParamRow.tsx:102-193 按 schema.type 分发 6 种控件 → widgets/*.tsx
+   - 链路状态：通
+   - 维测：frontend/e2e/specs/04-params.spec.ts:12-46 (3 用例)；frontend/src/__tests__/widgets.test.tsx
+   - 问题：04-params.spec.ts:2-5 头部注释已过时（'widget 名大小写不符→文本输入'——产品 bug B1 已修复于 usePluginStore.ts:162-183）；mod_utils.rs:140 group 恒为 'General'，ParamSection 折叠分组永远只有一组
+- **BE-276 SP4-37 OverrideDot 覆盖标记** — ✅完整(95%) 
+   - 链路：useOverrideStore.images[nodeId][imageId].overrides (useOverrideStore.ts:32-46) → ControlPanel.getOverrideMode:81-85 → ParamRow.tsx:217 (overrideMode==='override' && <OverrideDot size='small'/>) → components/common/OverrideDot.tsx:29-39 (data-testid=override-dot, --color-override)
+   - 链路状态：通
+   - 维测：frontend/e2e/specs/05-plugin-override.spec.ts:40-60 (override dot 出现) 与 62-87 (图片间隔离无 dot)
+- **BE-277 SP4-38 覆盖模式切换** — ✅完整(95%) 
+   - 链路：ContextBar.tsx:76-86 ToggleButton data-testid=override-toggle (aria-pressed=checked) → ParameterPanel.tsx:126 onToggleOverride → useOverrideStore.setEnabled → ControlPanel:47-50,74-95 (覆盖模式下编辑即创建覆盖，非覆盖行保持可编辑) → Apply/Reset 动作栏 ParameterPanel.tsx:155-174
+   - 链路状态：通
+   - 维测：frontend/e2e/specs/05-plugin-override.spec.ts:49-59 (开启 Override 后 setParam 出现 dot)
+- **BE-278 SP4-39 SliderWidget** — ✅完整(95%) 
+   - 链路：ParamRow.tsx:115-127 (数值+min/max 均非 null → SliderWidget) → widgets/SliderWidget.tsx:34-75 (Fluent Slider + Input type=number 双向钳制 min/max + unit append)
+   - 链路状态：通
+   - 维测：frontend/src/__tests__/widgets.test.tsx:16-44 (3 用例，本机运行通过)
+- **BE-279 SP4-40 NumberWidget** — ✅完整(95%) 
+   - 链路：ParamRow.tsx:128-138 (min/max 无界 → NumberWidget) → widgets/NumberWidget.tsx:31-70 (Input type=number，parseFloat+min/max 钳制+step 透传)
+   - 链路状态：通
+   - 维测：frontend/src/__tests__/widgets.test.tsx:85-97 (含 min/max bounds 用例)
+- **BE-280 SP4-41 EnumWidget** — ✅完整(95%) 
+   - 链路：ParamRow.tsx:149-159 (schema.enum_values 非空 → EnumWidget) → widgets/EnumWidget.tsx:26-54 (Fluent Select，options/labels 渲染，onChange 回传 value)
+   - 链路状态：通
+   - 维测：frontend/src/__tests__/widgets.test.tsx:65-83；后端 enum 源 mod_utils.rs:123-128
+- **BE-281 SP4-42 BoolWidget** — ✅完整(95%) 
+   - 链路：ParamRow.tsx:140-147 (type bool → BoolWidget) → widgets/BoolWidget.tsx:22-40 (Fluent Switch，checked 双向)
+   - 链路状态：通
+   - 维测：frontend/src/__tests__/widgets.test.tsx:46-63；e2e 04-params.spec.ts:21-33 flip_h 布尔参数
+- **BE-282 SP4-43 TextWidget** — ✅完整(95%) 
+   - 链路：ParamRow.tsx:161-167/184-191 (string 无 enum 或未知类型 → TextWidget) → widgets/TextWidget.tsx:26-48 (Fluent Input)
+   - 链路状态：通
+   - 维测：frontend/src/__tests__/widgets.test.tsx:99-113
+- **BE-283 SP4-44 CurveWidget** — ✅完整(90%) 
+   - 链路：后端 tone_curve 扁平 LUT 参数 (builtin_schemas.rs:67-98 curve_* maxItems 256) → mod_utils.rs:110-121 array→Curve → usePluginStore jsonTypeToParamType 'array'→'curve' → ParamRow.tsx:171-183 lutToPoints/pointsToLut 双向转换 → widgets/CurveWidget.tsx:105-299 (canvas 绘制+拖拽新增/移动控制点+mouseUp 排序回传)
+   - 链路状态：通
+   - 维测：frontend/src/__tests__/widgets.test.tsx:116-230 (LUT 双向转换 7 用例含 dragIndex 不错位)
+   - 问题：jsdom 无 HTMLCanvasElement.getContext 实现（vitest 运行有 stderr 警告），canvas 绘制路径与真实拖拽交互无测试覆盖
+- **BE-284 SP4-45 BatchControls** — 🟡部分(75%) 🔗断
+   - 链路：Run: BatchControls.tsx:211-221 (batch-start) → useBatchStore.startBatchV2:84-97 → api/batch.ts:5-6 batch_start → commands/batch.rs:293-301 schedule_batch → imgcore-tasks/batch.rs 真实执行；Stop: BatchProgress.tsx:153-163 (batch-stop) → cancelBatchV2:123-138 → batch_cancel → batch.rs:303-321 → scheduler.cancel (batch.rs:133-142 真实取消)；Reset: 无 UI——useBatchStore.clearQueue:157-162 无组件调用点
+   - 链路状态：断(Run/Stop 通；Reset 无 UI 调用点)
+   - 维测：06-batch.spec.ts:24-102 (start 禁用/启用/真实完成)；10-backend-real.spec.ts:264 CP8 暂停/恢复/取消
+   - 问题：规格 Run/Stop/Reset 三键中 Reset 缺失（clearQueue 仅存在于 store，无按钮触发）；Run 在 BatchControls、Stop 在 BatchProgress 两个组件而非单控件组
+- **BE-285 SP4-46 BatchQueue 列表** — ✅完整(90%) 
+   - 链路：useBatchStore.queue ← loadStatus (batch_status:68-82) 与 onBatchProgress:164-251 (item_statuses 逐文件真实标注+补全) → BatchQueue.tsx:31-70 (header 计数+队列渲染+empty/loading/error 三态) → BatchQueueRow
+   - 链路状态：通
+   - 维测：06-batch.spec.ts:16-22 (queue panel 可见) 与 38-59 (真实批完成后队列/统计)
+- **BE-286 SP4-47 BatchQueueRow 状态** — ✅完整(90%) 
+   - 链路：后端 ItemRecord.status queued/processing/done/failed/cancelled → commands/batch.rs:424-434 map_item_status (queued→pending, done→success, failed/cancelled→error) → BatchQueueRow.tsx:124-202 四态渲染 (dot 颜色+processing 脉冲动画、进度条、%✓✗符号、error 行重试按钮)
+   - 链路状态：通
+   - 维测：06-batch.spec.ts 全链路（批完成态）；10-backend-real CP8 取消态
+   - 问题：前端 4 值联合为 pending/processing/success/error，与规格字面 queued/processing/done/failed 不一致但语义等价（batch.rs:421-423 注释说明映射）
+- **BE-287 SP4-48 BatchProgress 统计条** — ✅完整(92%) 
+   - 链路：后端调度器进度消息 → main.rs:66-139 进度桥 (AppEvent::BatchProgress, item_statuses+logs 增量) + batch_status 轮询 → useBatchStore.onBatchProgress:164-251 (elapsed/eta/stages 真实值) → BatchProgress.tsx:107-195 (4 统计卡 completed/processing/failed/pending + 总进度条 + 计时/ETA + Pause/Resume/Stop)
+   - 链路状态：通
+   - 维测：06-batch.spec.ts:50-52 (batch-stat-completed)；10-backend-real.spec.ts:164 FP5 指纹链
+- **BE-288 SP4-49 BatchLog 时间戳日志** — ✅完整(90%) 
+   - 链路：日志源三通道: batch_progress.logs 增量 (useBatchStore.ts:168-175) + log_entry 事件 (App.tsx:84-91) + 前端本地日志 → useLogStore → BatchLog.tsx:17-24 → components/log/LogView.tsx:146-164 (fmtTime 时间戳 + [source] [level] code: message)
+   - 链路状态：通
+   - 维测：06-batch.spec.ts:53-58 (logEntry 计数 ≥1)；10-backend-real.spec.ts 日志指纹断言
+- **BE-289 SP4-50 SettingsDialog** — ✅完整(95%) 
+   - 链路：TitleBar.tsx:177-184 settings-button → setSettingsOpen → TitleBar.tsx:182-184 <SettingsDialog open onClose>；另 Ctrl+, 派发 imgcore:open-settings 事件 → TitleBar.tsx:139-143 监听打开
+   - 链路状态：通
+   - 维测：frontend/e2e/specs/gui-v2.spec.ts:46-70 (settings 打开+4 tab 断言)
+- **BE-290 SP4-51 设置四标签页** — ✅完整(95%) 
+   - 链路：SettingsDialog.tsx:121-126 TabList 4 Tab (general/backend/output/advanced, data-testid=settings-tab-*) → 129-298 General / 302-409 Backend / 412-539 Output / 542-642 Advanced 各自真实控件区
+   - 链路状态：通
+   - 维测：frontend/e2e/specs/gui-v2.spec.ts:56-66 (4 tab 存在性断言)；__tests__/SettingsDialog.test.tsx
+- **BE-291 SP4-52 设置跨会话持久** — ✅完整(88%) 
+   - 链路：SettingsDialog 编辑 → useSettingsStore.saveSettings:46-56 → api/settings.ts:125-128 settings_set → commands/settings.rs:13-35 merge+save()+SettingsChanged 事件 → state.rs:101-110 Persister 写盘 → 启动 main.rs:31 load() 恢复 + state.rs:123 auto-save 5s；前端 App.tsx:112 启动 loadSettings
+   - 链路状态：通
+   - 维测：crates/imgcore-state/tests/settings_test.rs (serde roundtrip/merge 11 用例)；__tests__/settingsApi.test.ts 映射 6 用例；无 e2e 跨会话验证
+   - 问题：showGrid/snapToGrid/gridSize/thumbnailSize 4 字段仅前端内存不持久化（api/settings.ts:74-80 注释 UI-only）；跨会话恢复无 e2e 覆盖（需重启应用）
+- **BE-292 SP4-53 Zustand store 连接** — ✅完整(92%) 
+   - 链路：9 个 zustand store (useApp/useBatch/usePipeline/useOverride/useSettings/useFilmstrip/usePlugin/useLog/useToast) 被 App.tsx:62-99 统一接线+组件订阅；window.__stores 暴露测试钩子 (App.tsx:97-99)；e2e 全链路 (01/04/05/06/10/11) 实证
+   - 链路状态：通
+   - 维测：frontend/src/__tests__/stores.test.tsx 82 用例（本机运行 102 passed 含 widgets）；e2e 17 文件 77 测试
+- **BE-293 SP4-54 模式切换** — ✅完整(95%) 
+   - 链路：TitleBar.tsx:151-162 mode-switch 三 tab (data-testid=switch-*) → useAppStore.setMode:61 → App.tsx:216-245 按 mode 渲染 LibraryView/DevelopView/BatchView；useAppStore:238 批发送批自动切 batch
+   - 链路状态：通
+   - 维测：frontend/e2e/specs/gui-v2.spec.ts:13-23 (三模式布局断言)；01-app.spec.ts:18
+- **BE-294 SP4-55 键盘快捷键 24+** — ⚠️降级(60%) 🔗断
+   - 链路：App.tsx:133-202 useKeyboard 20 个绑定 (Ctrl+1/2/3/B/S/Z/Shift+Z/A/D/L/O/\/=/-/0/，/F6/Shift+F6/Escape/Delete) + PreviewView.tsx:243-257 ←/→ = 22 个
+   - 链路状态：断(数量 22 < 规格 24；Ctrl+O/Ctrl+L 为 TODO 占位)
+   - 维测：无测试
+   - 问题：注册 22 个绑定不满足'24+'规格；Ctrl+O (App.tsx:162-164) 与 Ctrl+L (157-160) 为 console.warn 占位；文档快捷键 Ctrl+I (Import, docs/guide/quickstart.md:75, interface.md:339) 未注册；无任何 e2e/单测覆盖快捷键
+- **BE-295 SP4-56 Tauri 事件接线** — ✅完整(92%) 
+   - 链路：后端 events.rs:15-70 AppEvent 7 变体 (BatchProgress/PreviewUpdated/ThumbnailReady/LogEntry/LogError/StateChanged/SettingsChanged) → main.rs:30-45 日志桥+66-139 进度桥 emit app_event → api/events.ts:29-74 监听分发 7 kind → useTauriEvent.ts:12-23 useAppEvents → App.tsx:62-92 各 store 回调
+   - 链路状态：通
+   - 维测：crates/imgcore-tui/src/events.rs:99-118 契约序列化单测；e2e 10-backend-real FP1-FP5 指纹链验证事件载荷
+- **BE-296 SP4-57 Store 单元测试** — ✅完整(95%) 
+   - 链路：frontend/src/__tests__/stores.test.tsx (useApp/useFilmstrip/usePipeline/useBatch/useOverride 等 82 用例，含 undo/redo、负载均衡、批次状态等) + api.test.ts + settingsApi/presetsApi.test.ts
+   - 链路状态：通
+   - 维测：本机运行：stores.test.tsx 82 passed；CI ci-linux.yml:45 npx vitest run
+- **BE-297 SP4-58 Widget 组件测试** — ✅完整(90%) 
+   - 链路：frontend/src/__tests__/widgets.test.tsx 20 用例 (Slider/Bool/Enum/Number/Text/Curve + LUT 双向转换)
+   - 链路状态：通
+   - 维测：本机运行：widgets.test.tsx 20 passed；components/BatchLog.test.tsx、PipelineEditor.test.tsx 等
+   - 问题：CurveWidget 的 canvas getContext 在 jsdom 未实现（运行 stderr 警告），绘制/拖拽路径无断言
+- **BE-298 SP4-59 TypeScript strict 清洁** — ✅完整(95%) 
+   - 链路：tsconfig.json strict:true + noUnusedLocals/noUnusedParameters/noFallthroughCasesInSwitch；tsconfig.node.json:13 strict:true
+   - 链路状态：通
+   - 维测：本机 npx tsc --noEmit 退出码 0；CI ci-linux.yml:42 同样执行
+
+### 全局布局（28 条：完整13 部分7 降级1 桩0 未实现7）
+
+- **UI-001 窗口规格（1500×920 默认、最小 1280×720、12px 圆角、OS 原生装饰、首次启动居中）** — ❌未实现(10%) 🔗断
+   - 链路：tauri.conf.json:13 → windows[{width:1920,height:1440}]；无 minWidth/minHeight/center 配置；main.rs:56 tauri::Builder::default() 无窗口覆盖；decorations 未配置（Tauri v2 默认 true，OS 原生装饰此项符合）；12px 圆角仅存在于 tokens.css:32 --radiusXLarge 令牌（Modal.tsx:18 使用），未配置到窗口
+   - 链路状态：断(契约不匹配:窗口配置 1920×1440 而非 1500×920，无最小尺寸/居中/圆角配置)
+   - 维测：无测试
+   - 问题：crates/imgcore-tui/tauri.conf.json:13 默认窗口为 1920×1440（非规格 1500×920）；缺 minWidth/minHeight=1280×720、首次启动居中；窗口圆角 12px 无法在 Tauri 配置层表达（OS 原生装饰下由系统决定）
+- **UI-002 窗口位置/尺寸持久化到 localStorage** — ❌未实现(0%) 🔗断
+   - 链路：无实现：全仓搜索无 tauri-plugin-window-state、无 saveWindowState/getWindowState 相关代码；前端 localStorage 仅存面板宽度（ResizablePanel.tsx:90）
+   - 链路状态：断(实现:窗口位置/尺寸持久化无任何代码)
+   - 维测：无测试
+   - 问题：规格要求窗口位置/尺寸/最大化状态保存到 localStorage 并恢复——完全未实现
+- **UI-003 三种模式自由切换（TitleBar 标签 + Ctrl+1/2/3 快捷键）** — ✅完整(90%) 
+   - 链路：TitleBar.tsx:151-162 ModeSwitch 标签 onClick→setMode → App.tsx:134-136 useKeyboard Ctrl+1/2/3 → useAppStore.ts:61 setMode → App.tsx:217-245 渲染对应视图
+   - 链路状态：通
+   - 维测：e2e gui-v2.spec.ts:8-21（三模式点击切换+视图可见）；frontend/src/__tests__/App.test.tsx:190-201
+   - 问题：Ctrl+1/2/3 快捷键无 e2e 覆盖（仅单测无）
+- **UI-004 模式切换 150ms 淡入淡出过渡动画** — 🟡部分(50%) 🔗断
+   - 链路：App.tsx:43-49 styles.view animationName opacity 0.4→1、animationDuration 150ms（仅淡入，无淡出）
+   - 链路状态：断(实现→UI:只有淡入半程，无淡出)
+   - 维测：无专门测试
+   - 问题：规格要求 150ms 淡入淡出；实现仅为切换后视图 150ms 淡入，无退出动画（App.tsx:43-49）
+- **UI-005 激活模式标签以品牌蓝背景高亮** — ✅完整(100%) 
+   - 链路：TitleBar.tsx:60-68 modeTabActive background var(--brandFg1) + 白色文字 + fontWeight 500，:155 mode===m 条件应用
+   - 链路状态：通
+   - 维测：无专门测试（视觉 CSS）
+- **UI-006 模式切换时 Store 状态保持（面板布局恢复）** — ✅完整(90%) 
+   - 链路：Zustand store 全局单例（useAppStore/usePipelineStore/useFilmstripStore），App.tsx:217-245 模式切换仅换渲染组件，store 不重置；selectedFileIds/pipeline 状态天然保持
+   - 链路状态：通
+   - 维测：frontend/src/__tests__/App.test.tsx:190-201（library/batch 模式渲染）；e2e gui-v2.spec.ts 模式往返
+   - 问题：store 不持久化：应用重启后 mode 重置为 develop（useAppStore.ts:60），规格仅要求运行时保持，可接受
+- **UI-007 视图组件 React.lazy 懒加载 + Suspense 加载兜底** — 🟡部分(70%) 🔗断
+   - 链路：App.tsx:20-22 React.lazy 三个视图 → App.tsx:216 Suspense 包裹
+   - 链路状态：断(实现→UI:Suspense fallback 为纯文本 'Loading...' 而非 LoadingSpinner)
+   - 维测：无专门测试
+   - 问题：App.tsx:216 fallback={<div style={{padding:40,textAlign:'center'}}>Loading...</div>}，规格要求 LoadingSpinner 兜底——组件存在（components/shared/Spinner.tsx）但未使用
+- **UI-008 面板连续性（Develop→Library 保持选择、Develop→Batch 传递到队列）** — ✅完整(90%) 
+   - 链路：Develop→Library：useAppStore.selectedFileIds 全局保持，LibraryView.tsx:26-40 复用 FilmstripPanel；Develop→Batch：useAppStore.ts:224-240 sendToBatch（startBatchV2(pipelineId, fileIds) + setMode('batch')）→ BatchView.tsx BatchQueue；右侧面板按模式切换（InfoPanel/GalleryGrid / ParameterPanel / BatchControls）
+   - 链路状态：通
+   - 维测：e2e cycle-4-batch.spec.ts（批处理队列链路）；无跨模式连续性专门断言
+   - 问题：sendToBatch 直接调 startBatchV2（useAppStore.ts:231-234），imgcore:send-to-batch 事件仅保留兼容
+- **UI-009 Develop 三栏可调布局（Filmstrip 272px | Content | Panel 440px）** — ✅完整(90%) 
+   - 链路：DevelopView.tsx:76-111 ResizablePanel left(defaultSize=272,min=180,max=400,storageKey=filmstrip-width) + 中心 flex:1（PipelineEditor+PreviewView）+ ResizablePanel right(defaultSize=440,min=280,max=600,storageKey=panel-width)
+   - 链路状态：通
+   - 维测：e2e gui-v2.spec.ts:15-16（developView 可见）
+   - 问题：components/layout/EditLayout.tsx 为死代码（240/320px 硬编码、无折叠/持久化），未被子组件引用，仅 layout/index.tsx 导出；实际生效的是 DevelopView
+- **UI-010 Library 三栏布局（Filmstrip | Gallery 网格 | Info 面板 ~320px）** — ✅完整(85%) 
+   - 链路：LibraryView.tsx:26-40 Filmstrip(272) + GalleryGrid(flex:1) + InfoPanel ResizablePanel(default 320,min 240,max 480)
+   - 链路状态：通
+   - 维测：e2e gui-v2.spec.ts:13（libraryView 可见）+ cycle-3-library.spec.ts
+   - 问题：Info 面板尺寸范围 240-480 与规格表 8.1 Panel 280-600 略有出入（Library 按 ~320px 设计，可接受）
+- **UI-011 Batch 三栏布局（队列 ~35% | 进度+日志 | 过程参数 ~25%）** — ✅完整(85%) 
+   - 链路：BatchView.tsx:15-41 leftPane 35%（BatchQueue）+ centerPane flex:1（BatchProgress+BatchLog）+ rightPane 25%（BatchControls 过程参数）
+   - 链路状态：通
+   - 维测：e2e gui-v2.spec.ts:18-19（batchView/batchQueue 可见）；06-batch.spec.ts
+   - 问题：components/layout/BatchLayout.tsx 为两栏死代码（controls+progress+queue 左、log 右），未被使用；实际生效的是 BatchView 三栏
+- **UI-012 中央 DAG/Preview 上下 50% 分割 + 4px 拖拽手柄** — ✅完整(90%) 
+   - 链路：DevelopView.tsx:65 splitRatio=0.5 → :92 editorPane flexBasis=ratio*100% + :95 Splitter direction=vertical(4px, Splitter.tsx:38-48) → :96 previewPane 1-ratio；handleSplitterResize(:68-72) 按容器高度换算 delta/height 并 clamp 0.15-0.85
+   - 链路状态：通
+   - 维测：无专门测试
+   - 问题：splitRatio 未持久化（见 UI-024）
+- **UI-013 面板折叠/展开（12px 窄条 + 图标，200ms 宽度过渡）** — ✅完整(85%) 
+   - 链路：ResizablePanel.tsx:31 collapsed width 12px !important + :27-29 panelAnimating transition width 200ms + :131 折叠窄条 ≡ 图标（vertical-lr）+ :106-113 handleCollapseToggle；触发源 App.tsx:138/177 Ctrl+B/Ctrl+\
+   - 链路状态：通
+   - 维测：frontend/src/__tests__/App.test.tsx:249-258（Ctrl+B 折叠→resizable-panel-collapsed 出现）
+   - 问题：折叠/展开过渡仅展开时有 200ms 动画（collapsed 态无动画类）；折叠状态不持久化
+- **UI-014 Ctrl+B 切换 Filmstrip 折叠** — ✅完整(90%) 
+   - 链路：App.tsx:138 Ctrl+B → setFilmstripCollapsed → DevelopView.tsx:82/LibraryView.tsx:33 collapsed 传入 ResizablePanel
+   - 链路状态：通
+   - 维测：frontend/src/__tests__/App.test.tsx:249-258
+- **UI-015 Ctrl+反斜杠 切换右侧 Panel 折叠** — 🟡部分(70%) 🔗断
+   - 链路：App.tsx:177 Ctrl+\ → setSidePanelCollapsed → DevelopView.tsx:107（ParameterPanel 面板）；LibraryView.tsx:38 InfoPanel 未接 collapsed 属性
+   - 链路状态：断(实现:Library 模式 Ctrl+\ 无效果)
+   - 维测：无专门测试
+   - 问题：LibraryView.tsx:38 ResizablePanel 未传 collapsed/onToggleCollapse，Ctrl+\ 仅 Develop 生效；规格为全局布局行为
+- **UI-016 面板宽度拖拽调整（4px 分隔条，minSize/maxSize 约束）** — ✅完整(90%) 
+   - 链路：ResizablePanel.tsx:94-104 handleResize → setSize clamp Math.max(minSize, Math.min(maxSize, next))，Splitter onResize 拖拽 delta（Splitter.tsx:56-66）
+   - 链路状态：通
+   - 维测：无专门测试
+   - 问题：DevelopView 中 Filmstrip 180-400、Panel 280-600 与规格表 8.1 一致
+- **UI-017 拖拽条悬停高亮（品牌蓝 opacity 0.3）** — ✅完整(95%) 
+   - 链路：Splitter.tsx:12-19 :hover ::after background rgba(71, 158, 245, 0.3)（= #479ef5 品牌蓝 30% 透明度）
+   - 链路状态：通
+   - 维测：无专门测试（视觉 CSS）
+- **UI-018 双击分隔条切换到内容的理想尺寸** — ❌未实现(0%) 🔗断
+   - 链路：Splitter.tsx 全文无 onDoubleClick/dblclick/吸附逻辑；ResizablePanel.tsx 亦无
+   - 链路状态：断(实现:双击分隔条与对齐吸附完全未实现)
+   - 维测：无测试
+   - 问题：规格要求双击分隔条切换到内容理想尺寸、拖拽 ≤20px 吸附——无任何代码
+- **UI-019 F6/Shift+F6 面板焦点循环** — ⚠️降级(30%) 🔗断
+   - 链路：App.tsx:166-175 F6/Shift+F6 → useAppStore.setMode（library→develop→batch 模式循环，App.tsx:167-174）；Ctrl+F6 未注册
+   - 链路状态：断(实现→UI:实现为视图模式循环，非规格的'面板间焦点循环')
+   - 维测：frontend/src/__tests__/App.test.tsx:269-278（断言 F6 切换 mode，固化的是与规格不同的行为）
+   - 问题：规格要求 F6 移动焦点到下一个面板（Filmstrip/Content/Panel 循环）并 Ctrl+F6 激活面板内首个可聚焦元素；实现与规格语义不一致——F6 变相为模式切换快捷键，面板焦点循环缺失
+- **UI-020 Ctrl+= / Ctrl+- / Ctrl+0 预览缩放加减与复位** — 🟡部分(40%) 🔗断
+   - 链路：App.tsx:179-181 Ctrl+=/-/0 → window.dispatchEvent imgcore:zoom-in/out/fit-to-window → PipelineEditor.tsx:163-169 监听（ReactFlow DAG 画布缩放）；PreviewView.tsx:159 仅自己派发 imgcore:preview-zoom，不监听全局快捷键
+   - 链路状态：断(实现→UI:快捷键作用于 DAG 编辑器缩放，非规格的'预览缩放')
+   - 维测：frontend/src/__tests__/App.test.tsx:281-287（仅验证事件派发）
+   - 问题：规格明确 'Ctrl+=/-/0 分别控制预览缩放放大、缩小、复位到 100%'；实现控制 DAG 编辑器缩放。PreviewView 有自己的 zoom 状态与缩放滑杆（PreviewView.tsx:314-342）但未接入全局快捷键
+- **UI-021 Fluent 2 深色主题设计令牌系统（色板/尺寸/字体/阴影）** — ✅完整(95%) 
+   - 链路：frontend/src/styles/tokens.css:4-64 全套 Fluent 2 深色令牌：--neutralBg1-4、--brandFg1:#479ef5、--successFg/--dangerFg/--warningFg、--radiusSmall~XLarge(12px)、--spacingXS~XXL、--strokeThin/Thick、--shadow2~16、字体族/字号；theme.css 消费
+   - 链路状态：通
+   - 维测：无专门测试（视觉令牌）
+   - 问题：规格未列的 --expressionFg: #b084f4 额外存在，无碍
+- **UI-022 SplitPane 分隔条键盘可聚焦 + ARIA 无障碍属性** — ❌未实现(0%) 🔗断
+   - 链路：Splitter.tsx:51-96 无 role/aria-orientation/aria-valuenow/tabIndex 属性（仅 data-testid）
+   - 链路状态：断(实现:分隔条无障碍属性未实现)
+   - 维测：无测试
+   - 问题：规格要求 role=separator/aria-orientation/aria-valuenow/tabIndex=0——全缺
+- **UI-023 分隔条键盘调整宽度（←/→ 10px、Shift 50px、Home/End 跳转）** — ❌未实现(0%) 🔗断
+   - 链路：Splitter.tsx 无 onKeyDown/键盘处理；ResizablePanel.tsx 键盘仅覆盖折叠条 Enter/Space（:123-128）
+   - 链路状态：断(实现:分隔条键盘调宽未实现)
+   - 维测：无测试
+   - 问题：←/→ 10px、Shift 50px、Home/End 跳转 min/maxSize——无实现
+- **UI-024 布局状态持久化（面板宽度/折叠状态/中央分割比例，1s debounce）** — 🟡部分(40%) 🔗断
+   - 链路：ResizablePanel.tsx:88-92 useEffect 直接 localStorage.setItem(storageKey, size)（filmstrip-width/panel-width，:81/106 DevelopView）；折叠状态（App.tsx:56-57 useState）与 splitRatio（DevelopView.tsx:65）无持久化
+   - 链路状态：断(实现:仅面板宽度持久化且无 1s debounce；折叠状态与中央分割比例未持久化)
+   - 维测：无测试
+   - 问题：规格要求 filmstripWidth/paramPanelWidth/centerSplitRatio/折叠状态全部持久化且 1s debounce 自动保存；实现只存两个宽度、无 debounce（每次 setSize 即写）、折叠与中央比例丢失
+- **UI-025 响应式坍缩（窗口 <1024px 时 Panel 自动折叠）** — ❌未实现(0%) 🔗断
+   - 链路：全前端无 matchMedia('(max-width: 1024px)') 或 <1024px/<600px 断点逻辑（rg 仅命中 useTheme.ts prefers-color-scheme）
+   - 链路状态：断(实现:响应式坍缩未实现)
+   - 维测：无测试
+   - 问题：窗口 <1024px 自动折叠右侧 Panel、<600px 预览画布以缩放图标代替图像——均未实现
+- **UI-026 窗口 resize 按比例缩放各面板宽度** — ❌未实现(0%) 🔗断
+   - 链路：无 window resize 监听按比例缩放面板宽度的实现（仅 ResizablePanel/Splitter 拖拽内鼠标事件）
+   - 链路状态：断(实现:resize 按比例缩放未实现)
+   - 维测：无测试
+   - 问题：面板宽度为绝对 px（DevelopView.tsx:77-108），窗口尺寸变化不按比例缩放；拖拽中快捷键处理亦无
+- **UI-027 Escape 取消当前操作/关闭弹出面板** — 🟡部分(60%) 🔗断
+   - 链路：App.tsx:183-186 Escape → clearSelection（app+filmstrip）；Modal.tsx 支持 Escape 关闭（gui-v2.spec.ts:65 实测通过）；Tab 焦点移动依赖浏览器默认
+   - 链路状态：断(实现:仅'清除选择/关闭对话框'，无通用取消当前操作机制)
+   - 维测：e2e gui-v2.spec.ts:65-66（Escape 关闭 SettingsDialog）
+   - 问题：规格要求 Escape 全局取消当前操作或关闭弹出面板；实现仅清除选择（App.tsx:183-186）+ Modal 自有关闭，拖拽中/多选批量操作的取消语义未覆盖
+- **UI-028 空态/加载态/错误态/异常态组件状态覆盖矩阵** — 🟡部分(60%) 🔗断
+   - 链路：Preview 三态齐全：PreviewImage.tsx:52-57 loading(spinner)/:72-76 error('Preview failed')/空态 PreviewView.tsx:303-305('Select an image to preview')；ParameterPanel.tsx:108-109 空态；BatchQueue.tsx:46-57 错误+EmptyState；Filmstrip 空态 ImageList.tsx:238-240(+200/211 连接态分支)
+   - 链路状态：断(实现:Filmstrip 破损图标错误态、DAG 空态'Drag plugins here'/节点红色边框、Preview Retry 按钮、BatchQueue Retry 按钮缺失)
+   - 维测：e2e gui-v2.spec.ts:32-37（filmstripList/filmstrip-list-empty 任一真实状态）；frontend/src/__tests__/components/PreviewView.test.tsx、EmptyState.test.tsx
+   - 问题：规格矩阵 4 组件×4 态共 16 格，实现约 10 格：无 Retry 按钮（Preview/BatchQueue）、无 DAG 空态引导与节点红色边框、无 Filmstrip 破损图标错误态；参数加载失败态无专用呈现
+
+### TitleBar（9 条：完整8 部分0 降级0 桩0 未实现1）
+
+- **UI-101 应用图标（24×24 品牌蓝圆角方块 + 菱形字符）** — ✅完整(95%) 
+   - 链路：TitleBar.tsx:18-30 appIcon（24×24、borderRadius 4px、background var(--brandFg1)、color var(--neutralBg1)、fontSize 14 加粗菱形字符）→ :148 渲染 ◆，位于拖拽区域起点
+   - 链路状态：通
+   - 维测：e2e selectors.ts:9 appIcon selector 存在（01-app.spec.ts 校验 titlebar 可见）
+- **UI-102 应用名称显示 PhotoPipeline** — ✅完整(95%) 
+   - 链路：TitleBar.tsx:31-36 appName（fontSize 13px、fontWeight 600、color var(--neutralFg1)）→ :149 'PhotoPipeline'
+   - 链路状态：通
+   - 维测：e2e gui-v2.spec.ts:35（expectText appTitle 'PhotoPipeline'）
+   - 问题：设计文档 §3.3 写 12px、§4.2 写 13px——实现取 13px/600 与 titlebar-design.md §4.2 一致
+- **UI-103 ModeSwitch 三模式标签（Library/Develop/Batch，等宽 72px）** — ✅完整(95%) 
+   - 链路：TitleBar.tsx:44-58 modeTab（minWidth 72、padding 4px 14px、textAlign center、borderRadius 2px、transition 120ms、:hover neutralBg3+neutralFg2）→ :60-68 modeTabActive（brandFg1 背景白字 500）→ :151-162 三标签渲染
+   - 链路状态：通
+   - 维测：e2e gui-v2.spec.ts:36-40（三标签可见）；gui-v2.spec.ts:8-21 切换行为
+- **UI-104 后端连接指示器三态（Connected/Connecting…/Disconnected）** — ✅完整(90%) 
+   - 链路：useAppStore.ts:107 backendStatus 初始 disconnected → App.tsx:205-210 5s 轮询 pingBackend（useAppStore.ts:242-249）→ TitleBar.tsx:118-128 三态颜色/文案映射 → :166-175 渲染圆点+文字
+   - 链路状态：通
+   - 维测：e2e gui-v2.spec.ts:42-44（expectText backendLabel 'Connected' 真实 ping）；01-app.spec.ts
+   - 问题：connecting 中间态仅在启动/断连重连的瞬间存在（ping 为异步调用，UI 无显式 connecting 阶段）；hover 背景变亮已实现（:80-82）
+- **UI-105 设置按钮 ⚙（点击打开 SettingsDialog 模态对话框）** — ✅完整(95%) 
+   - 链路：TitleBar.tsx:89-106 settingsBtn（32×32、radius 4、:hover neutralBg4+neutralFg1）→ :177-184 onClick setSettingsOpen → SettingsDialog（SettingsDialog.tsx:121-126 TabList 4 选项卡 general/backend/output/advanced）
+   - 链路状态：通
+   - 维测：e2e gui-v2.spec.ts:47-64（打开对话框+4 选项卡存在性断言）；frontend/src/__tests__/SettingsDialog.test.tsx
+- **UI-106 窗口控制按钮（最小化/最大化/关闭，OS 原生，关闭悬停 danger 红）** — ✅完整(80%) 
+   - 链路：tauri.conf.json 未配置 decorations 键 → Tauri v2 默认 decorations: true，窗口控制由 OS 原生提供（React 不渲染窗口按钮，规格 'decorations: true 时由 OS 原生提供' 分支成立；React 渲染分支的 --dangerFg 悬停无实现必要）
+   - 链路状态：通
+   - 维测：无测试（OS 行为）
+   - 问题：规格条件分支成立即合规；Linux 下 OS 装饰的关闭按钮悬停样式由系统主题决定
+- **UI-107 TitleBar 整栏拖拽移动窗口（data-tauri-drag-region）** — ✅完整(95%) 
+   - 链路：TitleBar.tsx:147 根 div data-tauri-drag-region + :16 userSelect: 'none'（整栏拖拽移动窗口；双击最大化由 OS 原生处理）
+   - 链路状态：通
+   - 维测：无专门测试（Tauri 原生行为）
+   - 问题：backendIndicator/settingsBtn 等子元素无 data-tauri-drag-region 阻止，仍可正常点击（Tauri 对交互元素自动豁免）
+- **UI-108 双击 TitleBar 空白切换窗口最大化/还原** — ✅完整(90%) 
+   - 链路：TitleBar.tsx:147 data-tauri-drag-region 标记整栏拖拽区 → tauri.conf.json:13 windows 未设 decorations（默认 true，OS 原生装饰）→ 双击最大化/还原由 OS 原生处理
+   - 链路状态：通
+   - 维测：无专门测试；00-smoke.spec.ts:14-15 仅断言 titlebar 可见
+   - 问题：双击行为完全依赖 OS 原生（decorations:true 默认值），React 层无自定义双击处理，属规格预期；tauri.conf.json:13 未显式声明 decorations 字段
+- **UI-109 插件加载状态指示器（loading/ready/error 小圆点）** — ❌未实现(0%) 🔗断
+   - 链路：无链路：全仓无 pluginStatus（rg 无结果）；usePluginStore.ts:82 有 isLoading 状态但无任何 UI 消费（TitleBar.tsx:130-187 仅后端 backendStatus 指示器）
+   - 链路状态：断(事件→UI:插件状态无 UI 消费)
+   - 维测：无测试
+   - 问题：TitleBar.tsx:166-175 只有后端连接指示器；usePluginStore.isLoading 为死状态（仅 stores.test.tsx:1124-1138 断言其 setter）
+
+### StatusBar（11 条：完整4 部分7 降级0 桩0 未实现0）
+
+- **UI-201 StatusBar 三段式布局（左 flex:1 / 中居中 / 右右对齐）** — ✅完整(95%) 
+   - 链路：StatusBar.tsx:105-155 三段结构（left flex:1 / center / right）→ 高度 36px（:9）→ 左段后端+文件统计、中段模式+状态、右段资源+图像信息
+   - 链路状态：通
+   - 维测：01-app.spec.ts:10-15 statusBar/statusMode/fileCount 可见断言；gui-v2.spec.ts:70-74
+   - 问题：中段未显式绝对居中（依赖 left flex:1 撑开），视觉等效；额外实现 batch 模式右段 queued 数（非设计内容）
+- **UI-202 后端连接指示器（Backend Ready/Connecting…/Offline 三态）** — 🟡部分(70%) 
+   - 链路：App.tsx:206-212 5s pingBackend → useAppStore.ts:242-249 设置 backendStatus → StatusBar.tsx:107-112 三态圆点+文字（绿 Backend Ready/黄 Connecting…/红 Offline）
+   - 链路状态：通（connecting 态不可达）
+   - 维测：gui-v2.spec.ts:72 'Backend Ready' 断言；01-app.spec.ts:42 backendStatus 可见
+   - 问题：connecting 态为死分支：useAppStore.ts 中 backendStatus 仅被写入 'disconnected'（:107 初始）与 ping 后的 'connected'/'disconnected'（:245-247），'connecting' 从未被 set——黄态永不出现（降级）
+- **UI-203 文件总数显示（"12 images" 始终显示）** — ✅完整(100%) 
+   - 链路：useAppStore.files（loadFiles → filesApi.list → files_list 命令）→ StatusBar.tsx:114 '{files.length} images' 无条件渲染
+   - 链路状态：通
+   - 维测：01-app.spec.ts:15,43 '0 images'；02-file-filmstrip.spec.ts:18 '1 images'
+- **UI-204 选中数显示（"3 selected"，选中>0 时显示）** — ✅完整(100%) 
+   - 链路：ImageCard 点击 → selectFile（useAppStore.ts:159-205）→ selectedFileIds.size>0 → StatusBar.tsx:115-120 显示 '{n} selected'
+   - 链路状态：通
+   - 维测：02-file-filmstrip.spec.ts:79 '2 selected'；cycle-3-library.spec.ts:38
+- **UI-205 队列数显示（"6 files in queue"，Batch 模式显示）** — 🟡部分(55%) 
+   - 链路：BatchView 5s 轮询 loadStatus → useBatchStore.ts:74 s.queue=status.items → StatusBar.tsx:149-154 batch 模式右段显示 '{n} queued'
+   - 链路状态：通（契约差异）
+   - 维测：无测试（无 status-batch-queue 断言）
+   - 问题：两处与规格不符：①位置——设计在左段，实现在右段（StatusBar.tsx:149-154）；②格式——设计 '6 files in queue'，实现 '{n} queued'
+- **UI-206 模式标签（Develop 蓝 / Library 绿 / Batch 黄）** — ✅完整(100%) 
+   - 链路：StatusBar.tsx:57-62 MODE_TAGS（Develop 蓝/Library 绿/Batch 黄 + 各 12% 透明背景）→ :124 渲染 status-mode 标签 → mode 来自 useAppStore.setMode
+   - 链路状态：通
+   - 维测：01-app.spec.ts:11,22,26,30 三模式标签断言；gui-v2.spec.ts:11-19
+- **UI-207 处理状态文字（Idle/Browsing/Processing/Completed/Error）** — 🟡部分(70%) 
+   - 链路：usePipelineStore.pipelineState（:39 定义 idle/computing/done/error）→ StatusBar.tsx:64-69 STATUS_LABELS 映射 → :127-129 渲染
+   - 链路状态：通（状态集差异）
+   - 维测：无测试（selectors.ts:22 有 pipelineStatus 选择器但 specs 无断言）
+   - 问题：①缺 Browsing 状态——pipelineState 仅 4 态（usePipelineStore.ts:39），设计 5 态；②Completed 颜色不符——:127 中 done 落入 neutralFg4 灰（设计为 successFg 绿）
+- **UI-208 RAM 使用显示（"RAM 1.2/8 GB"，>80% 黄 / >95% 红）** — 🟡部分(70%) 
+   - 链路：App.tsx:119 loadSystemInfo（仅启动一次）→ systemApi.info → system_info 命令（system.rs:66-73 真实 process_mb/total_mb/used_mb）→ StatusBar.tsx:102,133 渲染 'RAM 1.2 / 8 GB'
+   - 链路状态：通（阈值变色缺失）
+   - 维测：无测试
+   - 问题：①>80% 黄 / >95% 红阈值变色未实现——ramText 恒 neutralFg2（StatusBar.tsx:52-54,133）；②loadSystemInfo 仅启动调用一次（App.tsx:119），RAM 不随 5s 健康轮询更新，长时间运行显示过期快照
+- **UI-209 缩放比显示（Develop 预览缩放 66% / Batch 进度%）** — 🟡部分(70%) 
+   - 链路：PreviewView.tsx:159 dispatch imgcore:preview-zoom → StatusBar.tsx:90-92 监听 → :141-146 显示 '{zoom}%'（Develop 模式）
+   - 链路状态：通（Batch 进度缺失）
+   - 维测：02-file-filmstrip.spec.ts:45-63 测 zoom 控件（预览徽标 125%/100%），status-zoom 无直接断言
+   - 问题：Batch 进度% 未实现——Batch 模式右段显示的是 queued 数（StatusBar.tsx:149-154）而非处理进度；Develop 缩放链路真实
+- **UI-210 色彩空间显示（sRGB / Display P3）** — 🟡部分(65%) 
+   - 链路：files_list 后端（files.rs:326-327,388-389 ImageInfoResponse.bit_depth/color_space 来自 exif read_image_info）→ useAppStore.files → StatusBar.tsx:96,138 显示 color_space（无数据显示 —）
+   - 链路状态：通（Library 缺失）
+   - 维测：无测试
+   - 问题：仅 Develop 模式显示（StatusBar.tsx:134 条件 mode==='develop'），设计要求 Develop/Library 双模式显示，Library 模式下右段为空
+- **UI-211 位深显示（32-bit / 16-bit）** — 🟡部分(65%) 
+   - 链路：同 UI-210：files.rs:388-389 返回 bit_depth → StatusBar.tsx:97,140 显示 '{bit_depth}-bit'
+   - 链路状态：通（Library 缺失）
+   - 维测：无测试
+   - 问题：仅 Develop 模式显示（StatusBar.tsx:134），Library 模式缺失（设计要求 Develop/Library）
+
+### Filmstrip（29 条：完整20 部分7 降级0 桩0 未实现2）
+
+- **UI-301 Filmstrip 面板（默认 272px，可调 180-400px，折叠态 12px 窄条）** — 🟡部分(75%) 
+   - 链路：LibraryView.tsx:26-36 ResizablePanel defaultSize=272 min=180 max=400 storageKey=filmstrip-width → ResizablePanel.tsx:94-104 拖拽调宽、:115-133 折叠 12px 窄条+≡图标（Library 模式达标）；Develop 走 EditLayout.tsx:61,75 默认 240、clamp 160-480、无折叠
+   - 链路状态：通（Develop 模式契约差异）
+   - 维测：frontend/__tests__/App.test.tsx:255 折叠 ResizablePanel 形态；无 e2e
+   - 问题：EditLayout.tsx:61,75 默认宽 240（规格 272）、范围 160-480（规格 180-400）且无折叠态——规格仅 Library 模式完整满足，Develop 模式降级
+- **UI-302 SidebarHeader（LIBRARY 标题 + "12 images" 计数）** — ❌未实现(0%) 🔗断
+   - 链路：SidebarHeader.tsx:26-36 组件已实现（LIBRARY 标题+计数）但 FilmstripPanel.tsx:24-30 未引用，全仓无使用点（rg 确认仅自身定义）
+   - 链路状态：断(UI→UI:组件未接入)
+   - 维测：无测试
+   - 问题：孤立组件：FilmstripPanel 渲染顺序为 Toolbar/FilterBar/SortBar/GroupChips/MultiSelectBar/ImageList，无标题头——LIBRARY 标题与计数实际未显示在任何视图
+- **UI-303 Import 按钮（主色，导入照片）** — ✅完整(100%) 
+   - 链路：FilmstripToolbar.tsx:94-96 btn--p 主色 Import → :62-79 handleImport → filesApi.openDialog（api/files.ts:52-53）→ files_open_dialog 命令（files.rs:614-653 系统对话框+入库+save 持久化）→ loadFiles 刷新
+   - 链路状态：通
+   - 维测：02-file-filmstrip.spec.ts:14-19（经 importFiles action 验证入库与计数）
+- **UI-304 Clear 按钮（清除文件列表）** — ✅完整(90%) 
+   - 链路：FilmstripToolbar.tsx:97-99 btn--s 透明 Clear → :81-85 removeFilesById（useAppStore.ts:138-157）→ filesApi.remove → files_remove 命令
+   - 链路状态：通
+   - 维测：02-file-filmstrip.spec.ts 用 clearLibrary action 清库（无 Clear 按钮直接断言）
+   - 问题：语义差异：规格'清除当前文件列表'，实现为清除选中文件（无选中时按钮 disabled，FilmstripToolbar.tsx:97）——链路真实但覆盖面窄
+- **UI-305 Sort 按钮（排序下拉，名称/日期/大小 + 升降序）** — ✅完整(90%) 
+   - 链路：FilmstripToolbar.tsx:101-103 'Sort ▾'（spacer 右对齐）→ :87-90 setSort 切换 asc/desc；字段选择由独立 SortBar.tsx:41-58（Name/Date/Size/Type Select+方向按钮）→ useFilmstripStore.setSortMode/toggleSortDirection → ImageList.tsx:107-123 排序
+   - 链路状态：通
+   - 维测：无直接测试
+   - 问题：实现方式差异：规格为工具栏单一下拉（name/date/size），实际拆为 Toolbar 方向切换按钮 + 独立 SortBar 行（多了 Type 排序项，ImageList.tsx:115-120）——功能等效且更完整
+- **UI-306 搜索框（实时过滤，300ms debounce）** — ✅完整(100%) 
+   - 链路：FilterBar.tsx:60-65 300ms setTimeout 防抖 → setFilter → ImageList.tsx:91-94 按路径 includes 过滤 → 虚拟滚动窗口重渲染
+   - 链路状态：通
+   - 维测：02-file-filmstrip.spec.ts:31-43 搜索过滤/无匹配空结果断言
+   - 问题：placeholder 为 'Filter images...'（规格 'Search...'），语义等效
+- **UI-307 类型过滤下拉（All / Raw / JPEG / Other）** — 🟡部分(60%) 
+   - 链路：FilterBar.tsx:77-86 80px select → setFilterType → ImageList.tsx:97-104 扩展名匹配（raw 集合 arw/cr2/cr3/nef/raf/dng/orf；image 集合 jpg/png/...）
+   - 链路状态：通（选项集差异）
+   - 维测：无测试
+   - 问题：规格 All/Raw/JPEG/Other 四档，实现仅 All/Image/RAW 三档（FilterBar.tsx:83-85；filterType 类型 'all'|'image'|'raw'，useFilmstripStore.ts:50）——缺 JPEG 与 Other 档
+- **UI-308 MultiSelectBar（多选计数 + Group/Batch 批量操作按钮）** — ✅完整(100%) 
+   - 链路：selectedFileIds.size>0 → MultiSelectBar.tsx:36-61 浅黄 rgba(213,153,0,0.06) 背景 + '{n} images selected' + Group（createGroup/addFilesToGroup）与 Batch（useAppStore.sendToBatch → startBatchV2）按钮
+   - 链路状态：通
+   - 维测：02-file-filmstrip.spec.ts:78-79 multiSelectBar 可见+'2 selected'；cycle-3-library.spec.ts:38
+- **UI-309 ImageList 虚拟滚动缩略图列表** — ✅完整(90%) 
+   - 链路：ImageList.tsx:188-192,250-268 自定义虚拟滚动（totalHeight + translateY(startOffset) + 可见窗口 slice）→ onScroll:194-198 更新 scrollTop → :129-146 可见区缩略图按需加载
+   - 链路状态：通
+   - 维测：无直接测试
+   - 问题：规格指定 react-window，实现为手写窗口渲染（ITEM_HEIGHT=52 定高），功能等效；OVERSCAN=5 窗口预载
+- **UI-310 ImageCard 缩略图卡片（52×36 缩略图 + 文件名 + 元数据 + 文件大小）** — ✅完整(100%) 
+   - 链路：ImageCard.tsx:223-252：52×36 缩略图（useFilmstripStore.thumbnailEntries → filesApi.thumbnails → files_thumbnails 命令）、:240 单行 ellipsis 文件名、:241-245 分辨率+格式（files_list image_info）、:252 formatFileSize 文件大小
+   - 链路状态：通
+   - 维测：02-file-filmstrip.spec.ts:14-19（image-card 计数）
+   - 问题：元数据未就绪时显示 'Loading...'（:244）而非骨架，属可接受降级
+- **UI-311 ImageCard 选中态（1px 品牌蓝实线边框 + 蓝色背景）** — ✅完整(100%) 
+   - 链路：selected → ImageCard.tsx:209-210 cardSelected（:28-31 border 1px solid brandFg1 + color-mix 6% 蓝背景，等效 rgba(71,158,245,0.06)）
+   - 链路状态：通
+   - 维测：02-file-filmstrip.spec.ts:21-29（选中后预览切换路径）
+   - 问题：背景用 color-mix(in srgb, var(--brandFg1) 6%, transparent) 实现，与规格 rgba(71,158,245,0.06) 等效
+- **UI-312 ImageCard 多选态（蓝色虚线边框 + 左上角选中序号）** — 🟡部分(70%) 
+   - 链路：multiSelected（selectedFileIds 含且非 selectedFileId）→ ImageCard.tsx:211 cardMulti（:32-34 1px dashed brandFg1 虚线边框）
+   - 链路状态：通（序号缺失）
+   - 维测：02-file-filmstrip.spec.ts:65-80（ctrl+单击多选交互）
+   - 问题：左上角选中序号未实现——ImageCard.tsx 无序号渲染逻辑（规格要求左上角序号），仅虚线边框满足
+- **UI-313 ImageCard 悬停态（背景变亮 + 右上角评星按钮）** — ✅完整(100%) 
+   - 链路：onMouseEnter/Leave（ImageCard.tsx:219-220）→ :255-267 右上角 5 星按钮浮现（:76-82 stars 定位）→ handleRating → filesApi.setRating → files_set_rating 命令；hover 背景 :24-26 --neutralBg3
+   - 链路状态：通
+   - 维测：无测试
+- **UI-314 ImageCard 等待态（灰色占位 + 脉冲动画）** — ✅完整(95%) 
+   - 链路：thumbnailEntries 无条目 → ImageCard.tsx:235 Skeleton（Skeleton.tsx:5-8 neutralBg3 灰块 + pulse 1.5s ease-in-out infinite 动画）
+   - 链路状态：通
+   - 维测：无测试
+   - 问题：动画周期 1.5s 与规格 1s 不同，视觉等效
+- **UI-315 文件标签显示（黄色角标，如 "High ISO"）** — ✅完整(100%) 
+   - 链路：files_list 返回 tags（files.rs）→ ImageCard.tsx:247-249 渲染 tags[0]（:95-107 样式 warningFg 色 + 8% 黄色半透明背景角标）
+   - 链路状态：通
+   - 维测：无测试
+   - 问题：仅显示 tags[0]（多标签只取首个），规格示例为单标签，等效
+- **UI-316 ImageCard 覆盖指示点（右下角 8×8，黄实心/紫实心/空心三态）** — 🟡部分(40%) 
+   - 链路：file.has_override → ImageCard.tsx:270-272 渲染 overrideActive（黄色实心 8×8，:118-121）
+   - 链路状态：通（三态仅实现 1 态）
+   - 维测：无测试
+   - 问题：①三态只实现黄色实心 1 态：空心继承圆类 overrideDot（:108-117）与紫色表达式类 overrideExpression（:122-125）均已定义但无渲染路径（:270 条件仅 has_override）；②FileEntry（types/image.ts:18）无表达式/继承状态字段，后端 files.rs 亦无对应数据——数据模型即缺两态
+- **UI-317 GroupChips 分组芯片（色点 + 名称 + 计数，列表底部横排）** — ✅完整(100%) 
+   - 链路：useFilmstripStore.groups（loadGroups → groupsApi.list → groups_list 命令）→ GroupChips.tsx:92-111 芯片（5×5 色点 :33-38 + 名称 + 灰色计数 :39-42 + flex-wrap :9 + 圆角 10px :20 + chip 点击过滤 setActiveGroup）
+   - 链路状态：通
+   - 维测：无测试（有 group-chip-{id} testid 无断言）
+- **UI-318 新建分组按钮 +（创建新分组）** — ✅完整(100%) 
+   - 链路：GroupChips.tsx:112 行尾 + 按钮 → :87-90 handleCreate → useFilmstripStore.createGroup（:203-213）→ groupsApi.create → groups_create 命令
+   - 链路状态：通
+   - 维测：无测试
+   - 问题：新建用浏览器 prompt() 输入组名（GroupChips.tsx:88），非内联输入框，交互体验降级但功能完整
+- **UI-319 EmptyState 空态（"Import images to get started" 引导 + Import 按钮）** — 🟡部分(70%) 
+   - 链路：sortedFiles.length===0 → ImageList.tsx:236-248 空态（📂 图标 :240 + 'Import images to get started' :241 + 提示文字）
+   - 链路状态：通（Import 按钮缺失）
+   - 维测：01-app.spec.ts:13 filmstripListEmpty 可见断言
+   - 问题：规格要求空态含 Import 按钮，实现仅文字提示 'Click Import or drag files here'（ImageList.tsx:242-244），无按钮——用户需去工具栏点 Import
+- **UI-320 加载中骨架屏（灰色脉冲占位块）** — 🟡部分(75%) 
+   - 链路：缩略图未就绪 → ImageCard.tsx:235 Skeleton 灰色脉冲块；backendStatus==='connecting' 且无文件 → ImageList.tsx:200-209 Spinner+'Connecting to backend...'
+   - 链路状态：通（loading 态形态差异）
+   - 维测：无测试
+   - 问题：规格要求扫描目录时也显示灰色脉冲骨架，实现用 Fluent Spinner（ImageList.tsx:204）而非骨架；缩略图读取骨架已满足
+- **UI-321 单击 ImageCard 单张选中** — ✅完整(100%) 
+   - 链路：ImageCard.tsx:143-152 单击 → selectFile（useAppStore.ts:159-205 设置 selectedFileId/selectedFileIds/activeFileId + 后端 files_select 记录 + 清预览重取）→ :209-210 cardSelected 蓝色实线边框
+   - 链路状态：通
+   - 维测：02-file-filmstrip.spec.ts:21-29（selectFile 后 Develop 预览路径）
+- **UI-322 Ctrl+单击 切换多选状态** — ✅完整(100%) 
+   - 链路：ImageCard.tsx:144-145 ctrlKey/metaKey → selectFile(id, true)（useAppStore.ts:162-177 Set 切换并同步 activeFileId）→ MultiSelectBar.tsx:36 选中>0 显示
+   - 链路状态：通
+   - 维测：02-file-filmstrip.spec.ts:65-80（ctrl+click 多选 → multiSelectBar + '2 selected'）
+- **UI-323 Shift+单击 范围选择** — ✅完整(90%) 
+   - 链路：ImageCard.tsx:146-148 (e.shiftKey → selectRange(current,file.id)) → useAppStore.selectRange useAppStore.ts:207-220（按 s.files 顺序取连续区间，同步写 selectedFileId/activeFileId）→ 选中集渲染回 ImageCard.tsx:260-261 (selected/multiSelected)
+   - 链路状态：通
+   - 维测：stores.test.tsx:212 selectRange 单测；e2e 无 shift 测试（02-file-filmstrip.spec.ts 仅 Ctrl 多选）
+   - 问题：范围按未过滤的 s.files 全量列表索引计算，搜索/分组过滤后视觉顺序与选区范围可能不一致；无 e2e 覆盖
+- **UI-324 分组点击过滤该组照片** — ✅完整(90%) 
+   - 链路：GroupChips.tsx:98-100 点击 chip 切换 setActiveGroup(同组→null 取消) → useFilmstripStore.setActiveGroup useFilmstripStore.ts:192 → ImageList.tsx:82-88 按 activeGroupId 的 file_ids 过滤显示；分组数据由 App.tsx:117 loadGroups → groupsApi.list → groups_list groups.rs:27
+   - 链路状态：通
+   - 维测：cycle-3-library.spec.ts:17 T2 分组 chips 可见；imgcore-tui/tests/groups_validation_test.rs
+   - 问题：无 e2e 验证点击过滤/取消过滤行为本身；右键菜单删除分组在 GroupChips.tsx:127-132
+- **UI-325 OS 文件拖入导入（边框高亮 + "Drop to import" 提示）** — ❌未实现(0%) 🔗断
+   - 链路：无——前端全库无 onDrop/dragOver 处理（rg 'Drop to import|onDrop' 仅命中 PipelineEditor 插件拖放与 EmptyState 文案）；无 tauri dragDropEnabled 配置；无 window drop 监听。EmptyState.tsx:56 与 ImageList.tsx:243 的 'Click Import or drag files here' 仅为装饰文案，无对应事件处理
+   - 链路状态：断(UI→事件: 无任何 OS 文件拖放接线)
+   - 维测：无测试
+   - 问题：设计交互表'拖拽文件到 Filmstrip → 导入文件'完全未实现；文案误导用户以为可拖入。main.tsx:34-37 的 __TEST_ADD_FILES 仅 DEV 测试钩子，非真实拖放入口
+- **UI-326 全选与清除选择（selectAll / clearSelection）** — 🟡部分(60%) 
+   - 链路：App.tsx:143-150 Ctrl+A（Library 模式遍历 files 调 selectFile 全选；Develop 模式改选节点）→ useAppStore.selectedFileIds；Escape App.tsx:183-186 → clearSelection 双 store；useFilmstripStore.selectAll/clearSelection useFilmstripStore.ts:95-99 存在但零 UI 调用点，且写的是无消费方的 V1 selectedIds
+   - 链路状态：通(部分可达：全选仅 Library 模式，Develop 模式 Ctrl+A 被节点全选占用，Filmstrip 内无全选按钮)
+   - 维测：stores.test.tsx:255 clearSelection；App.test.tsx 无 Ctrl+A 用例；e2e 无
+   - 问题：selectAll 命名接口为死代码（useFilmstripStore.ts:95-98）；Develop 模式 filmstrip 无法全选文件
+- **UI-327 分组管理（fetchGroups/createGroup/deleteGroup/setActiveGroup）** — ✅完整(90%) 
+   - 链路：App.tsx:117 loadGroups 启动接线 + useAppStore.loadFiles:116 刷新 → groupsApi.list → groups_list groups.rs:27；创建 GroupChips.tsx:87-90/MultiSelectBar Group 按钮 → createGroup useFilmstripStore.ts:203 → groups_create groups.rs:33（名/文件校验+持久化）；删除 GroupChips.tsx:127-132 → removeGroup :227 → groups_remove groups.rs:74；setActiveGroup 纯前端 store 状态 useFilmstripStore.ts:192
+   - 链路状态：通
+   - 维测：cycle-3-library.spec.ts:17；imgcore-tui/tests/groups_validation_test.rs；imgcore-state library_test.rs create_group:93/delete_group:111
+   - 问题：createGroup 只收名称，'名称+文件集合'需两步（createGroup 后 addFilesToGroup）；e2e 未覆盖创建/删除分组流程
+- **UI-328 删除文件（removeFiles）** — ✅完整(90%) 
+   - 链路：FilmstripToolbar.tsx:81-85 Clear 按钮（批量 selectedFileIds）+ ImageCard.tsx:168 右键 Remove → useAppStore.removeFilesById useAppStore.ts:138-157 → filesApi.remove → files_remove files.rs:169（remove_files:153 同步清 active_file_id+缩略图缓存，save() 持久化）
+   - 链路状态：通
+   - 维测：imgcore-tui/tests/files_import_test.rs、command_test.rs；e2e 02-file-filmstrip 无删除用例
+   - 问题：无 e2e 删除用例；Toolbar Clear 与右键菜单两条路径均真实调用后端
+- **UI-329 Filmstrip 折叠/展开按钮（toggleCollapsed）** — ✅完整(85%) 
+   - 链路：App.tsx:56 filmstripCollapsed 提升状态，Ctrl+B App.tsx:138 / Ctrl+\ :177 → DevelopView.tsx:82-88、LibraryView.tsx:32 → ResizablePanel collapsed prop ResizablePanel.tsx:85,115-134（折叠 12px 窄条+≡ 图标，点击展开）；宽度持久化 localStorage :89-92
+   - 链路状态：通
+   - 维测：App.test.tsx:246-259 F07 Ctrl+B 折叠/展开单测
+   - 问题：与设计差异：无头部折叠按钮，仅 Ctrl+B 快捷键与折叠窄条；LibraryView 只支持 filmstrip 折叠（Ctrl+\ 右侧面板仅 Develop 生效，DevelopView.tsx:101-111）
+
+### PluginBrowser（9 条：完整7 部分1 降级1 桩0 未实现0）
+
+- **UI-401 PluginHeader（PLUGINS 标题 + 插件计数）** — ✅完整(85%) 
+   - 链路：PluginBrowser.tsx:29-31 32px header（PLUGINS 10px uppercase + 右对齐 count）→ usePluginStore.filteredPlugins；容器 borderTop 1px neutralStroke1 :10 与 Filmstrip 分割
+   - 链路状态：通
+   - 维测：05-plugin-override.spec.ts:31-32 插件列表计数
+   - 问题：计数显示的是过滤后数量（filteredPlugins.length）而非总数 14；背景 --neutralBg2 未设置（:29-31 无 background，设计要求 header 背景 neutralBg2，实际 header 无背景色）
+- **UI-402 PluginSearch 搜索框（实时过滤，300ms debounce）** — ✅完整(95%) 
+   - 链路：PluginSearch.tsx:26-31 onChange 300ms setTimeout → usePluginStore.setSearch :134-139 → applyFilter :143-157 按 display_name/id 过滤 → PluginBrowser.tsx:38-46 渲染
+   - 链路状态：通
+   - 维测：05-plugin-override.spec.ts:17-29 搜索过滤 e2e
+   - 问题：无
+- **UI-403 PluginList 可滚动插件列表** — ✅完整(95%) 
+   - 链路：PluginBrowser.tsx:32-35 .list（flex:1 + overflow:auto + padding 4px 8px）；4px 滚动条全局样式 theme.css:123-134（::-webkit-scrollbar width 4px + --neutralStroke2）
+   - 链路状态：通
+   - 维测：05-plugin-override.spec.ts:31 列表渲染
+   - 问题：无
+- **UI-404 PluginCard（图标 + 名称 + 类别标签 + 拖拽把手）** — ✅完整(90%) 
+   - 链路：PluginCard.tsx:80-85 图标 20×20 类别色（plugin.color+'22' 背景）→ 名称 :83 → 类别标签 :84 → 拖拽把手 ⠿ :85（opacity 0→1 悬停/选中显示 :42）；布局 cursor:grab :25
+   - 链路状态：通
+   - 维测：05-plugin-override.spec.ts:31-39 卡片文本断言
+   - 问题：无
+- **UI-405 14 个内置插件清单（raw_input/transform/colorspace/lut3d/lens_correct/ai_denoise/exif_rw/gps_set/time_shift/5 个编码器）** — ⚠️降级(50%) ⚠️
+   - 链路：usePluginStore.loadPlugins :93-105 → operatorsApi.list → operators_list operators/mod.rs:21 → all_operators operators_data.rs:30-49 由 imgcore-ops-builtin OpRegistry 派生（registry.rs:27-137 仅注册 10 个 image.* 算子）→ 前端真实渲染后端目录（e2e 断言 10 张卡片）
+   - 链路状态：通（但相对规格降级：设计 14 插件清单不存在）
+   - 维测：05-plugin-override.spec.ts:32 expectCount(pluginCard, 10)；registry.rs:145-173 单测断言 10
+   - 问题：设计规格的 raw_input/transform/colorspace/lut3d/lens_correct/ai_denoise/exif_rw/gps_set/time_shift + 5 编码器（14 个）与实现完全不符：实际为 image.input/output/exposure/tone_curve/levels/white_balance/contrast/crop_rotate_flip/metadata/color_space（10 个）；类别体系也不同（设计 Correct/Enhance/Export vs 实现 Filter/Geometry/Output）；色标为按类别而非按插件（operators_data.rs:63-74 color_for）
+- **UI-406 点击 PluginCard 选中高亮** — ✅完整(95%) 
+   - 链路：PluginCard.tsx:73 onClick → usePluginStore.selectPlugin :132 → selectedPluginId → :72-73 样式（1px #479ef5 边框 + rgba(71,158,245,0.06) 背景）
+   - 链路状态：通
+   - 维测：无专门用例（05 仅覆盖列表/搜索）
+   - 问题：无
+- **UI-407 拖拽 PluginCard 到 DAG 画布创建节点** — ✅完整(95%) 
+   - 链路：PluginCard.tsx:57-66 原生 HTML5 drag（dataTransfer 'application/plugin'，:28 dragging opacity 0.5）→ PipelineEditor.tsx:234-255 onDrop（screenToFlowPosition 定位）→ usePipelineStore.addOpNode :375-385 → pipelineApi.addNode → pipeline_add_node pipeline.rs:380 → 后端创建节点
+   - 链路状态：通
+   - 维测：03-pipeline.spec.ts:15 'drop plugin on DAG canvas creates node' e2e
+   - 问题：同时挂 dnd-kit useDraggable（:51-54）与原生 draggable，双套拖拽体系并存，原生路径生效；拖出画布无显式取消处理（仅 onDragLeave 复位高亮）
+- **UI-408 搜索无结果空态（"No plugins found"）** — ✅完整(95%) 
+   - 链路：PluginBrowser.tsx:44 plugins.length===0 → 'No plugins found' 空态
+   - 链路状态：通
+   - 维测：05-plugin-override.spec.ts:17-29 搜索过滤（含无结果路径）
+   - 问题：无
+- **UI-409 类别过滤（setCategoryFilter）** — 🟡部分(30%) 🔗断
+   - 链路：usePluginStore.ts:75-79 selectedCategory/setSelectedCategory + :143-157 applyFilter 类别过滤（store 层完整）→ categoryDefs 经 loadCategories :107-114 加载（App.tsx:114 接线）→ 但无任何组件调用 setSelectedCategory/渲染类别下拉，PluginBrowser 仅搜索框
+   - 链路状态：断(store→UI: 类别过滤无 UI 入口，且后端 categories 为 Input/Filter/Transform/Geometry/Color/Metadata/Output 七类，与设计 Input/Transform/Color/Correct/Enhance/Metadata/Export 不同)
+   - 维测：无测试
+   - 问题：功能仅存在于 store；operators_categories（mod.rs:35-56）类别集合与设计不符
+
+### DAG Editor（41 条：完整15 部分14 降级1 桩1 未实现10）
+
+- **UI-501 PipelineToolbar 标题（PIPELINE，10px uppercase）** — ✅完整(95%) 
+   - 链路：PipelineToolbar.tsx:16-20 36px 单行工具栏 → :112 'PIPELINE' 10px uppercase 标题 → :113 1px 分隔线分组
+   - 链路状态：通
+   - 维测：03-pipeline.spec.ts:86-87 工具栏按钮可见；App.test.tsx findByText('PIPELINE')
+   - 问题：无
+- **UI-502 Undo 撤销按钮（Ctrl+Z，无历史时禁用）** — 🟡部分(80%) 
+   - 链路：PipelineToolbar.tsx:114-115 Undo 按钮 → usePipelineStore.undo :251-272（undoStack 快照恢复 + pipelineApi.setGraph 同步后端）；Ctrl+Z App.tsx:140；pushUndo 由各 mutating action 前置调用 :242-250（上限 50）
+   - 链路状态：通（功能真实；按钮无禁用态）
+   - 维测：03-pipeline.spec.ts:82-92 undo/redo e2e
+   - 问题：设计要求 canUndo=false 时按钮禁用，但 store 未暴露 canUndo/canRedo，按钮恒可点（空栈时点击无效）；未入栈的 setNodeParams 调用需配合 updateNodeParams 才能撤销（:482-484 注释）
+- **UI-503 Redo 重做按钮（Ctrl+Shift+Z，无历史时禁用）** — 🟡部分(80%) 
+   - 链路：PipelineToolbar.tsx:117-118 Redo 按钮 → usePipelineStore.redo :273-294（redoStack 重放 + setGraph）；Ctrl+Shift+Z App.tsx:141
+   - 链路状态：通（功能真实；无禁用态）
+   - 维测：03-pipeline.spec.ts:82-92 undo/redo e2e
+   - 问题：同 UI-502：canRedo 未暴露，按钮恒可点；pushUndo 时清空 redoStack（:249），redo 仅在 undo 后可用
+- **UI-504 Delete 删除按钮（删除选中节点/边，Delete/Backspace 键）** — 🟡部分(75%) 
+   - 链路：工具栏 Delete PipelineToolbar.tsx:120-127（无选中节点时禁用）→ removeNode；App.tsx:188-198 Delete 键（library 删文件/develop 删节点）；ReactFlow deleteKeyCode='Delete' PipelineEditor.tsx:295 处理选中节点/边删除 → handleNodesChange/handleEdgesChange :174-197 同步 store
+   - 链路状态：通（Backspace 失效）
+   - 维测：03-pipeline.spec.ts:37-44 删除节点 e2e
+   - 问题：deleteKeyCode='Delete' 覆盖了 xyflow 默认 ['Backspace','Delete']，Backspace 键删除不生效（全库无 Backspace 绑定）；设计要求 Delete/Backspace 双键
+- **UI-505 Validate 验证按钮（管线验证，失败变红提示）** — 🟡部分(60%) 🔗断
+   - 链路：PipelineToolbar.tsx:168-170 Validate 按钮 → store.validate usePipelineStore.ts:551-558 → pipelineApi.validate → pipeline_validate pipeline.rs:866-890（validate_pipeline_core :873：节点参数 schema 校验 + 边端口校验，真实后端实现）
+   - 链路状态：断(命令→UI: 校验结果被丢弃，无失败反馈)
+   - 维测：pipeline.rs validate_node_params/validate_edge_ports 单元逻辑（:32-60）；无 e2e
+   - 问题：前端 handleValidate 忽略返回的 ValidationResult——失败时按钮不变红、无 issues 展示；仅有全局 pipelineState==='error' 时工具栏右侧显示 'Error' 文本（PipelineToolbar.tsx:183），与'按钮变红'规格不符
+- **UI-506 Auto Layout 自动布局按钮（Ctrl+L，dagre 引擎）** — ❌未实现(0%) 🔗断
+   - 链路：无——package.json 无 dagre 依赖；工具栏无 Auto Layout 按钮；Ctrl+L App.tsx:158-160 为 console.warn '自动布局尚未实现' TODO 占位
+   - 链路状态：断(UI→实现: 完全无实现)
+   - 维测：无测试
+   - 问题：设计规格 dagre LR 布局（nodesep 50/ranksep 100）无任何代码；快捷键仅打警告日志
+- **UI-507 Zoom+ / Zoom− / Fit 缩放按钮（画布缩放控制）** — ✅完整(95%) 
+   - 链路：PipelineToolbar.tsx:172-180 🔍−/🔍+/⊞ Fit → dispatch imgcore:zoom-* 事件 → PipelineEditor.tsx:158-171 监听 → reactFlowInstance.zoomIn/zoomOut/fitView；缩放范围 minZoom 0.1/maxZoom 4 PipelineEditor.tsx:292-293
+   - 链路状态：通
+   - 维测：02-file-filmstrip.spec.ts:45-57 预览区缩放（非 DAG 工具栏）；无 DAG 缩放 e2e
+   - 问题：无
+- **UI-508 缩放百分比显示（右对齐 "Zoom: 120%"）** — ❌未实现(0%) 🔗断
+   - 链路：无——PipelineToolbar.tsx:41 定义了 zoomLabel 样式但零渲染点；PipelineEditor 无 onMove/onViewportChange/getZoom 取值；工具栏右侧仅 Computing…/Error/Unsaved（:182-192）
+   - 链路状态：断(事件→UI: 无 zoom 状态采集与渲染)
+   - 维测：无测试
+   - 问题：'Zoom: 120%' 显示完全缺失；对比 PreviewView.tsx:342 有实现（Math.round(zoom*100)%），DAG 工具栏未做同样接线
+- **UI-509 画布网格背景（32×32px 细网格线）** — ✅完整(85%) 
+   - 链路：PipelineEditor.tsx:301-303 <Background color='rgba(255,255,255,0.015)' gap={gridSize}/>（showGrid 设置开关 :75,301）；gridSize 来自 settings 默认 20 types/settings.ts:66
+   - 链路状态：通（默认网格尺寸与设计不同）
+   - 维测：无专门 e2e（视觉属性）
+   - 问题：设计为固定 32×32px，实现为设置驱动且默认 20px（types/settings.ts:66 gridSize: 20），可通过设置对话框调整
+- **UI-510 画布滚轮缩放** — ✅完整(95%) 
+   - 链路：ReactFlow 默认 zoomOnScroll=true（xyflow react dist 1298 行）→ 滚轮缩放，minZoom 0.1/maxZoom 4 PipelineEditor.tsx:292-293 限制范围
+   - 链路状态：通
+   - 维测：无专门用例（xyflow 框架默认行为）
+   - 问题：无
+- **UI-511 画布平移（中键/右键拖拽，panOnDrag=[1,2]）** — 🟡部分(70%) 
+   - 链路：ReactFlow 默认 panOnDrag=true（左键+中键平移，xyflow Pane.tsx:1423-1500）→ 中键平移可用；未配置 panOnDrag=[1,2]，右键平移未开启（需 panOnDrag.includes(2)，Pane.tsx:1451）
+   - 链路状态：通(部分：中键可用，右键拖拽未启用)
+   - 维测：无测试
+   - 问题：设计要求 panOnDrag=[1,2]（中键/右键），实现为默认 true（左/中键）——右键平移缺失，左键平移额外可用；且左键拖拽占位导致无框选（见 UI-512）
+- **UI-512 框选多选（拖拽框选 + Ctrl 多选键）** — 🟡部分(60%) 🔗断
+   - 链路：multiSelectionKeyCode='Control' PipelineEditor.tsx:296（Ctrl+单击追加多选，DagNode :29-32 .selected 蓝色边框）；框选缺失——selectionOnDrag 未设置（xyflow Pane.tsx:1478 isSelectionActive 需 selectionOnDrag 或 selectionKey 按下才启动 userSelectionRect），左键拖拽被 panOnDrag=true 占用为平移
+   - 链路状态：断(实现→功能: 拖拽框选未启用，Ctrl 多选可用)
+   - 维测：cycle-3-library.spec.ts:23 T3 多选（文件级）；无节点框选测试
+   - 问题：设计'拖拽框选多节点'未实现；仅 Ctrl+单击多选 + Ctrl+A 全选（App.tsx:143-150 → PipelineEditor.tsx:149-155）
+- **UI-513 拖放创建节点（"Drop to add node" 提示 + 画布高亮）** — ✅完整(90%) 
+   - 链路：PluginCard 拖拽 → PipelineEditor.tsx:257-264 onDragOver（setIsDragOver+dropEffect copy）→ :274-276 画布高亮虚线框+提示文本 → :234-255 onDrop（screenToFlowPosition 释放位置）→ addOpNode → pipeline_add_node pipeline.rs:380；onDragLeave :266-268 取消复位
+   - 链路状态：通
+   - 维测：03-pipeline.spec.ts:15-22 e2e（真实 drop 事件）
+   - 问题：提示文案为 'Drop a plugin here'（:275）而非设计的 'Drop to add node'，语义等效；无独立'拖出画布取消'可视化反馈
+- **UI-514 DagNode 节点（图标点/名称/类型/Badge/状态点，最小宽 136px）** — ✅完整(85%) 
+   - 链路：DagNode.tsx:22 minWidth 136px → :106-117 输入端口 :36-40 图标点（10×10 圆角）→ :42-47 名称 12px/600 → :48-53 类型 9px → :71-80 Badge 右上角 → :126-131 状态点右下角 7×7
+   - 链路状态：通（图标点颜色与设计不同）
+   - 维测：03-pipeline.spec.ts:23-36 选中节点显示参数面板（节点渲染间接覆盖）
+   - 问题：图标点硬编码 var(--brandFg1)（:120），设计要求类别色图标点（与 PluginCard 的 category.color 不一致，DagNode 未接收类别色）
+- **UI-515 节点状态点（绿 ok / 蓝脉冲 computing / 红 err）** — ⚠️降级(40%) 🔗断
+   - 链路：DagNode.tsx:83-88 STATUS_COLORS 三态（done 绿/computing 蓝脉冲 :62-70/error 红）+ :126-131 渲染 → 但 node.state 无任何写入方：usePipelineStore 全文件无 node.state 赋值；后端 preview_updated 事件仅携带 status/image_id/image_url（preview.rs:216,264 emit_preview_updated），无节点级状态；pipeline_status 的 node_states 字段前端类型标注可选且从不消费（types/pipeline.ts:118）
+   - 链路状态：断(实现→事件: 节点状态点无数据源，恒 idle 灰)
+   - 维测：无测试
+   - 问题：三态视觉实现存在但永不可达——所有节点恒显示灰色 idle 点；仅边的 computing 动画（全局 pipelineState==='computing'，PipelineEditor.tsx:100-111）真实驱动
+- **UI-516 节点选中态（品牌蓝边框 + 3px 外发光）** — ✅完整(95%) 
+   - 链路：DagNode.tsx:29-32 '&.selected' 1.5px var(--brandFg1) 边框 + 0 0 0 3px rgba(71,158,245,0.12) 外发光；选中态由 ReactFlow .selected class（onNodeClick → selectNode PipelineEditor.tsx:212-217）驱动
+   - 链路状态：通
+   - 维测：03-pipeline.spec.ts:23 选中节点（间接）
+   - 问题：无
+- **UI-517 节点禁用态（opacity 0.4 灰色显示）** — ✅完整(95%) 
+   - 链路：DagNode.tsx:33 '&.disabled' opacity 0.4 → :101 node.enabled===false 时应用；启用开关 ParameterPanel.tsx:134 → toggleNode → pipeline_toggle_node pipeline.rs:473
+   - 链路状态：通
+   - 维测：无专门 e2e；03-pipeline 参数面板用例间接覆盖
+   - 问题：无
+- **UI-518 端口（输入绿/输出蓝，12×12px，悬停放大 + tooltip，非法连接红色 not-allowed）** — 🟡部分(60%) 
+   - 链路：DagNode.tsx:106-117 输入 Handle（12×12 绿 2px successFg 圆）:139-150 输出 Handle（12×12 蓝 brandFg1）→ 尺寸/颜色符合设计；悬停 scale(1.2)、端口名 tooltip、非法连接红色 not-allowed 光标均未实现（无 CSS :hover 缩放、无 title、无 isValidConnection）
+   - 链路状态：通(部分：端口存在，交互规格缺失)
+   - 维测：03-pipeline.spec.ts:45-81 连线 e2e（端口可连接性间接验证）
+   - 问题：缺悬停放大/tooltip/not-allowed 光标；非法连接失败仅后端报错 toast，前端无红色光标提示
+- **UI-519 DagEdge 连线（SVG bezier 曲线，计算中虚线流动动画）** — ✅完整(90%) 
+   - 链路：DagEdge.tsx:28 getBezierPath 曲线 → :5-23 edgePath（2.5px brandFg1 透明度 0.55 round 线帽）+ computingPath（strokeDasharray '6 3' + strokeDashoffset 0→-9 动画 0.8s 无限）；computing 标志来自 pipelineState==='computing'（PipelineEditor.tsx:100-111 toFlowEdge）
+   - 链路状态：通
+   - 维测：03-pipeline.spec.ts:45 连线创建边 e2e；无计算中动画测试
+   - 问题：计算中动画为粗粒度全局标记（执行期间所有边流动，不区分节点），代码注释已声明（PipelineEditor.tsx:98-99）；执行完成事件（preview_updated ok/error）驱动复位
+- **UI-520 端口拖出连线（connectNodes，连线预览线品牌蓝）** — 🟡部分(70%) 
+   - 链路：PipelineEditor.tsx:199-210 onConnect → usePipelineStore.connectNodes(usePipelineStore.ts:446-468) → api/pipeline.ts:22 pipeline_connect_nodes → commands/pipeline.rs:503 落边+校验
+   - 链路状态：通
+   - 维测：e2e 03-pipeline.spec.ts:45 'connect two nodes creates edge (backend DAG)'；08-errors.spec.ts:70 环检测拒绝
+   - 问题：端口拖出连线创建链路真实可用，但规格的视觉细节未实现：未设置 connectionLineStyle（无 #4a9eff 品牌蓝预览线，走 ReactFlow 默认灰连线）；DagEdge.tsx:34-38 BaseEdge 无 markerEnd、PipelineEditor.tsx:294 defaultEdgeOptions 仅 type——arrowclosed 箭头标记缺失
+- **UI-521 MiniMap 缩略图导航（130×80 右下角，拖拽视口框平移/点击跳转）** — ✅完整(95%) 
+   - 链路：PipelineEditor.tsx:305-311 MiniMap(style width130 height80 bottom12 right12, pannable, zoomable) → ReactFlow 内置视口框拖拽/点击跳转
+   - 链路状态：通
+   - 维测：无测试（e2e 与单测均未覆盖 MiniMap）
+   - 问题：nodeColor 固定 '#333'（设计为 --neutralBg4 并可反映节点状态），未按节点状态着色；视口框拖拽/点击跳转为 ReactFlow 内置行为，等效
+- **UI-522 右键菜单（Rename/Copy/Duplicate/Validate/Disable/Delete）** — ❌未实现(0%) 🔗断
+   - 链路：无实现——shared/ContextMenu.tsx 组件存在但仅被 ImageCard.tsx:276/GroupChips.tsx:101 使用，pipeline 组件无 onNodeContextMenu/onEdgeContextMenu
+   - 链路状态：断(UI→无入口：DAG 右键菜单完全缺失)
+   - 维测：无测试
+   - 问题：Rename/Copy/Duplicate/Validate/Disable/Delete 右键菜单在 DAG Editor 中无任何实现；其中部分能力（Delete/Validate/Duplicate）分散在工具栏与快捷键，Rename/Disable 无菜单入口
+- **UI-523 节点重命名（Rename 菜单项）** — ❌未实现(15%) 🔗断
+   - 链路：usePipelineStore.renameNodeV2(usePipelineStore.ts:387-403) → api/pipeline.ts:26 pipeline_rename_node → commands/pipeline.rs:445 后端真实实现——但全前端无组件调用 renameNodeV2
+   - 链路状态：断(UI→store：renameNodeV2 零调用点)
+   - 维测：无测试
+   - 问题：store action 与后端命令完备，但无任何 UI 入口（无右键菜单、无双击重命名、无内联编辑），功能不可达
+- **UI-524 复制节点（Copy + Ctrl+D 快捷键）** — 🟡部分(60%) 
+   - 链路：Ctrl+D：App.tsx:152-156 → duplicateNode(usePipelineStore.ts:415-425) → pipeline_duplicate_node(pipeline.rs:706) 真实复制+持久化；Copy 按钮：PipelineToolbar.tsx:68-70 → copyNode(usePipelineStore.ts:405-413) → pipeline_copy_node(pipeline.rs:682) 返回 CopiedNodeData 存入 clipboard
+   - 链路状态：通
+   - 维测：无直接测试（Ctrl+D/复制无 e2e）
+   - 问题：Copy 复制内容仅存入 s.clipboard（usePipelineStore.ts:408），全库无任何粘贴（paste）消费点；右键菜单 Copy 项缺失。Ctrl+D 实际执行的是 duplicate 语义而非 copy+粘贴
+- **UI-525 Duplicate 复制并粘贴** — 🟡部分(70%) 
+   - 链路：PipelineToolbar.tsx:72-74 Duplicate 按钮 → duplicateNode → pipeline_duplicate_node(pipeline.rs:706) 后端创建新节点+save；Ctrl+D 同路径
+   - 链路状态：通
+   - 维测：无测试（e2e 未覆盖 duplicate）
+   - 问题：复制粘贴能力真实（后端落库），但规格入口'右键菜单 Duplicate'缺失——功能经工具栏/快捷键可达，判定 partial
+- **UI-526 节点启用/禁用开关（右键菜单 Disable + 节点内 BoolWidget）** — 🟡部分(60%) 
+   - 链路：ParameterPanel.tsx:129-136 PluginHeader onToggleEnabled → toggleNode(usePipelineStore.ts:427-444) → pipeline_toggle_node(pipeline.rs:473) 后端更新 enabled+save → DagNode.tsx:101 disabled 样式 opacity 0.4
+   - 链路状态：通
+   - 维测：stores.test.tsx:645 'toggleNode calls API and updates local enabled state'
+   - 问题：启用开关在 ParameterPanel 头部而非'节点头部 BoolWidget'；DagNode 无内嵌开关；右键菜单 Disable 缺失。设计要求'禁用后触发管线重算'——toggleNode 仅 markDirty（置 Unsaved 指示），不触发 previewApi.request，无自动重算
+- **UI-527 空画布占位（"Drag plugins here" / "Add nodes by dragging plugins here" + 虚线边框）** — ❌未实现(0%) 🔗断
+   - 链路：无实现——PipelineEditor.tsx 仅拖拽中显示 dropHint 'Drop a plugin here'(274-276)，无节点时画布空白；EmptyState.tsx 组件未被 pipeline 使用（仅 BatchQueue.tsx:57）
+   - 链路状态：断(事件→UI：空画布占位缺失)
+   - 维测：无测试（01-app.spec.ts:8 只断言胶片条/预览空态）
+   - 问题：设计'Drag plugins here'+虚线边框引导完全缺失
+- **UI-528 循环连接检测（toast "Connection would create a cycle"）** — ✅完整(90%) 
+   - 链路：ReactFlow onConnect → connectNodes → pipeline_connect_nodes 内 would_create_cycle(pipeline.rs:551-556, persistence.rs:69) 拒绝 → ApiClient invoke 失败 client.ts:75 dispatch imgcore:api-error → Toast.tsx:118-131 弹错误 toast，边不落画布
+   - 链路状态：通
+   - 维测：e2e 08-errors.spec.ts:70 三节点 a→b、b→c 成功 c→a rejected，react-flow__edge 计数=2，invoke_error 出现
+   - 问题：toast 文案为后端 message 'edge x -> y would create a cycle'（标题 'Command failed: pipeline_connect_nodes'），非规格字符串 'Connection would create a cycle'；无前端预检，仅后端拒绝路径
+- **UI-529 孤立节点提示（无输入警告图标 / 无输出信息图标）** — ❌未实现(0%) 🔗断
+   - 链路：无实现——DagNode.tsx 无输入/输出孤立状态检测与警告/信息图标
+   - 链路状态：断(实现→UI：孤立节点提示缺失)
+   - 维测：无测试
+   - 问题：完全缺失
+- **UI-530 删除节点时自动移除关联边** — ✅完整(95%) 
+   - 链路：删除键/工具栏 → removeNode(usePipelineStore.ts:202-210) 内 edges.filter(e.source!==id && e.target!==id) 一并移除关联边；ReactFlow 内删除经 handleNodesChange 同步(store:174-184)
+   - 链路状态：通
+   - 维测：e2e 03-pipeline.spec.ts:37 'delete node removes it from canvas'
+   - 问题：无
+- **UI-531 Ctrl+A 全选所有节点** — ✅完整(85%) 
+   - 链路：App.tsx:143-150 Ctrl+A（develop 模式）dispatch 'imgcore:select-all-nodes' → PipelineEditor.tsx:149-155 监听后全节点 selected=true
+   - 链路状态：通
+   - 维测：无测试（Ctrl+A 无 e2e/单测）
+   - 问题：全选仅设 ReactFlow 节点 selected 标志，store 的 selectedNodeId 仍为单值——全选后参数面板无联动、多选删除（RemoveNode 仅删 selectedNodeId）无效
+- **UI-532 Tab/Shift+Tab 节点间焦点移动** — ❌未实现(0%) 🔗断
+   - 链路：无实现——useKeyboard 注册表(App.tsx:133-202)无 Tab 处理，ReactFlow 无内置节点焦点移动
+   - 链路状态：断(事件→UI：Tab 导航缺失)
+   - 维测：无测试
+   - 问题：完全缺失
+- **UI-533 Ctrl+S 保存管线到预设** — 🟡部分(50%) 
+   - 链路：App.tsx:139 Ctrl+S → saveGraph(usePipelineStore.ts:321-341) → pipeline_set_graph 保存活动管线（非预设）；预设另经工具栏 💾 Preset → savePipelineAs(pipeline_save)
+   - 链路状态：通
+   - 维测：无测试（Ctrl+S 保存无 e2e 覆盖）
+   - 问题：规格为'保存管线到预设'，实现为保存当前活动管线；保存为预设需手动点 Preset 按钮+prompt 输入名称
+- **UI-534 Ctrl+O 从预设加载管线** — 🧩桩(30%) 🔗断
+   - 链路：App.tsx:162-164 Ctrl+O 仅 console.warn '[Keyboard] Ctrl+O 加载预设尚未接线'（占位）；等效入口：工具栏 📂 Load → prompt 输入 ID → loadPipeline(usePipelineStore.ts:358-373) → pipeline_load
+   - 链路状态：断(事件→UI：Ctrl+O 为 stub；替代入口可用)
+   - 维测：无测试（10-backend-real.spec.ts:300 CP10 覆盖预设保存/列表，未覆盖加载 UI）
+   - 问题：快捷键本身是显式 TODO 占位；加载预设无选择列表 UI，仅 prompt 输入预设 ID
+- **UI-535 导出管线 JSON / 导入管线 JSON（工具栏）** — ❌未实现(0%) 🔗断
+   - 链路：无实现——PipelineToolbar.tsx 无导出/导入按钮；后端 pipeline.rs/presets.rs 均无 pipeline_export/pipeline_import 命令
+   - 链路状态：断(UI→无命令：导出/导入 JSON 完全缺失)
+   - 维测：无测试
+   - 问题：完全缺失
+- **UI-536 PipelineStatus 底部状态文字（"3 nodes, 2 edges | Exec: 45ms"）** — ❌未实现(10%) 🔗断
+   - 链路：后端 pipeline_status(pipeline.rs:997) 返回 node_count/edge_count/execution_time_ms——前端 getStatus(usePipelineStore.ts:560-567) 无任何 UI 消费，无底部状态文字
+   - 链路状态：断(命令→UI：status 数据无人渲染)
+   - 维测：stores.test.tsx:827 仅单测透传形状，无 UI 断言
+   - 问题：'3 nodes, 2 edges | Exec: 45ms' 底部状态条缺失；执行耗时也未在 UI 任何位置展示
+- **UI-537 节点拖拽移动（吸附 10px 网格，批量移动结束才记录撤销快照）** — ✅完整(85%) 
+   - 链路：ReactFlow snapToGrid/snapGrid(PipelineEditor.tsx:298-299，来自 settings) → onNodeDragStop → moveNode(usePipelineStore.ts:581-590) 拖拽结束 pushUndo 一次 → 批量移动单快照
+   - 链路状态：通
+   - 维测：stores.test.tsx:507 moveNode 单测
+   - 问题：吸附网格来自设置默认 gridSize=20(types/settings.ts:66)，设计为 10px——默认值不符但可通过设置调整；拖拽结束才记录撤销快照符合'批量移动记录一次'要求
+- **UI-538 节点状态 dirty（参数已修改待计算，黄色边框）** — ❌未实现(0%) 🔗断
+   - 链路：无实现——DagNode.tsx:83-88 STATUS_COLORS 仅 idle/computing/done/error，无 dirty 状态与黄色边框
+   - 链路状态：断(实现→UI：dirty 节点状态缺失)
+   - 维测：无测试
+   - 问题：参数修改后仅工具栏 ● Unsaved 管线级指示（PipelineToolbar.tsx:184-192），节点级 dirty 黄框缺失
+- **UI-539 节点错误 tooltip（显示错误信息）** — 🟡部分(30%) 🔗断
+   - 链路：DagNode.tsx:126-131 状态点按 node.state.status 着色（error→dangerFg 红点）——但 PipelineNode.state 前端无任何写入点（pipeline_status 的 node_states 后端从不返回，stores.test.tsx:829 注释证实）
+   - 链路状态：断(实现→UI：节点状态数据源为空，状态点恒 idle)
+   - 维测：无测试
+   - 问题：红框、悬停错误 tooltip 均缺失；且 node.state 从未被后端数据填充，错误状态点实际不可达
+- **UI-540 节点点击 → 右侧参数面板联动** — 🟡部分(80%) 
+   - 链路：PipelineEditor.tsx:212-217 onNodeClick → selectNode → ParameterPanel.tsx:97-153 渲染选中节点 schema 参数（ControlPanel）
+   - 链路状态：通
+   - 维测：e2e 03-pipeline.spec.ts:23 'select node shows parameter panel'；04-params.spec.ts:35 无选中空态
+   - 问题：多选时 store 仅存单值 selectedNodeId，面板直接渲染第一个选中节点——'多选清空面板显示占位'未实现（ReactFlow 框选/多选只是视觉选中）
+- **UI-541 撤消历史 50 步（zundo temporal，throttle 100ms 合并批量操作）** — ✅完整(85%) 
+   - 链路：手动 undoStack：pushUndo(usePipelineStore.ts:242-250) 变更前入栈，limit 50 + JSON 去重守卫，快照仅 nodes/edges 两字段；undo/redo 重放后同步 pipeline_set_graph(store:264-268)
+   - 链路状态：通
+   - 维测：e2e 03-pipeline.spec.ts:82 undo/redo 真实行为；stores.test.tsx 多组 undo 单测
+   - 问题：未用 zundo temporal、无 100ms throttle——以'变更前 pushUndo + 拖拽结束单快照 + 相邻快照去重'实现批量合并，功能等效；50 步上限与结构-only 追踪符合规格
+
+### Preview Canvas（14 条：完整6 部分5 降级2 桩0 未实现1）
+
+- **UI-601 Preview 顶部栏（PREVIEW 标题 + 文件信息 + 缩放 + 对比 + 全屏，36px 一体化）** — 🟡部分(55%) 
+   - 链路：PreviewView.tsx:312-343 单行 Toolbar（minHeight var(--toolbar-height)=36px，theme.css:96）：缩放按钮+Slider+百分比+B/A 切换图标+全屏图标
+   - 链路状态：通
+   - 维测：e2e 07-results.spec.ts:19、02-file-filmstrip.spec.ts:45 覆盖工具栏元素
+   - 问题：一体化单行存在，但缺 PREVIEW 标题段、缺文件信息段；对比为单个图标按钮而非 [Original][After] 按钮组——设计三段式结构只实现了一半
+- **UI-602 文件信息显示（文件名 | 分辨率 | 规格 | EXIF 摘要）** — ❌未实现(10%) 🔗断
+   - 链路：无实现——PreviewView 顶部栏无文件名/分辨率/EXIF；ExifView.tsx/InfoPanel.tsx 属 Library 右侧面板（LibraryView.tsx:39）
+   - 链路状态：断(实现→UI：预览栏文件信息缺失)
+   - 维测：InfoPanel.test.tsx 仅覆盖 Library 面板
+   - 问题：文件名|分辨率|规格|EXIF 摘要未在预览顶部栏展示（Library 信息面板有等价内容但位置不同）
+- **UI-603 缩放 −/+ 按钮（逐级步进 ~10%）** — ⚠️降级(70%) ⚠️
+   - 链路：PreviewView.tsx:169-177 handleZoomIn/Out ×1.25（±25% 步进）+ Slider 10-400（334-341）
+   - 链路状态：通
+   - 维测：e2e 02-file-filmstrip.spec.ts:45-57 断言 zoom-in 后显示 125%、zoom-out 回 100%
+   - 问题：按钮步进 25% 而非规格 ~10%（e2e 断言 125% 固化该行为）；另有 Slider 提供连续缩放补偿
+- **UI-604 缩放百分比显示（如 66%）** — ✅完整(95%) 
+   - 链路：PreviewView.tsx:342 zoomLabel Text（Math.round(zoom*100)%）+ 画布右下 badge(375-377)，setZoom 实时驱动
+   - 链路状态：通
+   - 维测：e2e 02-file-filmstrip.spec.ts:45-57 断言 125%/100% 文本
+   - 问题：无
+- **UI-605 Original/After 对比按钮组切换（非拖拽分割）** — ⚠️降级(60%) ⚠️
+   - 链路：PreviewView.tsx:318-324 beforeAfterToggle 图标按钮 → showBeforeAfter 分栏模式：Before 原图 + After 渲染图同时显示(353-371)
+   - 链路状态：通
+   - 维测：e2e 07-results.spec.ts:19 断言分栏 'Before'+'After' 出现/消失
+   - 问题：设计明确'按钮组切换（非拖拽分割）'显示其一，实现为单图标按钮切换分割视图同时显示两图——交互与规格不同；激活态为 primary appearance 非'品牌蓝背景白字'按钮组
+- **UI-606 全屏预览按钮 ⛶（Esc 退出）** — ✅完整(90%) 
+   - 链路：PreviewView.tsx:228-238 handleFullscreen requestFullscreen/exitFullscreen → 163-167 fullscreenchange 同步 UI，Esc 由浏览器 Fullscreen API 处理
+   - 链路状态：通
+   - 维测：无测试（全屏无法在 WebDriver 断言）
+   - 问题：无
+- **UI-607 画布棋盘背景 + 图像自适应居中显示** — 🟡部分(40%) 
+   - 链路：canvas backgroundColor: colorNeutralBackground3 纯色(PreviewView.tsx:53)；图像 img 无阴影/圆角（PreviewImage.tsx:88-95）
+   - 链路状态：通(有画布无棋盘)
+   - 维测：无测试
+   - 问题：20px 方格棋盘背景未实现；图像自适应居中存在但无 0 2px 12px 阴影与圆角
+- **UI-608 滚轮以光标为中心缩放** — ✅完整(95%) 
+   - 链路：PreviewView.tsx:184-199 handleWheel：光标相对中心偏移 cx/cy + 旧平移按比例补偿 → 光标锚点缩放
+   - 链路状态：通
+   - 维测：无测试
+   - 问题：无
+- **UI-609 中键拖拽平移（缩放 > 100% 时可用）** — 🟡部分(70%) 
+   - 链路：PreviewView.tsx:202-209 handleMouseDown(e.button===1) → 211-226 mousemove/mouseup 平移 pan
+   - 链路状态：通
+   - 维测：无测试
+   - 问题：规格'仅缩放>100% 时可平移'的守卫未实现——任意缩放级别（含 fit/100% 以下）都可中键拖拽
+- **UI-610 空态（"Select an image to preview" 居中引导）** — ✅完整(95%) 
+   - 链路：PreviewView.tsx:289-308 无 activeFileId 分支：'Select an image to preview' 居中（testid preview-empty）
+   - 链路状态：通
+   - 维测：e2e 01-app.spec.ts:8 断言 preview-empty 可见
+   - 问题：无
+- **UI-611 加载中脉冲动画** — 🟡部分(40%) 
+   - 链路：PreviewImage.tsx:63-70 state==='loading' 渲染 CSS spinner + 'Computing preview...'；previewState 派生自 pipelineState==='computing'(PreviewView.tsx:260-272)
+   - 链路状态：通(部分)
+   - 维测：无测试（10-backend-real FP3 验证真实渲染但未断言加载态）
+   - 问题：规格'脉冲动画'实现为 spinner，且切换图像时（selectFile→clearPreview，useAppStore.ts:193-206）previewState 走 idle 分支渲染空白——'切换图像'场景无任何加载指示，仅管线执行中显示
+- **UI-612 加载失败态（"Failed to load" + 重试按钮）** — 🟡部分(40%) 
+   - 链路：PreviewImage.tsx:72-78 state==='error' 渲染 'Preview failed'（testid preview-error）
+   - 链路状态：通(部分)
+   - 维测：无测试（e2e 无损坏图像用例）
+   - 问题：文案为 'Preview failed' 而非 'Failed to load'；重试按钮缺失；且 error 态仅由 pipelineState==='error' 驱动，图像加载失败（img onerror）不进入该态
+- **UI-613 ←/→ 快捷键切换上一张/下一张图像** — ✅完整(90%) 
+   - 链路：PreviewView.tsx:241-257 预览悬停时监听 ArrowLeft/Right → useAppStore.selectFile 循环切换（idx±1 mod files.length）
+   - 链路状态：通
+   - 维测：无测试（方向键切换无 e2e/单测）
+   - 问题：仅鼠标悬停预览区时生效（避免与 DAG 冲突），实现细节与规格无冲突；无 e2e 覆盖
+- **UI-614 计算中指示（左上角 "Computing..." 覆盖层/旋转指示）** — ✅完整(90%) 
+   - 链路：后端 preview_request (crates/imgcore-tui/src/commands/preview.rs:180，emit recomputing → render_pipeline_for_file 真实渲染 → ok/error 事件) → api/events.ts:40 app_event 分发 → usePipelineStore.onPreviewUpdated('recomputing') (usePipelineStore.ts:593-596, pipelineState='computing') → PreviewView.tsx:260-272 previewState='loading' → PreviewImage.tsx:63-70 旋转 spinner + 'Computing preview...' (data-testid=preview-loading)
+   - 链路状态：通
+   - 维测：e2e 10-backend-real.spec.ts FP4（pipeline_execute → preview_updated{ok} → preview-img 真实解码，隐含经过 computing 态）；无直接断言计算中指示的测试
+   - 问题：设计为左上角覆盖层，实现为画布居中显示（PreviewImage.tsx:63-70），等效可用；另有 pipelineState 由 triggerPreview 本地置 'recomputing'（usePipelineStore.ts:167-169）与后端事件双通道驱动。
+
+### ParameterPanel（15 条：完整6 部分0 降级3 桩0 未实现6）
+
+- **UI-701 ParameterPanel 面板（默认 440px，可调 280-600px，折叠 12px 窄条）** — ✅完整(95%) 
+   - 链路：DevelopView.tsx:103-109 右侧 ResizablePanel defaultSize=440/minSize=280/maxSize=600 → ResizablePanel.tsx:94-104 拖拽 clamp → 折叠态 ResizablePanel.tsx:30-32 width 12px + :131 '≡' 图标（点击/Enter/空格展开）→ 宽度持久化 localStorage (ResizablePanel.tsx:88-92)
+   - 链路状态：通
+   - 维测：无测试（e2e 未覆盖面板宽度/折叠）
+   - 问题：无。
+- **UI-702 PanelHeader（"PLUGIN DETAILS" 标题 + 插件 ID 子标题）** — ❌未实现(0%) 🔗断
+   - 链路：无 PanelHeader 组件；frontend/src 全量 grep 'PLUGIN DETAILS' 无命中；参数面板顶部为 ContextBar（ContextBar.tsx）而非 32px 的 'PLUGIN DETAILS' + 右对齐插件 ID 头部
+   - 链路状态：断(UI→组件: 未实现)
+   - 维测：无测试
+   - 问题：设计 3.2 节 PanelHeader 完全未实现。
+- **UI-703 ContextBar 4 级覆盖层级切换（All/Template/Group/Image，激活 2px 蓝底线）** — ⚠️降级(15%) 🔗断
+   - 链路：ContextBar.tsx:66-122 实际实现为：Plugin Browser 按钮 + Override ToggleButton（override-toggle）+ 分组过滤按钮（All/组名，来自 useFilmstripStore） + 折叠按钮；无 All/Template/Group/Image 4 级 Tab、无覆盖计数、无 2px 品牌蓝底线
+   - 链路状态：断(实现: 与设计语义不同)
+   - 维测：e2e 05-plugin-override.spec.ts:40-58（Override toggle → override-dot）、09-degradation.spec.ts:88-108（override 不泄漏到其他图片）——测的是实现后的语义，非 4 级切换
+   - 问题：docs/frontend/override.md 设计的 4 级覆盖层级（Template/Group/Image/Manual）未实现；useOverrideStore 为 (nodeId, imageId) 两层模型，无层级与计数。
+- **UI-704 PluginHeader（40×40 图标 + 名称 + ID + 类别/功能标签）** — ⚠️降级(25%) 🔗断
+   - 链路：ParameterPanel.tsx:129-136 传 name/category/enabled → PluginHeader.tsx:48-63 渲染名称 Text + category 文本（'Active'/'Disabled'）+ 启用 Switch；无 40×40 类别色图标、无等宽 ID、无类别/功能标签
+   - 链路状态：断(实现: 规格元素缺失)
+   - 维测：无测试
+   - 问题：category 传的是节点启用态而非算子类别（ParameterPanel.tsx:131）；icon 与 tags 无对应代码。
+- **UI-705 PluginDescription 插件说明文字** — ❌未实现(10%) 🔗断
+   - 链路：PluginHeader.tsx:33/60-61 有 description prop 与渲染槽，但 ParameterPanel.tsx:129-136 调用处未传 description → 插件说明文字永不显示；参数级 description 在 ParamRow.tsx:222-224 有渲染（非插件级）
+   - 链路状态：断(UI→组件: 调用未接)
+   - 维测：无测试
+   - 问题：插槽存在但无数据源接线，等效缺失。
+- **UI-706 ControlPanel 可滚动参数容器** — ✅完整(90%) 
+   - 链路：ParameterPanel.tsx:137-153 scrollArea (flex:1, overflow:auto) 包裹 ControlPanel.tsx:101-121 → 按 schema group 分组渲染 ParamSection/ParamRow，超出滚动
+   - 链路状态：通
+   - 维测：e2e 04-params.spec.ts（多参数节点可渲染）
+   - 问题：无。
+- **UI-707 ParamSection 参数分组（可折叠，caret 展开/折叠）** — ✅完整(90%) 
+   - 链路：ParamSection.tsx:36-46 用 Fluent Accordion/AccordionHeader 实现可折叠分组，默认展开，点击 chevron 折叠/展开
+   - 链路状态：通
+   - 维测：无直接测试
+   - 问题：caret 为 Fluent 默认 chevron 而非自定义 ▼/▶，等效。
+- **UI-708 SectionHeader badge（inherited / values vary / override）** — ❌未实现(0%) 🔗断
+   - 链路：ParamSection.tsx 无 SectionHeader badge；grep 'inherited/values vary/override' badge 无实现；shared/Badge.tsx 存在但未被 ParamSection 引用
+   - 链路状态：断(实现: 未实现)
+   - 维测：无测试
+   - 问题：设计 3.5 节三种 badge（inherited 灰 / values vary 黄 / override 黄）均未实现；'values vary' 概念整体缺失。
+- **UI-709 ParamRow（90px 右对齐标签 + Widget + OverrideDot + 说明文字）** — ⚠️降级(40%) 🔗断
+   - 链路：ParamRow.tsx:214-228 实际布局：topRow(OverrideDot(仅 override 态)+label flex:1) + description 换行 + widget 独占一行；label 非 90px 右对齐、widget 非并排；OverrideDot 仅实心黄（components/common/OverrideDot.tsx），无三态空心圆
+   - 链路状态：断(实现: 布局与规格不符)
+   - 维测：e2e 05/09 覆盖 override-dot 计数；无布局断言
+   - 问题：功能可用但结构简化：无 90px 右对齐标签、无 inherited 空心圆/expression 紫点（getOverrideMode 只返回 inherited/override，ControlPanel.tsx:81-85）。
+- **UI-710 空态（"Select a node to edit" 居中占位）** — ✅完整(90%) 
+   - 链路：ParameterPanel.tsx:99-112 未选中节点时渲染 data-testid=params-empty 的 'Select a node in the pipeline to edit its parameters' 居中占位
+   - 链路状态：通
+   - 维测：e2e 04-params.spec.ts:31-45 断言 paramsEmpty 可见
+   - 问题：文案与设计 'Select a node to edit' 略有差异，等效。
+- **UI-711 多选时 "--" 占位 + "values vary" 提示** — ❌未实现(0%) 🔗断
+   - 链路：usePipelineStore.ts:17 selectedNodeId 为单值 string|null；selectNode:579/227 均为单选，无多选状态；ParamRow 无 '--' 占位与 values vary 逻辑
+   - 链路状态：断(实现: 无多选)
+   - 维测：无测试
+   - 问题：多选（框选/多节点）整体未实现，UI-708 的 values vary 亦由此缺失。
+- **UI-712 无参数节点提示（"No parameters"）** — ✅完整(85%) 
+   - 链路：ControlPanel.tsx:97-99 groups.size===0 时渲染 'No parameters available'（样式 noParams 居中）
+   - 链路状态：通
+   - 维测：无直接测试
+   - 问题：文案为 'No parameters available' 与设计 'No parameters' 略异，等效。
+- **UI-713 ExpressionEditor 表达式编辑器（紫色主题 + 实时预览值）** — ❌未实现(0%) 🔗断
+   - 链路：grep 'ExpressionEditor/expression' 全前端无实现；ParamRow.tsx:203-210 有 expression 模式的 '= value' 等宽提示渲染，但 getOverrideMode（ControlPanel.tsx:81-85）永不返回 'expression'，为死代码
+   - 链路状态：断(实现: 未实现)
+   - 维测：无测试
+   - 问题：紫色主题表达式编辑器、实时预览值均无；后端也无表达式求值命令。
+- **UI-714 AuxView 辅助视图（曲线/直方图/HSL 等）** — ❌未实现(0%) 🔗断
+   - 链路：无 AuxView 组件；ControlPanel.tsx 仅渲染 ParamSection 列表，无曲线/直方图/HSL 辅助视图区域
+   - 链路状态：断(实现: 未实现)
+   - 维测：无测试
+   - 问题：设计 2 节组件树中 AuxView 完全缺失。
+- **UI-715 参数编辑实时更新（更新后端节点参数并触发重算）** — ✅完整(95%) 
+   - 链路：ParamRow onChange → ControlPanel.tsx:87-95 handleParamChange → ParameterPanel.tsx:142-152 updateNodeParams + setNodeParams → usePipelineStore.ts:482-528（本地即时更新 + 逐节点 50ms 防抖合并）→ api/pipeline.ts:34 invoke 'pipeline_set_params' → crates/imgcore-tui pipeline.rs:613-660（写入 node.params + validate_node_params F19 校验）→ triggerPreview → previewApi.request 'preview_request' → preview.rs:180-270（recomputing 事件 + 真实渲染 + ok/error 事件）→ api/events.ts:40 → onPreviewUpdated 更新 previewImageUrl → PreviewView preview-img
+   - 链路状态：通
+   - 维测：e2e 04-params.spec.ts（值持久）、09-degradation.spec.ts:21-53（invoke_ok(pipeline_set_params) 真实 IPC）、10-backend-real.spec.ts FP2；后端单测 pipeline.rs:1099 set_params_validation_rejects_invalid_and_accepts_defaults
+   - 问题：无。
+
+### Widgets 控件库（29 条：完整3 部分5 降级2 桩0 未实现19）
+
+- **UI-801 SliderWidget 滑块（拖拽实时更新，50ms debounce）** — 🟡部分(70%) 
+   - 链路：SliderWidget.tsx:49-57 Fluent Slider onChange 拖拽连续触发 → ControlPanel → store；50ms 防抖在 store 层（usePipelineStore.ts:506 setParamsDebounceTimers），非控件层
+   - 链路状态：通
+   - 维测：src/__tests__/widgets.test.tsx SliderWidget（onChange 基础用例）；无拖拽/防抖用例
+   - 问题：防抖在 store 层对全部控件统一 50ms（等效满足）；轨道 4px/thumb 16px 品牌蓝带白边为 Fluent 默认样式，未按规格自定义。
+- **UI-802 Slider 点击轨道跳转** — ✅完整(85%) 
+   - 链路：SliderWidget.tsx:49-57 Fluent Slider（内部 range input 原生支持点击轨道跳转）
+   - 链路状态：通
+   - 维测：无测试
+   - 问题：依赖 Fluent 原生行为，无自有实现；未验证 Fluent 版本对轨道点击的完整支持。
+- **UI-803 Slider Shift+拖拽精细模式（step×0.1）** — ❌未实现(0%) 🔗断
+   - 链路：components/widgets/ 全量 grep shiftKey/Shift 无命中；SliderWidget.tsx 无键盘修饰处理
+   - 链路状态：断(实现: 未实现)
+   - 维测：无测试
+   - 问题：精细模式（step×0.1）未实现。
+- **UI-804 Slider 双击 thumb 重置为 defaultValue** — ❌未实现(0%) 🔗断
+   - 链路：SliderWidget.tsx 无 onDoubleClick 处理
+   - 链路状态：断(实现: 未实现)
+   - 维测：无测试
+   - 问题：双击重置 defaultValue 未实现。
+- **UI-805 Slider 滚轮逐 step 增减（聚焦时）** — ❌未实现(0%) 🔗断
+   - 链路：SliderWidget.tsx 无 onWheel 处理，也无焦点滚轮监听
+   - 链路状态：断(实现: 未实现)
+   - 维测：无测试
+   - 问题：滚轮逐 step 增减未实现。
+- **UI-806 Slider 拖拽开始/结束切换快速预览/标准提交模式** — ❌未实现(0%) 🔗断
+   - 链路：SliderWidget.tsx 无 onDragStart/onDragEnd props（对比 widgets.md SliderWidgetProps 接口含此二回调）；store 仅单一 50ms 防抖档位（usePipelineStore.ts:506），无快速预览/标准提交两档切换
+   - 链路状态：断(实现: 未实现)
+   - 维测：无测试
+   - 问题：两档提交模式未实现；当前所有参数变更恒定 50ms 防抖。
+- **UI-807 NumberWidget 数值输入（Enter/失焦确认）** — 🟡部分(50%) 
+   - 链路：NumberWidget.tsx:56-67 Fluent Input type=number，onChange 实时提交（每次击键即触发），非 Enter/失焦确认；unit 经 Input append 后缀；step 由 schema 传入（ParamRow.tsx:128-137）
+   - 链路状态：通
+   - 维测：src/__tests__/widgets.test.tsx NumberWidget（渲染/边界）；e2e 04-params setParam 击键链路
+   - 问题：提交时机为实时而非 Enter/失焦确认——行为差异但值链路可用；无受控编辑态（编辑中值会被 store 回写打断，大数值逐位输入受限）。
+- **UI-808 Number 箭头/长按加速增减（500ms 后 10 倍速）** — ❌未实现(10%) 🔗断
+   - 链路：NumberWidget.tsx 无自定义箭头/长按逻辑；仅浏览器原生 number spinner（点击逐 step，无 500ms 后 10 倍速）
+   - 链路状态：断(实现: 未实现)
+   - 维测：无测试
+   - 问题：长按加速未实现。
+- **UI-809 Number Esc 取消编辑恢复原值** — ❌未实现(0%) 🔗断
+   - 链路：NumberWidget.tsx 无 Esc/keydown 处理，无编辑态回滚
+   - 链路状态：断(实现: 未实现)
+   - 维测：无测试
+   - 问题：Esc 取消恢复原值未实现。
+- **UI-810 Number 非法输入边框变红不提交** — 🟡部分(30%) 
+   - 链路：NumberWidget.tsx:43-51 parseFloat NaN 守卫——非数字不触发 onChange（不提交）；越界值被 Math.max/min 钳制后提交；无红色边框样式
+   - 链路状态：通(部分)
+   - 维测：无测试
+   - 问题：非数字不提交满足；越界钳制而非拒绝、无红边框，与规格不符。
+- **UI-811 EnumWidget 枚举下拉（点击打开/输入过滤/键盘 ↑↓ 导航/Enter 确认/Esc 关闭）** — ⚠️降级(45%) ⚠️
+   - 链路：EnumWidget.tsx:39-51 Fluent Select 原生下拉：点击打开、浏览器原生 ↑/↓/Enter/Esc 导航确认、无输入过滤
+   - 链路状态：通(原生降级)
+   - 维测：src/__tests__/widgets.test.tsx EnumWidget（渲染 options）
+   - 问题：输入文字过滤选项未实现（原生 select 无此能力）；键盘行为依赖浏览器原生。
+- **UI-812 BoolWidget 布尔开关（点击/空格切换，带动画）** — ✅完整(80%) 
+   - 链路：BoolWidget.tsx:33-37 Fluent Switch：点击切换、聚焦时空格切换（原生 switch 语义）、Fluent 过渡动画、激活品牌蓝
+   - 链路状态：通
+   - 维测：src/__tests__/widgets.test.tsx BoolWidget（点击 toggle）
+   - 问题：尺寸为 Fluent 默认（约 40×20）而非规格 34×18，等效。
+- **UI-813 FilePathInput 路径输入（dialog.open 文件选择器 + 拖放自动填充 + 无效红色）** — ❌未实现(0%) 🔗断
+   - 链路：无 FilePathInput 组件；grep ColorPicker|FilePathInput|CoordinateInput 全前端无命中；'path' 类参数在 ParamRow.tsx:184-191 回落 TextWidget 文本输入
+   - 链路状态：断(实现: 未实现)
+   - 维测：无测试
+   - 问题：系统文件选择器（dialog.open）、拖放填充、无效红色均无；input.source/output.destination 类参数仅能手输文本。
+- **UI-814 ColorPicker 拾色器（色相条 + SV 面 + Hex 输入）** — ❌未实现(0%) 🔗断
+   - 链路：无 ColorPicker；widgets.test.tsx 注释明确 'ColorWidget 组件已删除——后端 widget 推断永不产出 color'；color 参数经 usePluginStore 映射为 string 后 TextWidget 兜底
+   - 链路状态：断(实现: 已删除)
+   - 维测：无测试
+   - 问题：色相条/SV 面/Hex 输入均无；此为实现层主动移除（审计 F04 记录）。
+- **UI-815 CoordinateInput 坐标/尺寸输入（两个等宽 NumberWidget 并排 + 前缀标签）** — ❌未实现(0%) 🔗断
+   - 链路：无 CoordinateInput；ParamRow.tsx switch 无 point/size 分支，此类参数走 default → TextWidget
+   - 链路状态：断(实现: 未实现)
+   - 维测：无测试
+   - 问题：X/Y 与 W/H 双等宽 NumberWidget 并排未实现。
+- **UI-816 CurveWidget 曲线编辑器（点击添加控制点，拖拽移动且 X 单调递增约束）** — 🟡部分(60%) 
+   - 链路：CurveWidget.tsx:238-261 点击空白处添加控制点（阈值 0.05 判定就近点）；:263-275 拖拽移动，Y 钳制 0-1（getCanvasCoords:228-229）；X 单调约束未在拖拽中强制——可越过相邻点，mouseUp:277-284 才按 x 排序回传；Canvas 100%×120px 而非 180×180
+   - 链路状态：通(降级)
+   - 维测：src/__tests__/widgets.test.tsx CurveWidget（canvas 渲染 + lutToPoints/pointsToLut 转换全套 + round-trip）；无拖拽交互用例
+   - 问题：拖拽中 X 可越过相邻点（注释说明为审计 F04 有意为之：拖拽不重排、结束排序），与规格'X 不能越过相邻点'不符但最终数据有序；点命中容差 0.05 偏大。
+- **UI-817 Curve 右键删除控制点（至少保留 2 个端点）** — ❌未实现(0%) 🔗断
+   - 链路：CurveWidget.tsx:289-296 canvas 事件仅 onMouseDown/Move/Up/Leave，无 onContextMenu
+   - 链路状态：断(实现: 未实现)
+   - 维测：无测试
+   - 问题：右键删除控制点未实现；控制点只能靠拖出/重置。
+- **UI-818 Curve 双击画布恢复线性对角线** — ❌未实现(0%) 🔗断
+   - 链路：CurveWidget.tsx 无 onDoubleClick 处理
+   - 链路状态：断(实现: 未实现)
+   - 维测：无测试
+   - 问题：双击恢复线性对角线未实现（内部 DEFAULT_CURVE 存在但无恢复入口）。
+- **UI-819 Curve 通道切换（RGB/R/G/B 各自独立曲线）** — ❌未实现(0%) 🔗断
+   - 链路：CurveWidget.tsx 无 channel 概念（无 channel prop、无 RGB/R/G/B 选项卡）；后端 tone_curve 的 curve_r/g/b 各自独立参数行渲染，无通道内嵌切换
+   - 链路状态：断(实现: 未实现)
+   - 维测：无测试
+   - 问题：通道切换未实现；通道分离仅能通过面板内三个独立 curve 参数行间接实现。
+- **UI-820 Curve 直方图叠加（可选显示当前通道直方图）** — ❌未实现(0%) 🔗断
+   - 链路：无。CurveWidget.tsx:117-204 draw() 仅绘制网格/对角线/曲线/控制点，无直方图叠加；直方图数据接口 files_histogram (api/files.ts:40-41) 只被 InfoPanel/HistogramView（信息面板）消费，未接入曲线画布
+   - 链路状态：断(实现:CurveWidget 无 histogram 绘制分支)
+   - 维测：无测试
+   - 问题：设计 widgets.md:530 '直方图叠加可选显示' 完全未实现；前端无任何 CurveWidget 直方图代码
+- **UI-821 Curve 预设曲线按钮（线性/S 曲线/强对比/提亮阴影/压暗高光）** — ❌未实现(0%) 🔗断
+   - 链路：无。CurveWidget.tsx:286-298 渲染 Label+canvas，无预设按钮行；全局无线性/S曲线/强对比/提亮阴影/压暗高光预设定义（rg 无命中）
+   - 链路状态：断(实现:预设按钮缺失)
+   - 维测：无测试
+   - 问题：设计 widgets.md:534-540 五种预设曲线（含控制点数值）均未实现；DEFAULT_CURVE (CurveWidget.tsx:33-39) 仅对角线
+- **UI-822 MaskHlsWidget HSL 蒙版（色相环形双滑块 + 饱和度/明度双滑块 + 柔和度 + 画布蒙版预览）** — ❌未实现(0%) 🔗断
+   - 链路：无。frontend/src/components/widgets/ 仅 6 个控件（index.ts），无 MaskHlsWidget；后端算子仅 10 个（ops/ 目录 color_space/contrast/crop_rotate_flip/exposure/input/levels/metadata/output/tone_curve/white_balance），无 HSL 蒙版算子，widget 推断 (crates/imgcore-tui/src/commands/operators/mod_utils.rs:70-151) 只产出 Bool/Enum/Curve/Slider/Number/Text
+   - 链路状态：断(实现:组件与算子均不存在)
+   - 维测：无测试
+   - 问题：设计 widgets.md:88,546-554 的 mask_hls 控件完全缺失
+- **UI-823 LensfunWidget 镜头校正（型号选择器 + 畸变/色差/暗角滑块 + 自动检测按钮）** — ❌未实现(0%) 🔗断
+   - 链路：无。前端无 LensfunWidget；后端无 lensfun 算子/镜头数据库（rg 'lensfun|lens' crates/ 无命中）；EXIF 镜头数据虽可读（imgcore-io metadata）但无自动检测链路
+   - 链路状态：断(实现:组件与算子均不存在)
+   - 维测：无测试
+   - 问题：设计 widgets.md:89,556-564 的 lensfun 控件（型号搜索下拉/畸变色差暗角滑块/自动检测）全部缺失
+- **UI-824 RectangleWidget 矩形选区（X/Y/宽/高 + 固定比例锁 + 画布矩形覆盖拖拽）** — ❌未实现(0%) 🔗断
+   - 链路：无。无 RectangleWidget；crop 算子参数 (crop_rotate_flip.rs) 以 Number/Slider 渲染于 ParamRow.tsx:115-139；PreviewImage.tsx/PreviewView.tsx 无矩形覆盖层（rg 'rect|overlay' 仅 getBoundingClientRect 缩放定位）
+   - 链路状态：断(实现:组件与画布覆盖缺失)
+   - 维测：无测试
+   - 问题：设计 widgets.md:90,566-573 的 rectangle 控件（比例锁/画布拖拽覆盖）缺失；crop 参数退化为普通数值输入
+- **UI-825 BrushWidget 笔刷（大小/硬度/流量/密度滑块 + 叠加模式 + 画布光标预览）** — ❌未实现(0%) 🔗断
+   - 链路：无。无 BrushWidget；后端无笔刷算子；PreviewView.tsx 无光标预览逻辑
+   - 链路状态：断(实现:组件与算子均不存在)
+   - 维测：无测试
+   - 问题：设计 widgets.md:91,575-584 的 brush 控件（大小/硬度/流量/密度/叠加模式/画布光标）全部缺失
+- **UI-826 TextWidget 文本输入（字符串参数降级兜底）** — ✅完整(100%) 
+   - 链路：ParamRow.tsx:161-167（string 无 enum→TextWidget）与 ParamRow.tsx:184-191（default 兜底→TextWidget）→ TextWidget.tsx:26-48（Input 受控组件）
+   - 链路状态：通
+   - 维测：e2e 04-params.spec.ts:35-43 以文本输入编辑 ev/flip_h（间接覆盖）；无组件单测
+   - 问题：无；注意 e2e 04-params.spec.ts:7-9 注释称控件渲染为文本输入是历史 bug 记录，B1 修复后已按 widget 名渲染，注释过时
+- **UI-827 CustomWidget 插件自定义控件（widget: custom 触发）** — ❌未实现(0%) 🔗断
+   - 链路：无。后端 parse_properties (crates/imgcore-tui/src/commands/operators/mod_utils.rs:70-151) 从不读取 schema 的 widget 字段（仅按 type/min/max/enum 自推断）；前端无 CustomWidget 组件
+   - 链路状态：断(实现:widget 字段无透传、无组件)
+   - 维测：无测试
+   - 问题：设计 widgets.md:93 'widget: custom 触发 CustomWidget' 无任何实现痕迹
+- **UI-828 Schema 驱动控件推断（widget 字段精确匹配 / type+min/max+enum 降级推断）** — 🟡部分(45%) 
+   - 链路：后端 parse_properties 按 type/minimum/maximum/enum 推断 widget 六种 (crates/imgcore-tui/src/commands/operators/mod_utils.rs:70-151，group 硬编码 'General':144，无 order，无 widget 字段读取) → usePluginStore.convertOperatorSchemaToParamSchemas (usePluginStore.ts:214-232) → ControlPanel 按 s.group 分组 (ControlPanel.tsx:61-70) → ParamRow 按 schema.type 分发 (ParamRow.tsx:108-192)
+   - 链路状态：通(简化:widget 字段精确匹配/group_title/order 三段均缺失)
+   - 维测：e2e 04-params.spec.ts:32-43 参数渲染与编辑；无分组/排序断言
+   - 问题：规格的'widget 字段精确匹配、按 group_title 分组、order 排序'三要素未实现：后端 group 恒为 'General'（mod_utils.rs:144），前端也无 group_title/order 字段；类型+min/max+enum 推断路径真实可用
+- **UI-829 控件防抖策略（各类型不同间隔，取设置 smart_debounce_ms 兜底）** — ⚠️降级(20%) 🔗断
+   - 链路：参数同步防抖为单一固定 50ms：usePipelineStore.setNodeParams (usePipelineStore.ts:505-519, pendingParamsMap 合并+setTimeout 50)；smartDebounceMs 设置字段仅存储：SettingsDialog.tsx:324-337 编辑 → api/settings.ts:101 → commands/settings.rs:13 settings_set 持久化，前端无任何读取点
+   - 链路状态：断(设置→消费:smart_debounce_ms 无消费方)
+   - 维测：无测试
+   - 问题：设计 widgets.md:592-609 的分类型防抖表（Slider 50/Number 100/Curve 50/Path 0/其余 300+与用户设置取 max）未实现；固定 50ms 对全部控件生效，用户设置项是假接线（写后端但永不读取）
+
+### Override 覆盖系统（24 条：完整1 部分3 降级3 桩0 未实现17）
+
+- **UI-901 四级覆盖层级模型（Template/Group/Image/Manual）** — ⚠️降级(25%) 🔗断
+   - 链路：ContextBar Override toggle (ContextBar.tsx:76-85 override-toggle) → ParameterPanel (ParameterPanel.tsx:65-78 setEnabled/setActiveImage) → useOverrideStore 单层覆盖 (useOverrideStore.ts:23-84, 键 (nodeId,imageId,paramKey))，仅 Image 层级；Template 级退化为节点基础参数值，Group 仅是电影条过滤器 (ContextBar.tsx:59-61)，Manual 与 Image 合一（编辑即写 image 覆盖）
+   - 链路状态：断(实现:四级→单级，T/G/M 层级不存在)
+   - 维测：e2e 05-plugin-override.spec.ts:40-59,62-86（仅 image 级覆盖+图片间隔离）
+   - 问题：设计 override.md:9-16 的四级模型只实现 Image 一层；无 activeLevel 状态、无 level 维度覆盖键
+- **UI-902 继承链优先级（Manual > Image > Group > Template）** — ⚠️降级(25%) 🔗断
+   - 链路：useOverrideStore.getEffectiveValue (useOverrideStore.ts:80-83) 返回 override ?? baseValue——两级链（覆盖→基础值），非 Manual>Image>Group>Template 四级
+   - 链路状态：断(实现:继承链仅两层)
+   - 维测：e2e 05-plugin-override.spec.ts:62-86 隔离断言（图2继承基础值）
+   - 问题：设计 override.md:42-47 的四级优先级/继承链算法 (override.md:193-260) 未实现
+- **UI-903 OverrideDot 三态（inherited 空心 / overridden 黄实心 / expression 紫实心带 fx）** — ⚠️降级(30%) 🔗断
+   - 链路：OverrideDot.tsx:29-41 单态实心黄点（active 仅加光晕）；ParamRow.tsx:217 仅在 overrideMode==='override' 时渲染，inherited 无空心灰点、expression 无紫点/f(x) 标记；size 为 small/default 非 sm/md
+   - 链路状态：断(实现:三态→单态)
+   - 维测：e2e 05-plugin-override.spec.ts:53-58 override-dot 计数
+   - 问题：设计 override.md:66-83 的三态视觉规格未实现；--clr-override-inherit/expression 变量无定义
+- **UI-904 OverrideDot 悬停 tooltip（覆盖来源说明）** — ❌未实现(0%) 🔗断
+   - 链路：无。OverrideDot 组件无 onClick/tooltip 属性（OverrideDot.tsx:24-27 props 仅 active/size），ParamRow 无 title/tooltip 来源说明
+   - 链路状态：断(实现:dot 无 tooltip)
+   - 维测：无测试
+   - 问题：设计 override.md:83 'Inherited from Group/Overridden at Manual level/Expression: ...' 悬停提示缺失
+- **UI-905 覆盖菜单（点击 OverrideDot 弹出）** — ❌未实现(0%) 🔗断
+   - 链路：无。OverrideDot 无 onClick（OverrideDot.tsx:29-41），前端无覆盖菜单组件（无 popover/menu 于 dot 挂载）
+   - 链路状态：断(UI→交互:dot 不可点击)
+   - 维测：无测试
+   - 问题：设计 override.md:153-182 覆盖菜单（Set Value Here/Reset/Edit Expression/继承链值）整体缺失
+- **UI-906 覆盖菜单 Set Value Here（在当前层级设定固定值）** — 🟡部分(25%) 
+   - 链路：菜单项不存在；等效能力：覆盖模式下编辑值即创建覆盖——ControlPanel.handleParamChange (ControlPanel.tsx:87-95) → setOverride(nodeId,activeImageId,key,value,originalValue) (useOverrideStore.ts:32-46)
+   - 链路状态：通(等效:以'编辑即覆盖'替代菜单动作)
+   - 维测：e2e 05-plugin-override.spec.ts:40-59
+   - 问题：设计 override.md:162 'Set Value Here' 菜单项缺失，但当前层级（image）设固定值的能力通过直接编辑可达
+- **UI-907 覆盖菜单 Reset to Inherited（清除覆盖恢复继承）** — 🟡部分(35%) 
+   - 链路：逐参数 removeOverride 原语存在 (useOverrideStore.ts:47-52) 但无 UI 入口；ParameterPanel.handleResetOverrides (ParameterPanel.tsx:80-95) Reset 按钮按 (nodeId,imageId) 整体清除并恢复 originalValue；清除后 hasOverride=false → dot 不再渲染（等效回空心）
+   - 链路状态：通(简化:仅整节点重置，无逐参数菜单)
+   - 维测：e2e 05-plugin-override.spec.ts 无重置用例
+   - 问题：设计 override.md:163 的逐参数 'Reset to Inherited' 菜单缺失；Reset 按钮为节点级全清，且需手动点 Apply 退出覆盖模式 (ParameterPanel.tsx:75-78)
+- **UI-908 覆盖菜单 Edit Expression（打开表达式编辑器）** — ❌未实现(0%) 🔗断
+   - 链路：无。前端无 ExpressionEditor 组件（components/widgets 与 panel 目录无）、无表达式存储字段（useOverrideStore.ts:5-21 无 expression 字段）、无 evaluateExpression（rg 'new Function' 无命中）
+   - 链路状态：断(实现:表达式系统整体缺失)
+   - 维测：无测试
+   - 问题：设计 override.md:298-345 表达式编辑器/求值器未实现；ParamRow.tsx:203-209 的 expression 分支为不可达死代码
+- **UI-909 覆盖菜单继承链各层级值显示（当前层级高亮）** — ❌未实现(0%) 🔗断
+   - 链路：无。无覆盖菜单即无继承链值展示；override store 无层级值快照数据结构
+   - 链路状态：断(实现:无菜单无层级值)
+   - 维测：无测试
+   - 问题：设计 override.md:166-171 继承链只读值+当前层级高亮未实现
+- **UI-910 Inherited 模式（Widget 显示值但只读/灰色）** — 🟡部分(60%) 
+   - 链路：ControlPanel.getParamValue (ControlPanel.tsx:74-79) 继承态显示上层值（override??params）→ ParamRow 渲染；但控件不置灰：isDisabled 仅 schema.visible===false (ParamRow.tsx:87)，F03 审计注释 (ControlPanel.tsx:91-92) 明确偏离规格——继承行可编辑、编辑即创建覆盖
+   - 链路状态：通(偏离:只读灰显→可编辑即覆盖)
+   - 维测：e2e 05-plugin-override.spec.ts:83-86（图2继承态无 dot）
+   - 问题：设计 override.md:135 '显示值但只读/灰色' 未实现——交互改为直接编辑创建覆盖（审计 F03 有意的产品决策，等效可用但无灰色视觉反馈）
+- **UI-911 Overridden 模式（Widget 完全可编辑）** — ✅完整(100%) 
+   - 链路：ControlPanel.handleParamChange (ControlPanel.tsx:87-95) 覆盖模式编辑→setOverride 同步更新覆盖+onParamChange → ParameterPanel.tsx:142-152 → usePipelineStore.updateNodeParams+setNodeParams (:499-524, 50ms 合并防抖) → api/pipeline.ts:34 → commands/pipeline.rs:613 pipeline_set_params → 后端算子参数校验与应用
+   - 链路状态：通
+   - 维测：e2e 05-plugin-override.spec.ts:40-59（覆盖值生效）
+   - 问题：无（V1 单层模型内完整）
+- **UI-912 Expression 模式（输入框替代 Widget 显示）** — ❌未实现(5%) 🔗断
+   - 链路：ParamRow.tsx:203-209 renderModeHint 有 expression 分支（'= value' 等宽提示）但 overrideMode='expression' 无任何赋值路径（useOverrideStore/ControlPanel 无 expression 态），属死代码
+   - 链路状态：断(事件→UI:expression 态不可达)
+   - 维测：无测试
+   - 问题：设计 override.md:137 的表达式模式（输入框替代 Widget）未实现；ParamRow 中仅残留提示渲染
+- **UI-913 表达式语法与编辑器（$prev/$meta/$groups.cat、clamp()、变量提示、Cancel/Apply）** — ❌未实现(0%) 🔗断
+   - 链路：无。$prev/$meta/$groups 变量系统、clamp()、编辑器 UI（预览值/变量提示/Cancel/Apply）均无实现
+   - 链路状态：断(实现:整体缺失)
+   - 维测：无测试
+   - 问题：设计 override.md:285-345 全部未实现；无任何 Function 构造器求值代码
+- **UI-914 表达式错误提示（底栏红色错误）** — ❌未实现(0%) 🔗断
+   - 链路：无。无编辑器即无错误底栏
+   - 链路状态：断(实现:整体缺失)
+   - 维测：无测试
+   - 问题：设计 override.md:558 表达式错误提示未实现
+- **UI-915 多选覆盖一致性（same / mixed "--" 占位 / partially_overridden 半黄半灰）** — ❌未实现(0%) 🔗断
+   - 链路：无。电影条有 selectedIds 多选 (useFilmstripStore.ts:21,87-99) 但参数面板/覆盖 store 无多选编辑路径（ControlPanel 仅按单 nodeId+activeImageId 处理）；无 same/mixed/partially_overridden 状态类型
+   - 链路状态：断(UI→store:多选未接参数编辑)
+   - 维测：无测试
+   - 问题：设计 override.md:357-362 的一致性三态未实现
+- **UI-916 批量设置覆盖到所有选中图像（onBatchSet）** — ❌未实现(0%) 🔗断
+   - 链路：无。useOverrideStore 无 setOverrideForAll/批量设置；无 onBatchSet 调用点
+   - 链路状态：断(实现:批量设置缺失)
+   - 维测：无测试
+   - 问题：设计 override.md:386-393 批量设置流程未实现
+- **UI-917 批量重置覆盖（onBatchReset）** — ❌未实现(0%) 🔗断
+   - 链路：无。clearOverrides 为单 (nodeId,imageId) 维度 (useOverrideStore.ts:53-58)，无按参数跨图批量重置
+   - 链路状态：断(实现:批量重置缺失)
+   - 维测：无测试
+   - 问题：设计 override.md:368 onBatchReset 未实现
+- **UI-918 Alt+1/2/3/4 切换覆盖层级（Template/Group/Image/Manual）** — ❌未实现(0%) 🔗断
+   - 链路：无。App.tsx:165-171 仅 F6/Shift+F6 视图切换快捷键；无 Alt+1..4 绑定，useKeyboard 无 override 层级绑定
+   - 链路状态：断(实现:快捷键缺失)
+   - 维测：无测试
+   - 问题：设计 override.md:405-410 键盘交互表未实现（无层级可切，与 UI-901 一致）
+- **UI-919 Alt+Click OverrideDot 直接在当前层级创建覆盖** — ❌未实现(0%) 🔗断
+   - 链路：无。OverrideDot 无 onClick，无 Alt 修饰键处理
+   - 链路状态：断(实现:缺失)
+   - 维测：无测试
+   - 问题：设计 override.md:408 未实现
+- **UI-920 Ctrl+Alt+R 重置当前参数覆盖（恢复继承）** — ❌未实现(0%) 🔗断
+   - 链路：无。无 Ctrl+Alt+R 绑定（useKeyboard/App.tsx 无）；removeOverride 原语存在但无快捷键入口
+   - 链路状态：断(实现:缺失)
+   - 维测：无测试
+   - 问题：设计 override.md:409 未实现
+- **UI-921 Shift+Click OverrideDot 打开覆盖菜单** — ❌未实现(0%) 🔗断
+   - 链路：无。OverrideDot 无 onClick，无 Shift 修饰键处理
+   - 链路状态：断(实现:缺失)
+   - 维测：无测试
+   - 问题：设计 override.md:410 未实现
+- **UI-922 F2 打开表达式编辑器（覆盖模式下）** — ❌未实现(0%) 🔗断
+   - 链路：无。无 F2 绑定；无表达式编辑器可开
+   - 链路状态：断(实现:缺失)
+   - 维测：无测试
+   - 问题：设计 override.md:547 未实现
+- **UI-923 预设冲突检测（加载预设覆盖冲突对话框提示）** — ❌未实现(0%) 🔗断
+   - 链路：无。rg -i 'conflict' 前端/后端仅命中 batch.rs:63 output_conflicts_with_sources（输出目录冲突，无关）；Preset 模型 (crates/imgcore-state/src/preset.rs:7-16) 无 overrides，加载预设 pipeline_load (crates/imgcore-tui/src/commands/pipeline.rs:343-352) 只载图，无冲突检测
+   - 链路状态：断(实现:冲突检测缺失)
+   - 维测：无测试
+   - 问题：设计 override.md:557 'Preset override conflicts with existing overrides' 对话框未实现
+- **UI-924 覆盖数据随预设持久化（Preset JSON 含 overrides）** — ❌未实现(0%) 🔗断
+   - 链路：无。imgcore_state::Preset (crates/imgcore-state/src/preset.rs:7-16) 仅 id/name/graph/metadata，无 overrides 字段；presets_save (commands/presets.rs:61-77) 与 pipeline_load 均不携带覆盖；useOverrideStore 纯内存（useOverrideStore.ts:26-31）刷新即失
+   - 链路状态：断(实现:Preset 模型与持久化均无覆盖)
+   - 维测：无测试
+   - 问题：设计 override.md:419-434 三处存储（运行时/Preset JSON/后端持久化）仅运行时一处存在；设计文件后端持久化（每图覆盖记录）也不存在
+
+### Settings 设置（29 条：完整9 部分18 降级2 桩0 未实现0）
+
+- **UI-1001 SettingsDialog 模态对话框（640px，Overlay rgba(0,0,0,0.55)）** — ✅完整(95%) 
+   - 链路：TitleBar.tsx:177 settings-button(⚙) → SettingsDialog.tsx:114 (DialogSurface width 640px:9、maxHeight 560px:10、圆角 Fluent 默认 12px、4 Tab:121-126、可滚动 body:23-25、Footer Reset/Cancel/Save:644-650) → useSettingsStore.saveSettings (useSettingsStore.ts:30-37) → api/settings.ts settingsApi.set → commands/settings.rs:13 settings_set（merge+持久化+emit SettingsChanged）→ App.tsx:82 onSettingsChanged → useSettingsStore.onSettingsChanged 重新 loadSettings 回填
+   - 链路状态：通
+   - 维测：e2e gui-v2.spec.ts:48-65（打开对话框+4 个 Tab 可见）；01-app.spec.ts:33-36（settings-button 可见）
+   - 问题：Overlay 未定制为规格的 rgba(0,0,0,0.55)——Fluent Dialog 默认 backdrop，theme.css 无覆盖（rg 'backdrop' 无命中）；圆角未显式设 12px 但 Fluent 默认 borderRadiusXLarge 即 12px 等效
+- **UI-1002 设置对话框标题栏（"Settings" + ✕ 关闭按钮）** — ✅完整(90%) 
+   - 链路：TitleBar.tsx:177 settingsBtn(⚙) → setSettingsOpen(true) → SettingsDialog.tsx:115-119 DialogTitle 'Settings' + Dismiss24Regular ✕ action(onClick=handleCancel)
+   - 链路状态：通
+   - 维测：01-app.spec.ts:33-36 titlebar 显示 settingsButton；gui-v2.spec.ts:46-71 打开 settings-dialog
+   - 问题：✕ 图标为 Fluent Dismiss24Regular（24px），规格 28×28px；标题栏高度用 Fluent DialogTitle 默认（约 44px 等效），未精确设置。
+- **UI-1003 4 选项卡导航（General/Backend/Output/Advanced）** — ✅完整(95%) 
+   - 链路：SettingsDialog.tsx:121-126 TabList 4 Tab（general/backend/output/advanced，data-testid settings-tab-*）→ setTab 切换 tabPanel（129/302/412/542 行）
+   - 链路状态：通
+   - 维测：gui-v2.spec.ts:46-71 断言 4 个 tab 存在且可渲染
+   - 问题：激活 Tab 底部指示条为 Fluent TabList 内置样式（品牌色），非自定义 2px --brandFg1，等效。
+- **UI-1004 Footer 按钮（Reset / Cancel / Save）** — ✅完整(95%) 
+   - 链路：SettingsDialog.tsx:644-650 DialogActions：Reset(secondary)→handleReset(104)、Cancel(secondary)→handleCancel(99)、Save(primary)→handleSave(93)
+   - 链路状态：通
+   - 维测：无直接 e2e（gui-v2 未点按钮）；store 层测试 stores.test.tsx:963+ 覆盖 saveSettings 契约
+   - 问题：无
+- **UI-1005 General - Theme 主题（Dark / Light / System）** — ✅完整(95%) 
+   - 链路：SettingsDialog.tsx:137-146 Select(Dark/Light/System) → local.themeMode → handleSave → setSettings → toBackend theme → settings_set IPC → settings.rs:22 merge 持久化 → 重启 loadSettings 读回 → useTheme.ts:4-22（system 跟随 prefers-color-scheme）→ main.tsx:21-26 FluentProvider + data-theme
+   - 链路状态：通
+   - 维测：stores.test.tsx（saveSettings 管理字段）；无主题切换 e2e
+   - 问题：无
+- **UI-1006 General - Language 语言（English / 中文 / 日本語）** — 🟡部分(60%) 🔗断
+   - 链路：SettingsDialog.tsx:155-164 Select(en/zh-CN/ja) → 持久化 language → 后端保存（imgcore-state settings.rs:39）
+   - 链路状态：断(实现→UI:应用无 i18n 机制，界面文案不随语言切换，仅 SettingsDialog.tsx:165 静态说明 'restart may be required')
+   - 维测：无测试
+   - 问题：语言字段可保存可读回，但全库无 i18n/文案字典，界面语言实际不生效——规格'界面语言三选一'仅有控件与持久化。
+- **UI-1007 General - Debounce (ms) 参数变更防抖延迟** — 🟡部分(50%) 🔗断
+   - 链路：SettingsDialog.tsx:176-185 Slider(0-1000) → debounceMs+smartDebounceMs 同步 → 持久化 smart_debounce_ms
+   - 链路状态：断(实现→UI:消费端 usePipelineStore.ts:499-507 参数同步防抖硬编码 50ms，不读设置值)
+   - 维测：无测试
+   - 问题：设置仅持久化；实际预览防抖恒为 50ms（usePipelineStore.ts:507 setTimeout 无设置引用）。控件类型为 Slider，规格为数字输入。
+- **UI-1008 General - Thumbnail Cache (MB) 缩略图缓存上限** — ✅完整(90%) 
+   - 链路：SettingsDialog.tsx:225-231 Slider(50-1000)+MB 文字 → thumbnailCacheMb → settings_set → state.rs:116-118 读取 budget_mb → imgcore-thumb/src/cache.rs:16-36 构造缓存上限
+   - 链路状态：通
+   - 维测：无专门测试（crates/imgcore-thumb 无 tests 目录？有单测于 cache.rs 内部）
+   - 问题：控件为 Slider+MB 文字（规格：数字输入带 MB 单位），等效；后端消费真实（state.rs:116-118 启动时按持久化值设预算）。
+- **UI-1009 General - Preview Cache (MB) 预览缓存上限** — 🟡部分(60%) 🔗断
+   - 链路：SettingsDialog.tsx:195-201 Slider(0-2048)+MB → previewCacheMb → 持久化 preview_cache_mb
+   - 链路状态：断(命令→实现:后端仅 system.rs:76 回显数值，无缓存控制消费)
+   - 维测：无测试
+   - 问题：仅持久化+system_info 展示；预览缓存为前端概念，无对应后端缓存实现消费该上限。
+- **UI-1010 General - Auto Clear 开关（退出时自动清空缓存）** — 🟡部分(40%) 🔗断
+   - 链路：SettingsDialog.tsx:211-214 Switch → autoClearCache → 持久化 auto_clear_cache
+   - 链路状态：断(命令→实现:后端无退出清缓存逻辑，字段零消费)
+   - 维测：无测试
+   - 问题：说明文字为 'Automatically clear expired cache entries'（规格：退出时清空），语义亦不同；字段仅持久化。
+- **UI-1011 Backend - RAW Engine（libraw / rawspeed）** — ⚠️降级(40%) 🔗断
+   - 链路：SettingsDialog.tsx:316-318 Select → rawEngine → 持久化 raw_engine（imgcore-state settings.rs:17-21 枚举 lib_raw/libraw_rs）
+   - 链路状态：断(命令→实现:imgcore-io 解码器无 raw_engine 消费点)
+   - 维测：无测试
+   - 问题：双重降级：选项为 LibRaw/LibRaw RS（规格要求 libraw/rawspeed）；后端解码路径（imgcore-io/src/readers/raw.rs）不按该设置选引擎。
+- **UI-1012 Backend - Worker Threads 并行处理线程数** — 🟡部分(50%) 🔗断
+   - 链路：SettingsDialog.tsx:348-355 Slider(1-32) → workerThreads → 持久化 worker_threads
+   - 链路状态：断(命令→实现:后端 tokio runtime 固定 worker_threads(2)，runtime.rs:10 不读设置)
+   - 维测：无测试
+   - 问题：仅持久化；并行执行线程数不受控于该设置。
+- **UI-1013 Backend - Memory Budget (MB) 内存使用上限** — 🟡部分(40%) 🔗断
+   - 链路：SettingsDialog.tsx:364-371 Slider(128-16384)+MB → memoryBudgetMb → 持久化 memory_budget_mb
+   - 链路状态：断(命令→实现:全库无 memory_budget 消费)
+   - 维测：无测试
+   - 问题：仅持久化，无内存预算机制消费。
+- **UI-1014 Backend - GPU Acceleration 开关** — 🟡部分(40%) 🔗断
+   - 链路：SettingsDialog.tsx:380-383 Switch → gpuAcceleration → 持久化 gpu_acceleration
+   - 链路状态：断(命令→实现:后端无 GPU 路径，字段零消费)
+   - 维测：无测试
+   - 问题：仅持久化；说明文字声称 'Use GPU ... when available'，实际无 GPU 执行路径。
+- **UI-1015 Output - Default Format（JPEG/PNG/TIFF/JXL/AVIF/HEIF）** — 🟡部分(70%) 🔗断
+   - 链路：SettingsDialog.tsx:426-432 Select(6 格式全) → defaultOutputFormat → 持久化 default_output_format
+   - 链路状态：断(命令→实现:导出/批处理输出格式由管线 output 节点参数决定，不读该默认值)
+   - 维测：无测试
+   - 问题：下拉 6 选项齐全且持久化；但无任何导出命令消费该默认值。
+- **UI-1016 Output - JXL Effort 编码努力值（1-9）** — 🟡部分(60%) 🔗断
+   - 链路：SettingsDialog.tsx:458-464 Slider(1-9) → defaultJxlEffort → 持久化 default_jxl_effort
+   - 链路状态：断(命令→实现:编码器调用不读设置)
+   - 维测：无测试
+   - 问题：范围 1-9 正确、持久化真实；无编码消费点。
+- **UI-1017 Output - AVIF Quality（Slider 0-100）** — 🟡部分(60%) 🔗断
+   - 链路：SettingsDialog.tsx:492-499 Slider(1-100) → defaultAvifQuality → 持久化 default_avif_quality
+   - 链路状态：断(命令→实现:编码器调用不读设置)
+   - 维测：无测试
+   - 问题：min=1（规格 0-100）；仅持久化，无编码消费。
+- **UI-1018 Output - JPEG Quality（Slider 0-100）** — 🟡部分(60%) 🔗断
+   - 链路：SettingsDialog.tsx:527-534 Slider(1-100) → defaultJpegQuality → 持久化 default_jpeg_quality
+   - 链路状态：断(命令→实现:编码器调用不读设置)
+   - 维测：无测试
+   - 问题：min=1（规格 0-100）；仅持久化，无编码消费。
+- **UI-1019 Output - Output Path 默认输出目录（Path Input）** — ⚠️降级(50%) 🔗断
+   - 链路：SettingsDialog.tsx:441-447 纯文本 Input → defaultOutputDir → 持久化 default_output_dir
+   - 链路状态：断(命令→实现:batch_start 输出目录默认 '.'（batch.rs:298），前端不传该值；无其他消费)
+   - 维测：无测试
+   - 问题：规格为 Path Input（浏览对话框），实现为普通文本 Input 无目录选择；保存值不被批处理/导出使用。
+- **UI-1020 Advanced - GPS Provider API Key（文本输入）** — ✅完整(90%) 
+   - 链路：SettingsDialog.tsx:546-566 三 provider(gaode/baidu/google) password Input → gpsApiKeys → 持久化 → system.rs:133-151 按 gps_provider+key 构造 GeocodeProvider(BaiduProvider/GaodeProvider/GoogleProvider) → imgcore-gps 逆地理编码请求
+   - 链路状态：通
+   - 维测：crates/imgcore-tui/tests/state_test.rs（gps_api_keys 持久化）；无前端 e2e
+   - 问题：规格为单一 'GPS Provider API Key' 文本输入，实现为三 provider 分别输入（增强）；password 类型遮罩显示。
+- **UI-1021 Advanced - Plugin Directory 外部插件加载目录（Path Input）** — 🟡部分(40%) 🔗断
+   - 链路：SettingsDialog.tsx:575-581 Input → pluginDirectory → 持久化 plugin_directory
+   - 链路状态：断(命令→实现:imgcore-plugin 加载路径不读该设置，字段零消费)
+   - 维测：无测试
+   - 问题：仅持久化；插件加载目录固定为默认路径，规格'外部插件加载目录'不生效。控件为普通 Input 非 Path Input。
+- **UI-1022 Advanced - Log Level（Debug / Info / Warn / Error）** — 🟡部分(50%) 🔗断
+   - 链路：SettingsDialog.tsx:592-603 Select(5 级，比规格多 trace) → logLevel → 持久化 log_level
+   - 链路状态：断(命令→实现:logging.rs 用 RUST_LOG 环境变量初始化，不读设置)
+   - 维测：无测试
+   - 问题：仅持久化；日志等级不受该设置控制（logging.rs:try_from_default_env）。
+- **UI-1023 Advanced - Max Log Size (MB) 日志文件大小上限** — 🟡部分(40%) 🔗断
+   - 链路：SettingsDialog.tsx:612-619 Slider(1-512)+MB → maxLogSizeMb → 持久化 max_log_size_mb
+   - 链路状态：断(命令→实现:logging.rs 无文件大小轮转读取该字段)
+   - 维测：无测试
+   - 问题：仅持久化；日志文件轮转上限不生效。
+- **UI-1024 编辑字段 dirty 标记（未保存状态）** — 🟡部分(30%) 🔗断
+   - 链路：SettingsDialog.tsx:108-110 updateField 仅 setLocal（不写 store.isDirty）；store 层 isDirty 存在于 useSettingsStore.ts:61-65（updateSetting）但对话框编辑路径不走它
+   - 链路状态：断(UI→store:编辑事件不置 dirty，无任何视觉 dirty 标记)
+   - 维测：stores.test.tsx:963+（store 层 updateSetting 置 dirty，但 SettingsDialog 未使用该路径）
+   - 问题：对话框编辑走本地 state 不触发 isDirty；无 '未保存' 视觉指示；Reset 也不置 dirty。
+- **UI-1025 Save 保存并关闭（需要重启的设置提示重启）** — 🟡部分(70%) 🔗断
+   - 链路：handleSave(SettingsDialog.tsx:93-97) → setSettings(local) → saveSettings → settings_set IPC → settings.rs:13-34 merge+save 持久化+emit SettingsChanged → onClose
+   - 链路状态：断(实现→UI:需要重启的设置变更无检测与重启提示，仅 SettingsDialog.tsx:165 静态文案 'app restart may be required')
+   - 维测：无 e2e；stores.test.tsx 覆盖 saveSettings 契约
+   - 问题：保存链路真实完整；重启提示逻辑缺失（无 theme/language 变更检测与提示弹窗）。
+- **UI-1026 Cancel 放弃修改并关闭** — ✅完整(90%) 
+   - 链路：handleCancel(SettingsDialog.tsx:99-102) → setLocal({...settings}) 丢弃本地编辑 → onClose；Dialog onOpenChange 关闭亦走此路径（113 行）
+   - 链路状态：通
+   - 维测：无专门测试
+   - 问题：无
+- **UI-1027 Reset 恢复所有字段为默认值** — ✅完整(90%) 
+   - 链路：handleReset(SettingsDialog.tsx:104-106) → setLocal({...DefaultSettings}) 全部字段恢复默认（需再点 Save 持久化，常见 UX）
+   - 链路状态：通
+   - 维测：无测试
+   - 问题：Reset 仅恢复本地表单值，不自动保存（符合 Reset+Save 惯例）；Advanced 页签另有 'Reset to Defaults' 按钮（631 行）重复入口。
+- **UI-1028 ✕ / Overlay 关闭（有未保存修改时提示确认）** — 🟡部分(20%) 🔗断
+   - 链路：Dialog onOpenChange(SettingsDialog.tsx:113) → handleCancel 直接丢弃 → onClose；无 isDirty 检查、无确认提示
+   - 链路状态：断(UI:未保存修改确认提示缺失)
+   - 维测：无测试
+   - 问题：规格要求 '如有未保存修改则先提示确认'，实现为静默放弃，无任何确认对话框。
+- **UI-1029 设置保存后 Toast 通知（"Settings saved"）** — 🟡部分(60%) 🔗断
+   - 链路：settings.rs:32 emit app_event SettingsChanged → events.ts:66-67 case settings_changed → App.tsx:82 onSettingsChanged → useSettingsStore.ts:73-75 loadSettings 重读
+   - 链路状态：断(事件→UI:重读设置已接线，但无 'Settings saved' Toast——全库无该文案，Toast 系统(useToastStore)仅用于错误提示)
+   - 维测：无专门测试
+   - 问题：settings_changed→loadSettings 链路真实；Toast 成功通知缺失。注意 SettingsDialog 内保存后 onClose 先于事件回调，重读结果与 local 无冲突。
+
+### Batch 批处理（25 条：完整20 部分1 降级0 桩2 未实现2）
+
+- **UI-1101 Batch 三栏布局（队列 ~35% | 进度+日志 flex:1 | 参数 ~25%）** — ✅完整(95%) 
+   - 链路：BatchView.tsx:68-88：leftPane width 35%（240-400px）→ BatchQueue；centerPane flex:1 → BatchProgress + StageProgress + BatchLog；rightPane 25%（200-300px）→ BatchControls
+   - 链路状态：通
+   - 维测：06-batch.spec.ts:16-22 三面板可见；cycle-4-batch.spec.ts:8 T1 布局断言
+   - 问题：无
+- **UI-1102 队列 Header（"QUEUE · 6 files"）** — ✅完整(95%) 
+   - 链路：BatchQueue.tsx:42-44 'QUEUE · {queue.length} files' 实时计数（32px 规格等效：padding XS/M + uppercase 语义未用但视觉等效）
+   - 链路状态：通
+   - 维测：06-batch.spec.ts（batch-queue 可见性断言）
+   - 问题：Header 文字非 uppercase（规格：uppercase 10px），实际为 fontSizeBase200 常规大写字符串 QUEUE，等效。
+- **UI-1103 QueueItem 队列项（状态点 + 文件名 + 44×4 进度条 + 状态符号）** — ✅完整(95%) 
+   - 链路：BatchQueueRow.tsx：statusDot 8px 圆点 → fileName ellipsis → progressBar 44×4px（styles.progressBar:73-78 width:44px height:4px）→ statusSymbol %/✓/✗/—（148-159 行）→ processing 高亮（18-21 行 borderLeft 3px brandFg1 + rgba(71,158,245,0.06) 背景）
+   - 链路状态：通
+   - 维测：BatchQueue.test.tsx（组件单测）；06-batch.spec.ts batch-queue-row 计数
+   - 问题：设计'蓝底蓝边框'实现为左侧 3px 边框+淡蓝底，等效；当前项高亮无脉冲动画（圆点有）。
+- **UI-1104 队列状态指示（蓝处理中 / 绿成功✓ / 红失败✗ / 灰等待）** — ✅完整(90%) 
+   - 链路：BatchQueueRow.tsx:128-158 四态齐全：processing 蓝点+脉冲动画(39-46) + 百分比符号、success 绿✓(47-49/101-103) 100% 进度(progressFillDone 绿)、error 红✗(50-52/104-106) + error 文案、pending 灰点(34-36)+'—'(158) 0% 进度(171-177)
+   - 链路状态：通
+   - 维测：BatchQueue.test.tsx 状态渲染断言；10-backend-real.spec.ts 真实状态标注
+   - 问题：processing 进度条为纯 --brandFg1 蓝色，规格'渐变蓝→绿'未实现（progressFill:85 单一背景色）。
+- **UI-1105 Start 启动按钮（btn--p 主色，启动后变 Pause）** — ✅完整(85%) 
+   - 链路：BatchControls.tsx:211-221 Start(primary btn--p 等效，disabled 当 locked||空队列) → startBatchV2 → batchApi.start → batch_start IPC → batch.rs:292-300 调度；启动后中栏 BatchProgress.tsx:131-145 显示 Pause；参数锁定 locked=true 禁用全部控件(BatchControls.tsx:80,110,127,141,160,174,187)
+   - 链路状态：通
+   - 维测：06-batch.spec.ts:24-36 空队列禁用、61-102 真实启动至 completed；BatchControls.test.tsx
+   - 问题：布局差异：Start 在右栏 BATCH SETTINGS 底部而非中栏 PROGRESS Header 行内；'启动后变 Pause'由中栏按钮承接（等效）；Pause 为 subtle 样式而非规格 btn--s。
+- **UI-1106 Pause 暂停按钮（暂停后变为 Resume 继续）** — ✅完整(95%) 
+   - 链路：BatchProgress.tsx:131-145：isRunning&&!isPaused → Pause 按钮 → pauseBatchV2 → batch_pause IPC → batch.rs:322-338 → scheduler.pause（imgcore-tasks pause.rs:11）；isPaused → Resume → resumeBatch → batch_resume → batch.rs:340-356
+   - 链路状态：通
+   - 维测：10-backend-real.spec.ts CP8:264+（真实 IPC pause/resume）
+   - 问题：按钮切换逻辑真实；后端暂停粒度（pause.rs）为原子标志检查。
+- **UI-1107 Stop 停止按钮（danger 色，停止并清空队列）** — ✅完整(85%) 
+   - 链路：BatchProgress.tsx:153-163 Stop(disabled 未运行时) → cancelBatchV2 → batch_cancel IPC → batch.rs:302-320 → scheduler.cancel → 前端 useBatchStore.ts:123-138 清空 queue/status 复位 isRunning/isPaused
+   - 链路状态：通
+   - 维测：10-backend-real.spec.ts CP8（cancel 真实面）；09-degradation.spec.ts:140 批处理无 UI 冻结
+   - 问题：两处规格差异：Stop 为 appearance=subtle 无 danger 色（规格 btn--s+danger）；'参数面板重置'仅解锁（locked=false），参数值保留不恢复默认（BatchControls 无重置逻辑）。
+- **UI-1108 StatCard 四格统计卡片（Completed/Processing/Failed/Pending）** — ✅完整(95%) 
+   - 链路：后端调度器进度 → app_event batch_progress（crates/imgcore-tui/src/main.rs:87-125 真实载荷）→ useBatchStore.onBatchProgress（frontend/src/stores/useBatchStore.ts:164-252 逐项状态标注）→ BatchProgress.tsx:167-184 四格 StatCard（Completed 绿/Processing 蓝/Failed 红/Pending 灰，success/failed 取 status、processing/pending 按 queue 逐项统计）
+   - 链路状态：通
+   - 维测：e2e 06-batch.spec.ts:6,64（batch-stat-completed）；frontend/src/__tests__/components/BatchProgress.test.tsx
+   - 问题：无
+- **UI-1109 总进度条（渐变蓝→绿 + 百分比，width 0.5s 过渡）** — ✅完整(100%) 
+   - 链路：BatchProgress.tsx:76-88 totalProgressBar 5px + totalProgressFill linear-gradient(90deg, var(--brandFg1), var(--successFg)) + transition 'width 0.5s ease' → 宽度 style 由 done/total 计算（BatchProgress.tsx:118,187）
+   - 链路状态：通
+   - 维测：frontend/src/__tests__/components/BatchProgress.test.tsx
+   - 问题：无
+- **UI-1110 计时信息（"2/6 files"、已用时间 ⏱ 00:01:23、ETA 剩余时间）** — ✅完整(95%) 
+   - 链路：batch_status 后端真实计时（crates/imgcore-tui/src/commands/batch.rs:580-587 elapsed 用 finished_at/started_at、ETA 线性外推）→ useBatchStore.status → BatchProgress.tsx:120-129 fmtTimer → :189-191 渲染 '{done}/{total} files · ⏱ {elapsed} · ETA {eta}'
+   - 链路状态：通
+   - 维测：frontend/src/__tests__/components/BatchProgress.test.tsx
+   - 问题：fmtTimer 不足 1 分钟只显示 mm:ss（设计示例 00:01:23 需满 1 小时后才出现 hh: 前缀），等效可用
+- **UI-1111 分段管线进度（4 段指示条：绿完成/蓝处理中/灰待处理）** — ✅完整(95%) 
+   - 链路：后端 4 阶段推导 derive_stages（crates/imgcore-tui/src/commands/batch.rs:423-449，decode/process/encode/write 按批次日志证据，completed 全 done）→ batch_progress 事件/batch_status → BatchView.tsx:76-81 → StageProgress.tsx（done 绿 --successFg / running 蓝 --brandFg1 / 其余灰，运行中段显示百分比）
+   - 链路状态：通
+   - 维测：batch.rs 单测 derive_stages_filters_by_batch_id（crates/imgcore-tui/src/commands/batch.rs:745-781）；e2e 09-degradation.spec.ts（stage-progress）
+   - 问题：无
+- **UI-1112 时间线日志（时间戳 + 彩色圆点 + 文字，自动滚动到底部）** — ✅完整(90%) 
+   - 链路：后端日志环 → app_event log_entry / batch_progress.logs 增量（main.rs:60-87）→ useLogStore（F02 统一日志通道，batch 日志经 onBatchProgress 映射 useBatchStore.ts:164-175）→ BatchLog.tsx 包装 → LogView.tsx（8px mono 时间戳、level 彩色圆点 dotColorFor:82-89、filteredLogs 变化自动滚动到底部 :105-109）
+   - 链路状态：通
+   - 维测：e2e cycle-4-batch.spec.ts:14,24-26（batchLog/logLevelFilter/logSourceFilter）；e2e 06-batch.spec.ts
+   - 问题：设计 48px 宽独立时间戳列未严格实现——时间戳嵌在 message 文本内（LogView.tsx:164），timestamp span（:55-62 minWidth 48px）样式未参与布局，视觉差异
+- **UI-1113 Concurrency 并发数参数（NumberWidget，默认 4）** — ✅完整(100%) 
+   - 链路：BatchControls.tsx:101-116 Input type=number（min 1 max 16，默认 4 来自 useBatchStore.ts:49 DEFAULT_PARAMS）→ updateParams → startBatchV2 → batchApi.start（frontend/src/api/batch.ts:5-6）→ batch_start（batch.rs:47-52 params_from_input）→ 调度器 concurrency 真实生效
+   - 链路状态：通
+   - 维测：frontend/src/__tests__/components/BatchControls.test.tsx；frontend/src/__tests__/stores/useBatchStore.test.ts
+   - 问题：无
+- **UI-1114 Retry 失败重试次数参数（NumberWidget）** — ✅完整(100%) 
+   - 链路：BatchControls.tsx:118-133 Input type=number（min 0 max 10，默认 3）→ 同上 batch_start params.retry_count（batch.rs:49）
+   - 链路状态：通
+   - 维测：frontend/src/__tests__/components/BatchControls.test.tsx
+   - 问题：无
+- **UI-1115 Retry Delay 重试间隔秒数参数（NumberWidget，默认 5s）** — 🟡部分(60%) 🔗断
+   - 链路：后端支持 retry_delay_sec（batch.rs:25,50）且默认值存在（useBatchStore.ts:51 retryDelaySec: 5），但右栏 BatchControls.tsx:99-148 无 Retry Delay 控件，UI 无法修改该参数
+   - 链路状态：断(UI→store: 控件缺失)
+   - 维测：无（无控件可测）
+   - 问题：设计文档 3.4 参数表要求 Retry Delay Number 默认 5s；实现仅保留默认值直通后端，无设置入口（BatchControls.tsx 仅有 Concurrency/Retry/On Error 三项）
+- **UI-1116 On Error 错误处理策略（continue / pause / skip）** — ✅完整(100%) 
+   - 链路：BatchControls.tsx:135-148 Select continue/pause/skip（默认 pause，DEFAULT_PARAMS useBatchStore.ts:53）→ batch_start on_error（batch.rs:51）→ 调度器错误策略
+   - 链路状态：通
+   - 维测：frontend/src/__tests__/components/BatchControls.test.tsx
+   - 问题：无
+- **UI-1117 Preset 管线预设选择（Default / High Quality / Web Export）** — 🧩桩(20%) 🔗断
+   - 链路：BatchControls.tsx:155-167 Select 恒 value=current/default、无 onChange（注释明确'无其他 preset 可切换'），仅展示当前管线名；batch_start 的 preset_id 走 usePipelineStore.pipelineId（BatchControls.tsx:85），nil 时后端从 active_pipeline 派生（batch.rs:92-104）
+   - 链路状态：断(UI→store: 占位无数据源)
+   - 维测：无
+   - 问题：设计 Default / High Quality / Web Export 三预设下拉；实现无 presets 列表数据源、无切换功能，为明确占位（BatchControls.tsx:150-154 注释）
+- **UI-1118 Override 覆盖层级选择（None / Template / Group）** — 🧩桩(15%) 🔗断
+   - 链路：BatchControls.tsx:169-182 Select 恒 value='none'（注释'模板/分组覆盖尚无后端契约支撑，明确为占位'），option template/group 存在但永远不可选
+   - 链路状态：断(UI→store: 占位)
+   - 维测：无
+   - 问题：设计 None/Template/Group 三选；实现为纯占位，后端亦无该契约（对比 useOverrideStore 是 Develop 内部按图片覆盖，与批处理覆盖层级无关）
+- **UI-1119 Apply to All 按钮（全宽，品牌蓝边框透明背景）** — ✅完整(85%) 
+   - 链路：BatchControls.tsx:184-209 全宽按钮（width 100% + border 1px solid var(--brandFg1) + transparent 背景，:60-66）→ updateParams 显式落定 + addLog('settings_applied')；参数本身在 onChange 时已实时写入 store.params 并随 batch_start 生效
+   - 链路状态：通
+   - 维测：e2e cycle-4-batch.spec.ts:19（applyToAll 可见）；BatchControls.test.tsx
+   - 问题：语义差异：参数实时生效，'Apply to All'实为确认+日志动作，无逐文件参数差异（当前架构单一批次参数，等效满足'应用到全部队列文件'）
+- **UI-1120 处理中参数锁定（只读，暂停期间保持锁定）** — ✅完整(100%) 
+   - 链路：BatchControls.tsx:80 locked = isRunning || isPaused → 所有参数控件 disabled（:110,:127,:141,:161,:176,:187）；暂停期间 isPaused 保持 true（onBatchProgress state==='paused' useBatchStore.ts:181）故暂停保持锁定；终态事件复位后恢复可编辑
+   - 链路状态：通
+   - 维测：frontend/src/__tests__/components/BatchControls.test.tsx
+   - 问题：无
+- **UI-1121 点击队列项显示该文件详细状态** — ❌未实现(0%) 🔗断
+   - 链路：无实现——BatchQueueRow.tsx:124-202 无 onClick 处理，右栏为固定 BATCH SETTINGS 参数面板，无文件详情/错误信息展示机制
+   - 链路状态：断(UI→store: 无实现)
+   - 维测：无
+   - 问题：设计'点击队列项在右栏显示该文件详细状态与错误信息'；错误信息仅内联显示在行内（BatchQueueRow.tsx:185-187 errorText），点击无响应
+- **UI-1122 单文件失败 Retry 按钮（不影响其他文件）** — ✅完整(95%) 
+   - 链路：BatchQueueRow.tsx:190-199 Retry 按钮（仅 error 状态渲染，aria-label Retry）→ retryItems([file_id])（useBatchStore.ts:140-151）→ batchApi.retry → batch_retry（batch.rs:609-701 按 file_ids 重调度，仅失败项，不影响其他文件；retries 计数持久化 batch.rs:685-692）
+   - 链路状态：通
+   - 维测：frontend/src/__tests__/stores/useBatchStore.test.ts；e2e 10-backend-real.spec.ts
+   - 问题：重试上限硬编码 3（batch.rs:650 retries >= 3）且与 UI Retry 参数（retryCount 默认 3）为两套独立机制，batch_retry_limit 不受参数面板控制
+- **UI-1123 空态（"No files in batch queue" 引导）** — ✅完整(100%) 
+   - 链路：BatchQueue.tsx:55-61 queue.length===0 时渲染 EmptyState 'No files in batch queue'（data-testid batch-queue-empty）
+   - 链路状态：通
+   - 维测：frontend/src/__tests__/components/BatchQueue.test.tsx；e2e 06-batch.spec.ts:24（queue 空时 batch-start disabled）
+   - 问题：无
+- **UI-1124 输出目录设置（setOutputDir）** — ❌未实现(10%) 🔗断
+   - 链路：后端 batch_start 接受 output_dir（batch.rs:26,46,50，缺省 '.'）且有 src≠dst 防护（batch.rs:63-72,158-163），但前端无任何输出目录设置 UI——useBatchStore 无 setOutputDir（useBatchStore.ts:14-42 接口无此 action），batchApi.start 不传 outputDir（api/batch.ts:5-6）
+   - 链路状态：断(UI→store: 无实现)
+   - 维测：无
+   - 问题：stores.md 设计的 setOutputDir action 与设置 UI 均未实现；批输出固定落在启动目录 '.'；后端 output_dir 参数能力闲置
+- **UI-1125 批处理完成/库变更后自动刷新文件列表** — ✅完整(90%) 
+   - 链路：批处理结束 handle.save() 成功 → state_saved_tx → app_event StateChanged（crates/imgcore-tui/src/main.rs:146-160）→ useAppEvents onStateChanged（App.tsx:81）→ useAppStore.onStateChanged → loadFiles + loadGroups（useAppStore.ts:260-262）；另有 BatchView 5s 轮询 loadStatus（BatchView.tsx:62-66）
+   - 链路状态：通
+   - 维测：frontend/src/__tests__/App.test.tsx（init 序列接线）；e2e 10-backend-real.spec.ts
+   - 问题：state_changed 触发条件为'state 保存完成'且 state_kind 恒为 'library'（main.rs:157），非专门的 batch 完成事件——批处理 save 在批调度前后各一次（batch.rs:200,278），覆盖完成场景；前端文件库变更（files_add 等）也经由同一保存链路触发刷新
+
+### Library 图库（7 条：完整6 部分1 降级0 桩0 未实现0）
+
+- **UI-1201 Gallery 缩略图网格（4-8 列自适应，16:10 比例卡片）** — ✅完整(90%) 
+   - 链路：LibraryView.tsx:37 GalleryGrid → GalleryGrid.tsx:27-34 calcColumnCount（ResizeObserver 自适应）+ :43-45 repeat(N, 1fr) → GalleryCard.tsx:14 aspectRatio '16 / 10'，缩略图取 useFilmstripStore.thumbnailEntries（GalleryCard.tsx:58）
+   - 链路状态：通
+   - 维测：e2e cycle-3-library.spec.ts:9-11（布局可见性）
+   - 问题：列数范围 2-7（宽度<400 为 2 列）vs 设计 4-8 列；画廊缩略图依赖 filmstrip 虚拟列表先加载 thumbnailEntries，Gallery 首屏大量卡片可能显示 Skeleton（GalleryCard.tsx:82-84）
+- **UI-1202 Info 面板 - 预览缩略图（~120px）** — ✅完整(100%) 
+   - 链路：InfoPanel.tsx:43-51 preview 容器 height 120px → filesApi.metadata → files_metadata（crates/imgcore-tui/src/commands/files.rs:353 metadata_for_id）→ 预览图经 convertFileSrc(metadata.path) 渲染（InfoPanel.tsx:80,96-98）
+   - 链路状态：通
+   - 维测：e2e cycle-3-library.spec.ts:41（Info panel visible）
+   - 问题：无
+- **UI-1203 Info 面板 - EXIF 信息（相机/镜头/焦距/光圈/快门/ISO）** — ✅完整(95%) 
+   - 链路：InfoPanel.tsx:99-104 → ExifView.tsx:52-57 渲染 Camera(make+model)/Lens/Focal Length/Aperture/Shutter/ISO 六项 → filesApi.metadata → files.rs:353 metadata_for_id（后端 EXIF 读取）
+   - 链路状态：通
+   - 维测：e2e cycle-3-library.spec.ts:41；无逐字段 e2e 断言
+   - 问题：无
+- **UI-1204 Info 面板 - RGB 直方图（~60px）** — ✅完整(100%) 
+   - 链路：HistogramView.tsx:18,60 canvas 高 60px（width 200 height 60）→ filesApi.histogram → files_histogram（files.rs:495 histogram_for_id）→ drawHistogram（:65-96 RGB 三通道折线）
+   - 链路状态：通
+   - 维测：无专门 e2e 断言（仅 info-panel 可见性）
+   - 问题：无专门测试证据，功能链完整
+- **UI-1205 Info 面板 - 评级（1-5 星 + 颜色标签）** — ✅完整(95%) 
+   - 链路：RatingEditor.tsx:81-104 1-5 星 + 5 色标（red/yellow/green/blue/purple）→ filesApi.setRating → files_set_rating（files.rs:537-543，rating + color_label 落库）→ GalleryCard 星级角标（GalleryCard.tsx:86-88）
+   - 链路状态：通
+   - 维测：无专门 e2e 断言；后端 files.rs 单测
+   - 问题：无
+- **UI-1206 Info 面板 - 元数据（文件路径/尺寸/大小/修改时间）** — 🟡部分(60%) 🔗断
+   - 链路：InfoPanel.tsx:96-105 → ExifView.tsx:63-65 展示 Dimensions（宽×高 px）与 Size（formatSize MB）；文件路径仅用于预览图加载（InfoPanel.tsx:80），修改时间无任何渲染
+   - 链路状态：断(实现→UI: 路径/修改时间未展示)
+   - 维测：无专门断言
+   - 问题：FileMetadata 类型含 path/mtime（frontend/src/types/image.ts:5-8）且后端返回，但 UI 不展示这两行；设计要求四项（路径/尺寸/大小/修改时间）仅实现两项（尺寸/大小）
+- **UI-1207 Library 模式 Filmstrip 宽度加倍（280px）** — ✅完整(90%) 
+   - 链路：LibraryView.tsx:26-34 ResizablePanel defaultSize 272 / minSize 180 / maxSize 400 / storageKey filmstrip-width → FilmstripPanel；布局仅 Filmstrip + GalleryGrid + InfoPanel，无 DAG 与参数面板
+   - 链路状态：通
+   - 维测：e2e cycle-3-library.spec.ts:14（filmstripPanel 可见）
+   - 问题：任务描述'280px'与设计文档实际值不符——layout 设计表格（docs/frontend/2026-07-26-photopipeline-layout-design.md:393）为 272px/180-400px，实现与其一致；Develop 模式同为 272px（DevelopView.tsx:78），Library 并无'加倍'语义，可调范围 180-400 与设计一致
+
+### Store 状态管理（15 条：完整5 部分6 降级0 桩0 未实现4）
+
+- **UI-1301 useAppStore（模式/会话/插件状态/设置对话框开关）** — 🟡部分(60%) 🔗断
+   - 链路：useAppStore.ts:57-264——mode/setMode ✓（:60-61）；settingsOpen 外置 TitleBar 局部 useState（TitleBar.tsx:135,182-183）；pluginStatus 无（等效 usePluginStore.isLoading）；sessionId/startedAt/initializeSession/setPluginStatus 均无
+   - 链路状态：断(实现→store: 字段缺失)
+   - 维测：frontend/src/__tests__/App.test.tsx；stores.test.tsx
+   - 问题：stores.md 设计的会话字段（sessionId/startedAt/initializeSession）、setPluginStatus、openSettings/closeSettings（store 内）未实现；settingsOpen 由 TitleBar 组件管理，功能等效但不在 store
+- **UI-1302 setMode 跨 Store 重置（离开 Develop 清空节点选择、离开 Batch 清空队列）** — ❌未实现(0%) 🔗断
+   - 链路：setMode 为纯 set({mode})（useAppStore.ts:61），TitleBar.tsx:156 直接调用；全库无'非 Develop 清空节点选择 / 非 Batch 清空队列'逻辑
+   - 链路状态：断(实现→store: 无实现)
+   - 维测：无
+   - 问题：stores.md 跨 Store 交互协议（setMode 重置相关 Store）未实现；且 sendToBatch（useAppStore.ts:224-240）进入 batch 模式后不清空文件选择
+- **UI-1303 初始化会话（sessionId + 启动时间戳）** — ❌未实现(0%) 🔗断
+   - 链路：无实现——全前端无 sessionId/startedAt 生成与存储（rg 全库仅 frontend/src/types/batch.ts:15 批处理 item 的 startedAt 字段，与会话无关）；App.tsx 初始化序列（:102-130）无 initializeSession
+   - 链路状态：断(实现→store: 无实现)
+   - 维测：无
+   - 问题：stores.md 初始化流程要求'应用启动生成会话 UUID 与启动时间戳'；当前无会话概念
+- **UI-1304 useFilmstripStore（文件/分组/选择/排序/筛选）** — ✅完整(90%) 
+   - 链路：架构差异但等效：files/选择集在 useAppStore（V2 重构）；useFilmstripStore 管理 groups/activeGroupId/sortBy/sortOrder/filterText/filterType/selectedIds（useFilmstripStore.ts:47-70,128-135）；筛选排序计算在组件层 ImageList.tsx:78-126 useMemo（分组过滤→文本过滤→类型过滤→排序）
+   - 链路状态：通
+   - 维测：frontend/src/__tests__/stores.test.tsx；e2e 02-file-filmstrip.spec.ts
+   - 问题：实现将 files 放 useAppStore、计算放组件层而非 store selector（设计在 store 内 filteredFiles）；filterType 为 all/image/raw（设计 all/raw/jpeg/other）；排序实现含设计外 rating/type 两项（F03 审计补全）——功能满足
+- **UI-1305 usePluginStore（插件列表/搜索/类别过滤/加载状态）** — ✅完整(95%) 
+   - 链路：usePluginStore.ts（plugins/searchQuery/selectedCategory/isLoading + filteredPlugins applyFilter :143-157 类别+关键词）→ operatorsApi.list/categories → operators 命令列表
+   - 链路状态：通
+   - 维测：frontend/src/__tests__/stores.test.tsx
+   - 问题：命名差异：loadingStatus→isLoading、categoryFilter→selectedCategory，功能等效；设计'10 个内置算子'由后端实际算子列表驱动
+- **UI-1306 usePipelineStore（DAG 节点/边/选择/执行状态/撤销重做）** — 🟡部分(75%) 
+   - 链路：usePipelineStore.ts——nodes/edges/selectedNodeId/selectedEdgeId/pipelineState(idle|computing|done|error)/undoStack/redoStack ✓；addNode/removeNode/connectNodes/disconnectNodes/undo/redo（含 50 步上限 pushUndo :242-250）/toggleNode/updateNodeParams/setNodeParams(防抖 50ms)/markDirty ✓；撤销重做后回写后端（undo :262-272）
+   - 链路状态：通
+   - 维测：frontend/src/__tests__/stores.test.tsx:776-818；App.test.tsx:143
+   - 问题：executionTimeMs 缺失（无执行耗时展示）；canUndo/canRedo 计算属性缺失（undo 可用性由 undoStack.length 隐式体现）；autoLayout 无实现（Ctrl+L 为 TODO 占位 console.warn，App.tsx:158-160）；undo/redo 为手写栈（设计 zundo temporal 中间件，等效）
+- **UI-1307 useOverrideStore（覆盖层级/值/表达式/继承链计算）** — 🟡部分(55%) 🔗断
+   - 链路：useOverrideStore.ts——(nodeId, imageId) 双层覆盖集（:23-85），setOverride/removeOverride/clearOverrides/clearAllOverrides/getEffectiveValue/hasOverride/getOverrideDiff ✓；被 ControlPanel.tsx:76 与 ParameterPanel.tsx:65-66 真实消费（覆盖生效）
+   - 链路状态：通(核心读写)，断(层级/表达式: 未实现)
+   - 维测：frontend/src/__tests__/stores.test.tsx
+   - 问题：设计四级覆盖（template/group/image/manual）的 activeLevel、setExpression、getOverrideState、继承链计算（LEVEL_PRIORITY）全部缺失；getEffectiveValue 为单层 override ?? baseValue（:80-83）；实现为按图片覆盖（V1 架构），非批处理层级覆盖
+- **UI-1308 useBatchStore（队列/进度/日志/输出设置）** — ✅完整(90%) 
+   - 链路：useBatchStore.ts V2（queue/status/params/isRunning/isPaused + startBatchV2/pauseBatchV2/resumeBatch/cancelBatchV2/retryItems/updateParams/clearQueue/onBatchProgress :164-252）→ batchApi（api/batch.ts start/cancel/pause/resume/status/retry）→ batch.rs 六命令全部真实实现
+   - 链路状态：通
+   - 维测：frontend/src/__tests__/stores/useBatchStore.test.ts；BatchQueue/BatchControls/BatchProgress.test.tsx；e2e 06/10/11-sequence.spec.ts
+   - 问题：设计字段 addToQueue/removeFromQueue/setOutputDir/setSelectedPreset/progress 对象/logs 数组未实现——队列由 batch_status 驱动、日志统一走 useLogStore（F02 架构变更，注释明确 V1 模拟批处理已删除）；无 outputDir 与 preset 选择能力（对应 UI-1117/1124 缺口）
+- **UI-1309 useSettingsStore（设置读写/dirty 标记/重置）** — ✅完整(90%) 
+   - 链路：useSettingsStore.ts——settings/isDirty/isLoading/hasLoaded + loadSettings（:33-44 后端真实读取）/updateSetting（:61-65 标 dirty）/saveSettings（:46-56 调 settingsApi.set 后清 dirty）/resetSettings（:67-69）/onSettingsChanged（:73-75 后端保存事件驱动）→ settingsApi → get_settings/set_settings 命令 → SettingsDialog.tsx:80 消费
+   - 链路状态：通
+   - 维测：frontend/src/__tests__/SettingsDialog.test.tsx；App.test.tsx
+   - 问题：saveSettings 无'检测重启'逻辑——SettingsDialog 仅静态文案 'Interface language (app restart may be required)'（SettingsDialog.tsx:165），设计要求的 save 后重启检测未实现
+- **UI-1310 文件选择 → DAG 管线加载联动** — 🟡部分(50%) 🔗断
+   - 链路：启动时 loadGraph 恢复全局 active_pipeline（App.tsx:109 → usePipelineStore.loadGraph :305-319）；文件选择/切换仅触发 previewApi.request（useAppStore.ts:191-204），不加载'该文件的管线'
+   - 链路状态：断(实现→store: 无按文件管线加载)
+   - 维测：frontend/src/__tests__/App.test.tsx:143（启动接线 loadGraph）
+   - 问题：架构为全局单管线（后端无 per-file 管线存储，active_pipeline 唯一），'添加/选择文件时自动加载第一个文件的管线图到 PipelineStore'未实现；等效功能为文件切换时预览重算（含 previewFileId 匹配守卫 usePipelineStore.ts:605 防旧文件渲染图串台）
+- **UI-1311 节点选中 → 参数面板联动（useEffect 派生更新 OverrideStore）** — 🟡部分(70%) 
+   - 链路：PipelineEditor onNodeClick → usePipelineStore.selectNode(setSelectedNode) → ParameterPanel 订阅 selectedNodeId(ParameterPanel.tsx:59) → 找到节点渲染 ControlPanel(:138-153) → usePluginStore.loadSchema → schema 控件。覆盖上下文：ParameterPanel.tsx:71-73 useEffect 由 activeFileId 驱动 setActiveImage(useOverrideStore.ts:30)
+   - 链路状态：通
+   - 维测：frontend/__tests__/components/ControlPanel.test.tsx:42-84；e2e/specs/05-plugin-override.spec.ts:40-78（override 显示与隔离）；stores.test.tsx:967-1012
+   - 问题：与设计差异：①覆盖层级系统为单级（enabled 开关 + activeImageId），设计要求的 4 级层级（template/group/image/manual）与 activeLevel 未实现（useOverrideStore.ts 无 activeLevel/setExpression）；②useEffect 联动的是文件变化而非节点选中变化（设计称'节点选中变化时 useEffect 更新覆盖层级上下文'）；③getEffectiveValue 仅取 override ?? baseValue，无继承链计算。节点选中→参数面板渲染核心链路真实可用
+- **UI-1312 参数编辑 → 覆盖记录 → markDirty 管线重算** — ✅完整(90%) 
+   - 链路：ControlPanel.handleParamChange(ControlPanel.tsx:87-95) → setOverride(useOverrideStore.ts:32，覆盖模式时) → ParameterPanel onParamChange(:142-152) → updateNodeParams(usePipelineStore.ts:211, markDirty :225) → setNodeParams(:482, 50ms 逐节点防抖 :506) → pipelineApi.setParams → 后端 pipeline_set_params(main.rs:204) → triggerPreview(:164-171) → preview_request → 后端渲染 → preview_updated 事件回前端
+   - 链路状态：通
+   - 维测：stores.test.tsx:967-1012（setOverride/effectiveValue）；ControlPanel.test.tsx:42-84；e2e 05-plugin-override.spec.ts:40-78；09-degradation.spec.ts:21（参数持久化）
+   - 问题：覆盖记录仅在 overrideEnabled 时写入；markDirty 为前端脏标记（useAppStore.isDirty），管线重算经 setNodeParams 触发的 preview_request 真实到达后端
+- **UI-1313 应用启动初始化流程（并行 fetchPlugins/fetchFiles/fetchGroups/fetchSettings）** — 🟡部分(60%) 
+   - 链路：App.tsx:102-130 init useEffect → loadFiles(:105) → loadGraph(:109) → loadSettings(:112) → loadPlugins(:113) → loadCategories(:114) → loadGroups(:117) → pingBackend(:118) → loadSystemInfo(:119)
+   - 链路状态：通
+   - 维测：frontend/__tests__/App.test.tsx:135-159（init 序列接线 loadSettings/loadGraph/loadGroups）
+   - 问题：①串行 await 而非设计要求的并行触发（4 个加载逐个等待，总耗时累加）；②useAppStore 无 pluginStatus 字段，'完成后置 pluginStatus ready'未实现——TitleBar 的插件指示器实为后端连接状态指示器（backendStatus）；③启动失败仅 console.warn + toast（App.tsx:120-127），不阻断渲染 ✓
+- **UI-1314 useTauriCommand hook（loading/error/data/execute/reset）** — ❌未实现(0%) 🔗断
+   - 链路：无实现：hooks/ 目录仅 useKeyboard.ts/useTauriEvent.ts/useTheme.ts；全仓 rg useTauriCommand 零命中
+   - 链路状态：断(UI→store: 无 useTauriCommand hook，组件全部直连 store actions + api client)
+   - 维测：无测试
+   - 问题：设计文档 events.md:248-354 的 useTauriCommand（loading/error/data/execute/reset/immediate）完全未实现；loading/error 状态改由各 store 自行维护（如 usePluginStore.isLoading、useBatchStore.isLoading）
+- **UI-1315 Tauri 命令自动重试（最多 3 次指数退避 1s/2s/4s，校验错误不重试）** — ❌未实现(0%) 🔗断
+   - 链路：无实现：api/client.ts:65-88 invoke 无重试/退避逻辑；全仓无指数退避代码
+   - 链路状态：断(api→命令: 无自动重试层)
+   - 维测：无测试
+   - 问题：设计 events.md:556-581 的 executeWithRetry（最多 3 次、1s/2s/4s 指数退避、校验错误不重试）未实现；仅 batch 参数中的 retryCount:3 为批处理重试语义（types/api.ts:39），与命令级自动重试无关
+
+### Events 事件（12 条：完整2 部分5 降级2 桩0 未实现3）
+
+- **UI-1401 batch_progress 事件监听（进度更新 + 队列项状态同步）** — ✅完整(90%) 
+   - 链路：后端调度器每文件 emit app_event{kind:batch_progress}(main.rs:104-106, events.rs:15-45 含 item_statuses/logs) → 前端 setupEventListeners(api/events.ts:33-36) → App.tsx:63-65 onBatchProgress → useBatchStore.onBatchProgress(useBatchStore.ts:164-252：isRunning/isPaused、status 统计、queue 逐项状态标注、终态 completed/cancelled 置 running=false :182-183) → BatchProgress.tsx:167-193 统计+进度条 / BatchQueueRow 消费
+   - 链路状态：通
+   - 维测：stores.test.tsx:1027-1043、1321-1367（onBatchProgress 队列状态/终态）；useBatchStore.test.ts:66-70；e2e 06-batch.spec.ts:6（batch-stat-completed 完成信号）；cycle-4-batch.spec.ts
+   - 问题：事件经单一 app_event 通道（kind 判别联合）而非 6 个独立事件名，等效；'每完成一个文件'频率由后端调度器保证（item_statuses 逐文件快照）
+- **UI-1402 preview_updated 事件监听（recomputing/ok/error 三态驱动执行状态与预览）** — ✅完整(95%) 
+   - 链路：后端三态真实发射：recomputing(preview.rs:216, pipeline.rs:776-781)、ok/error(state.rs:192-194, pipeline.rs:246) → api/events.ts:38-43 → App.tsx:66-77 → usePipelineStore.onPreviewUpdated(usePipelineStore.ts:593-613：recomputing→computing、ok→done+previewImageUrl（image_id 与 activeFileId 匹配校验 :605）、error→error) → PreviewView.tsx:260-272 派生 previewState → PreviewImage.tsx:63-96（spinner/error/preview-img）
+   - 链路状态：通
+   - 维测：stores.test.tsx:516-564（image_id 关联/执行态驱动）；e2e 10-backend-real.spec.ts:148（preview_updated{ok} → preview-img 解码观测）
+   - 问题：无；事件还携带 logs 增量（spec §16）经 App.tsx:70-76 入 useLogStore
+- **UI-1403 thumbnail_ready 事件监听（缩略图缓存更新 + 可见文件自动替换占位图）** — ⚠️降级(55%) 🔗断
+   - 链路：前端：App.tsx:78-80 onThumbnailReady → useFilmstripStore.onThumbnailReady(useFilmstripStore.ts:287-297) → ImageCard 订阅 thumbnailEntries(:136) 自动替换 Skeleton 占位(ImageCard.tsx:223-236)。实际生效路径：ImageList.tsx:129-146 可见区 loadThumbnails → files_thumbnails 命令(main.rs:182) 请求-响应拉取
+   - 链路状态：断(实现→事件: 后端 ThumbnailReady 枚举零发射)
+   - 维测：e2e 02-file-filmstrip.spec.ts:14（import 后缩略图出现）；ImageList.test.tsx
+   - 问题：后端 events.rs:50 ThumbnailReady 枚举定义后无任何 emit 调用点（全 crates 搜索仅定义处）——thumbnail_ready 事件永不触发，前端监听为死接线；核心功能由 files_thumbnails 请求-响应等效达成。缓存键控为单 file_id（设计 file_id:size 双键），尺寸不一致经 ImageList.tsx:150-157 清条目重拉等效
+- **UI-1404 log_error 事件监听（错误日志 + fatal/error 级 Toast 通知）** — 🟡部分(35%) 🔗断
+   - 链路：api/events.ts:49-62 log_error 分支 → useLogStore.add（level 映射 warn/error）+ console.warn
+   - 链路状态：断(实现→事件: 后端 LogError 零发射；事件→UI: 无 Toast)
+   - 维测：无专门测试（useLogStore.test.ts 仅测 log 去重）
+   - 问题：①后端 events.rs:52 LogError 枚举零 emit 调用点，事件不可达（错误日志实际由 log_entry 桥 log_buffer.rs:268 承担）；②前端处理仅入 log store + console.warn，设计要求 fatal/error 级 5s Toast 未实现；③'加入批处理日志'实为统一 useLogStore（useBatchStore.addLog 也已重定向到 useLogStore :254-258，无批处理镜像日志）
+- **UI-1405 state_changed 事件监听（batch/library 变更刷新文件与分组）** — 🟡部分(55%) 
+   - 链路：后端 state 保存后 emit state_changed(main.rs:146-158) → api/events.ts:63-65 → App.tsx:81 onStateChanged → useAppStore.onStateChanged(useAppStore.ts:260-262) → loadFiles
+   - 链路状态：通（但简化）
+   - 维测：无专门测试
+   - 问题：①后端恒发射 state_kind="library"（main.rs:157 硬编码），batch 类型不发；②前端 onStateChanged 忽略 payload，未按 state_kind 区分，仅 loadFiles 不刷分组（设计要求 batch/library 均刷文件+分组）；③'pipeline 类型用于持久化确认'分支未实现
+- **UI-1406 settings_changed 事件监听（重新读取设置 + Toast）** — 🟡部分(60%) 
+   - 链路：后端 settings.rs:32 emit SettingsChanged → api/events.ts:66-68 → App.tsx:82 onSettingsChanged → useSettingsStore.onSettingsChanged(useSettingsStore.ts:73-75) → loadSettings 重新读取
+   - 链路状态：通（简化）
+   - 维测：无专门测试
+   - 问题：Toast 确认缺失——SettingsDialog 自身不监听 settings_changed（rg 无命中），设计要求'弹 Toast 确认'未实现；重新 fetchSettings 链路真实（hasLoaded 标志确保后续加载）
+- **UI-1407 useTauriEvent hook（自动监听/卸载清理/错误隔离/类型安全）** — ⚠️降级(60%) ⚠️
+   - 链路：useAppEvents(hooks/useTauriEvent.ts:12-23) → api/events.ts setupEventListeners/teardownEventListeners(:29-79，pending 守卫防 StrictMode 双重订阅 :23-30) → App.tsx:62-92 全局接线
+   - 链路状态：通
+   - 维测：无专门单测（App.test.tsx:204-228 log_entry 映射测试间接覆盖）
+   - 问题：①无组件级通用 useTauriEvent<T> hook——全部事件集中在 App 级单点注册，BatchView/SettingsDialog 等组件不自行监听（设计文档的组件级监听模型未实现）；②useRef 保持最新 handler ✓、卸载 unlisten ✓，但 handler 内无 try/catch 错误隔离（events.ts:33-69 switch 直接调用，store 回调抛异常会冒泡）
+- **UI-1408 连接健康监控（5s 定期 ping 后端）** — 🟡部分(60%) 
+   - 链路：App.tsx:205-210 setInterval 5000ms → useAppStore.pingBackend(useAppStore.ts:242-249) → systemApi.ping → system_ping 命令(system.rs:17) → connected/disconnected
+   - 链路状态：通（简化）
+   - 维测：无专门测试
+   - 问题：5s 周期 ✓、connected/disconnected ✓；设计要求的 2s 超时未实现（ping 无 timeout 配置），reconnecting 中间态不存在（backendStatus 仅 connected/disconnected 两态）
+- **UI-1409 IPC 连接断开处理（StatusBar 红点 "Backend disconnected" + 重连按钮）** — 🟡部分(60%) 
+   - 链路：断开：useAppStore.pingBackend 置 disconnected → StatusBar 红点(dangerFg)+Offline 文本(StatusBar.tsx:107-112) → ImageList 断连态显示 'Cannot connect to backend'+Retry 按钮(ImageList.tsx:211-234，重连后 loadFiles)
+   - 链路状态：通（部分）
+   - 维测：ImageList.test.tsx:48,75（filmstrip-retry 点击重连）
+   - 问题：①StatusBar 自身无重连按钮（Retry 按钮在 Filmstrip 列表区，且无文件时不可见）；②设计要求的'自动重试 3 次后仍失败提示'未实现（无自动重试逻辑）；③TitleBar 也有 backend 指示器（TitleBar.tsx:166-175），两处指示冗余
+- **UI-1410 命令超时 Toast（"Command timed out, please retry"，30s 阈值）** — ❌未实现(0%) 🔗断
+   - 链路：无实现：全仓无 'Command timed out' 文案、无 30s 超时检测（api/client.ts invoke 无 timeout 机制）
+   - 链路状态：断(api→UI: 无超时检测)
+   - 维测：无测试
+   - 问题：设计 events.md:588 的命令超时 Toast（30s 阈值）完全未实现
+- **UI-1411 参数校验失败处理（控件边框变红 + tooltip 提示，不提交后端）** — ❌未实现(0%) 🔗断
+   - 链路：无实现：ParamRow.tsx/schemaToWidget.ts 无校验逻辑（rg validate 无命中）；后端 set_params 有 schema 校验拒绝但前端无红框/tooltip 展示
+   - 链路状态：断(UI: 无校验层)
+   - 维测：无测试
+   - 问题：设计 events.md:589 的参数校验失败红框+tooltip 未实现；错误值提交后端后被拒绝仅弹通用 Command failed toast（Toast.tsx:110-127）
+- **UI-1412 后端 panic 处理（Toast "Backend error" + 查看日志按钮）** — ❌未实现(0%) 🔗断
+   - 链路：无实现：全仓无 'Backend error, operation failed' 文案；依赖的 log_error 事件后端零发射（见 UI-1404）
+   - 链路状态：断(实现→事件: log_error 零发射；UI: 无 Toast)
+   - 维测：无测试
+   - 问题：设计 events.md:590 的后端 panic Toast + 查看日志按钮未实现；Toast 组件虽支持 action 按钮（Toast.tsx:66-72）但无调用点
+
+### 组件库（9 条：完整0 部分5 降级1 桩0 未实现3）
+
+- **UI-1501 Button 6 种变体（primary/subtle/danger/icon/small/warning）** — ⚠️降级(40%) 🔗断
+   - 链路：无自定义 Button 组件（common/ 目录无 Button.tsx，全仓 rg export Button 零命中）——全部直接使用 @fluentui/react-components 的 Button
+   - 链路状态：断(组件库: 无封装组件)
+   - 维测：无专门测试
+   - 问题：Fluent Button 提供 primary/subtle/danger appearance + size small + loading + disabled（可覆盖设计 6 变体中的 4 种），但 warning/icon 变体与 fullWidth 属性无对应；component-tree.md 声称的 6 变体 Button 组件不存在
+- **UI-1502 StatusDot 5 种状态（idle/loading/success/error/warning）** — 🟡部分(60%) 
+   - 链路：common/StatusDot.tsx:47-51 存在，变体 idle/processing/success/warning/error/info（6 种，StatusDot.tsx:41）
+   - 链路状态：通
+   - 维测：无专门测试
+   - 问题：设计 5 态（idle/loading/success/error/warning）：loading 以 processing 命名等效；info 为额外变体；size 尺寸调整 prop 未实现（固定 8px）
+- **UI-1503 Badge 徽章（default/success/warning/error/info）** — 🟡部分(50%) 
+   - 链路：shared/Badge.tsx:34-41 存在，变体 default/success/warning/error（4 种，Badge.tsx:5）
+   - 链路状态：通
+   - 维测：无专门测试
+   - 问题：设计 5 变体含 info——info 变体缺失；size 尺寸调整未实现（固定 8px 字号）
+- **UI-1504 ProgressBar（default/success/warning/error + indeterminate 不确定态 + 标签显示）** — ❌未实现(0%) 🔗断
+   - 链路：无通用 ProgressBar 组件（rg ProgressBar 零命中）；BatchProgress.tsx:186-188 有具体业务进度条（无变体/indeterminate/标签选项）
+   - 链路状态：断(组件库: 无组件)
+   - 维测：无测试
+   - 问题：设计 component-tree.md:216 的 ProgressBar（default/success/warning/error + indeterminate + showLabel）完全未实现
+- **UI-1505 Panel 可折叠容器（标题栏 + 折叠按钮 + 内容区）** — ❌未实现(0%) 🔗断
+   - 链路：无通用 Panel 组件（layout/ 仅 ResizablePanel/Splitter，无 title/collapsed/onToggle 的容器组件）
+   - 链路状态：断(组件库: 无组件)
+   - 维测：无测试
+   - 问题：设计 component-tree.md:203 Panel（标题栏+折叠按钮+内容区）未实现；SidebarHeader 是侧栏头专用组件（无折叠按钮，rg 无命中）
+- **UI-1506 Toolbar 通用工具栏（子元素左/中/右对齐）** — ❌未实现(0%) 🔗断
+   - 链路：无通用 Toolbar 组件；PreviewView.tsx:293 直接使用 Fluent Toolbar（无左中右对齐布局能力）
+   - 链路状态：断(组件库: 无组件)
+   - 维测：无测试
+   - 问题：设计 component-tree.md:205 Toolbar（子元素左/中/右对齐）未实现；FilmstripToolbar/PipelineToolbar 为业务组件
+- **UI-1507 Dialog 通用模态对话框（Overlay + 内容 + 关闭按钮）** — 🟡部分(60%) 
+   - 链路：shared/Modal.tsx:33-55 存在（open/onClose/width + overlay + Esc/遮罩关闭 + portal），ConfirmDialog/SettingsDialog 基于其构建
+   - 链路状态：通（简化）
+   - 维测：SettingsDialog.test.tsx；e2e gui-v2.spec.ts:46（设置对话框打开）
+   - 问题：设计 Dialog 要求 title prop + 内置关闭按钮：Modal 无 title prop、无显式关闭按钮（仅遮罩点击/Esc 关闭）；各使用组件自行补标题栏
+- **UI-1508 FluentProvider 主题包裹 + Suspense LoadingSpinner 加载兜底** — 🟡部分(70%) 
+   - 链路：main.tsx:16-20 FluentProvider（webDarkTheme/webLightTheme + data-theme 同步）→ App.tsx:216 Suspense fallback 包裹 lazy 视图(DevelopView/LibraryView/BatchView lazy import App.tsx:20-22)
+   - 链路状态：通（简化）
+   - 维测：App.test.tsx:169-198（视图渲染）
+   - 问题：Suspense fallback 为纯文本 'Loading...'（App.tsx:216），设计要求'加载旋转指示器'（LoadingSpinner）未实现
+- **UI-1509 组件状态矩阵（Empty/Loading/Error/Normal/Edge 五态覆盖）** — 🟡部分(70%) 
+   - 链路：五组件状态核查：ImageList(加载态 :200-209 / 错误态+Retry :211-234 / 空态 :236-248 / 正常态)｜PipelineEditor(dropHint :274-276 仅拖拽时、正常态、节点状态色 DagNode.tsx:84-88 含 error=dangerFg)｜PreviewCanvas(空态 PreviewView.tsx:303-305 / 加载 spinner PreviewImage.tsx:63-70 / 错误 PreviewImage.tsx:72-78 / 正常)｜ParameterPanel(空态 :108-110 'Select a node...' / 正常态)｜BatchQueue(加载 :50 / 错误 :46 / 空态 :55-58 / 正常 + 行级 error 红 + Retry BatchQueueRow.tsx:25,108-113)
+   - 链路状态：通（部分降级）
+   - 维测：ImageList.test.tsx、PreviewView.test.tsx、BatchQueue.test.tsx、PipelineEditor.test.tsx（均为组件单测）
+   - 问题：边界态缺失：①ImageList 过滤无匹配结果时显示通用空态'Import images to get started'（无'无匹配结果'提示）；②PreviewCanvas 错误态无'重试'按钮（设计要求 Failed to load + 重试）；③ParameterPanel 无多选'--'占位（仅支持单 selectedNodeId）；④PipelineEditor 正常空态画布无'Drag plugins here'常驻提示（仅拖拽中显示 dropHint）
+
+## 四、链路审查发现明细（152 条）
+
+### 4.1 high（8 条，全部对抗验证确认）
+
+**[crates/imgcore-tui/src/commands/files.rs:543]** files_set_rating 双字段全量覆盖 + RatingEditor 部分字段提交的契约不匹配：未评分文件设色标发送 rating=0 被 invalid_rating 拒绝；点击星级时未传 colorLabel 导致已设色标被覆盖为 None 丢失
+   - 断点：契约不匹配 | 证据：files.rs:543-547 `if let Some(r) = rating { if !(1..=5).contains(&r) { return Err(api_err!("invalid_rating"...)) } }` + files.rs:550-552 无条件 `file.rating = rating; file.color_label = color_label;`；RatingEditor.tsx:70 色标路径 `filesApi.setRating(fileId, rating, next)` 在未评分时 rating 为 0（useState(currentRating ?? 0)）；RatingEditor.tsx:57 星级路径 `setRating(fileId, r)` 不带 colorLabel → undefined 被 JSON 省略 → 后端置 None；RatingEditor.test.tsx:50 断言 `toHaveBeenCalledWith('f1', 0, 'red')` 把错误契约固化为期望（假绿）
+
+**[crates/imgcore-tui/src/commands/pipeline.rs:612]** 本次变更在 pipeline_set_params 加校验时删除了 dirty.store(true)+save()，参数变更不再持久化（HEAD 版本有）——调参后未触发其他 save 操作即关闭应用则参数静默丢失，且 auto-save 5 秒轮询因 dirty 未置位永不感知
+   - 断点：契约不匹配 | 证据：git diff: `- wrapper.0.dirty.store(true, Ordering::Release); - wrapper.0.save().await...` 被替换为仅 `Ok(())`；函数体 617-644 无任何 dirty/save 调用；state.rs:123-151 auto-save 以 `dirty.compare_exchange(true,false,...)` 为唯一触发条件
+
+**[frontend/src/stores/usePipelineStore.ts:517]** setNodeParams 防抖 flush 后仅在 fileId && pipelineId 均非空时才 triggerPreview，而 pipelineId 唯一非 null 赋值点是 loadPipeline（usePipelineStore.ts:367）——新建管线（默认场景）参数修改后不发 preview_request，预览永不更新
+   - 断点：UI→store | 证据：line517: `if (fileId && pipelineId) { triggerPreview(fileId, pipelineId); }`；useAppStore.ts:194-195 selectFile 同模式 `if (pipelineId) { previewApi.request(id, pipelineId) }`；pipelineId 仅 loadPipeline 置非 null（line367）。e2e 04-params 只断言参数持久化，无参数→预览链路测试，故未暴露
+
+**[frontend/src/stores/usePipelineStore.ts:517]** preview_request 触发被 pipelineId 非空守卫阻断：pipelineId 仅由 loadPipeline（加载 preset）赋值（line 367），默认 active_pipeline 工作流（loadGraph 启动路径不设 pipelineId）下参数变更永不发起预览；useAppStore.selectFile:195 同样守卫。后端 preview_request 支持 pipeline_id=None→active_pipeline（preview.rs:56-59），前端从未利用；且 UI 无 execute 按钮（e2e 文档化产品差距），Develop 模式默认流程下预览区永远无法渲染新图
+   - 断点：store→api invoke | 证据：usePipelineStore.ts:516-518 `const pipelineId = _get().pipelineId; if (fileId && pipelineId) { triggerPreview(fileId, pipelineId); }`；useAppStore.ts:194-195 `const pipelineId = pipeline.pipelineId; if (pipelineId) {`；usePipelineStore.ts:367 `s.pipelineId = presetId;`（唯一赋值点）；preview.rs:56-59 `None => state.active_pipeline.clone()`
+
+**[frontend/src/stores/usePipelineStore.ts:516]** preset 流程下预览渲染陈旧图：参数编辑经 pipeline_set_params 只写入 active_pipeline（pipeline.rs:618-643），而 triggerPreview 把 presetId 作为 pipeline_id 传给后端 → resolve_preview_pipeline(Some(pid)) 取 state.presets 中保存的图（preview.rs:50-55），加载 preset 后的参数变更（如 exposure+2）不反映在预览结果中——'参数变更→渲染新图'核心语义失效
+   - 断点：契约不匹配 | 证据：usePipelineStore.ts:516 `const pipelineId = _get().pipelineId; if (fileId && pipelineId) { triggerPreview(fileId, pipelineId); }`；pipeline.rs:620-622 `let pipeline = state.active_pipeline.as_mut()...`（set_params 只改 active_pipeline）；preview.rs:50-55 `Some(pid) => state.presets.iter().find(|p| p.id == pid).map(|p| p.graph.clone())`
+
+**[crates/imgcore-plugin/src/loader.rs:35]** 插件子系统仍未接线：#159 确认未修复——imgcore-plugin 工作树零变更，LoadedPlugin::load/PluginRegistry/lifecycle 均无生产调用方，仅 imgcore-test-utils 测试引用
+   - 断点：命令→实现 | 证据：git diff -- crates/imgcore-plugin 为空；crates 内 grep 'LoadedPlugin::load|PluginRegistry|call_init' 命中仅 imgcore-plugin/tests、imgcore-test-utils/tests；crates/imgcore-tui/src/state.rs:76-77 'let mut op_registry = OpRegistry::new(); register_all(&mut op_registry);'；main.rs invoke_handler 57 命令无 plugin_*
+
+**[frontend/src/stores/useOverrideStore.ts:1]** 四级覆盖系统（All/Template/Group/Image + setOverrideV2/activeLevel/Overrides 继承链）被整体删除而非接线：#19/#230 标 fixed 实为删死代码，SP4 设计 spec 第七部分要求的功能（层级切换、继承、表达式、多选覆盖）全部未实现，链路无级别维度
+   - 断点：降级(功能简化) | 证据：git diff HEAD 显示 OverrideLevel/setOverrideV2/clearOverrideV2/getEffectiveValueV2/getOverrideStatus 全部移除，store 回退 V1+nodeId 键；grep 全前端（含 e2e）零 OverrideLevel/activeLevel 引用；docs/superpowers/specs/2026-07-24-imgcore-sp4-design.md:1863 第七部分明确要求四级系统，ContextBar.tsx:76 仅剩二进制 ToggleButton
+
+**[.github/workflows/release.yml:32]** release 工作流 cargo tauri build 步必败：tauri.conf.json 的 beforeBuildCommand="npm run build" 会在应用目录（crates/imgcore-tui，无 package.json）执行，npm ENOENT 导致 release job 失败、GitHub Release 永不产出
+   - 断点：契约不匹配 | 证据：release.yml:31-32 working-directory: ./crates/imgcore-tui + `cargo tauri build --features tauri-backend`；tauri.conf.json:8 `"beforeBuildCommand": "npm run build"`；tauri-cli v2 以 app_dir（tauri.conf.json 所在目录）为 cwd 执行 before 脚本，crates/imgcore-tui/ 无 package.json（frontend/ 才有），npm 向上查找至 / 均无 → 构建步失败。CI 步骤仅预构建 frontend/dist，无法绕开该钩子；tag 触发路径从未实测
+
+### 4.2 medium（46 条，抽样列举关键项）
+
+- **[frontend/src/components/filmstrip/ImageCard.tsx:206]** tags 写链路前端不可达：files_set_tags 后端真实实现并持久化（state_test.rs 往返验证），但唯一 UI 入口 'Set Tags' 菜单项 disabled:true，filesApi.setTags 生产零调用，标签仅能展示首个无法编辑
+- **[frontend/src/components/filmstrip/ImageList.tsx:141]** 切换缩略图尺寸后新尺寸不立即拉取：两个 useEffect 同次提交内按声明顺序执行，加载 effect（141 行）先于清旧条目 effect（150 行）运行，此时旧条目未清导致 missingIds 为空不请求，清空后无任何依赖变化再触发，可见区空白最长 30 秒（或直到滚动）；若旧尺寸响应在途晚到还会残留旧尺寸条目且 30s 定时器因 has(id)=true 跳过重拉，永久显示旧尺寸
+- **[crates/imgcore-schema/src/builtin_schemas.rs:143]** white_balance schema 默认 temperature=5500 与实现中性点 6500 冲突（#137 同类漏网）：add_node 以空 params 创建节点，执行层 fill_defaults 填 5500 → temp_frac=-0.286 → 默认添加的白平衡节点 r×0.971/b×1.029 偏冷，前端滑块初始值 5500 也显示为默认
+- **[frontend/src/stores/useAppStore.ts:207]** selectRange 基于未排序的原始 files 数组计算范围，与屏幕显示的排序顺序不一致，shift 范围选择会选错文件
+- **[frontend/src/components/filmstrip/ImageList.tsx:216]** 断连恢复重试只 ping+loadFiles，启动初始化中断后 groups/pipeline/settings 永不重载，分组过滤恒空
+- **[crates/imgcore-tui/src/commands/batch.rs:298]** 批处理输出目录无 UI 配置入口，恒默认'.'（应用 cwd）：图库含 cwd 下文件时 src≠dst 防护（#168 修复）直接拒绝批次且用户无法绕过
+- **[crates/imgcore-tui/src/commands/batch.rs:539]** progress 值域双标：batch_status 轮询路径 items[].progress 为 0.0/1.0，事件路径为 100，BatchQueueRow 均按百分比渲染 → 轮询路径成功项进度条宽 1%、processing 项 0%
+- **[frontend/src/stores/useAppStore.ts:116]** loadFiles 把 groups 写入零消费者的 useAppStore.groups（死状态），而 useFilmstripStore.groups 从不随 loadFiles/state_changed 刷新——文件删除后（后端 library.remove_file 已清理组内成员）前端组计数与过滤集保持 stale 至重启
+- **[crates/imgcore-tui/src/commands/groups.rs:101]** groups_rename 未做名称校验（F14 只覆盖 create）：API 层可直接持久化空串/纯空白组名，UI 的 prompt 仅挡空串不挡纯空白（"  " 为 truthy），与 create 的 group_name_error 契约不一致
+- **[crates/imgcore-tui/src/commands/preview.rs:49]** 载入预设后（pipelineId=preset_id）参数修改走 setNodeParams→triggerPreview 把 preset_id 传给 preview_request，后端 resolve_preview_pipeline(Some(pid)) 返回 preset 图快照——不含 active_pipeline 中的后续参数修改，预设场景预览渲染陈旧图
+- **[crates/imgcore-tasks/src/execution.rs:79]** 上次审计计划性跳过的 #88/#119 仍未处理：库层日志发射点（node_skipped/params_applied/evaluate_start/evaluate_done、imgcore-io decode_done/encode_done、ops-builtin op_process）全部无 execution_id 字段，pipeline_logs 的 by_execution 过滤只剩命令层自产 write_done/preview_rendered 两条，执行期间返回空列表
+- **[frontend/src/components/pipeline/PipelineToolbar.tsx:168]** pipeline_execute 在 UI 无任何触发入口：工具栏无 Execute 按钮、无快捷键、无自动联动，唯一触发路径是 e2e 的 window.__stores 钩子（e2e/actions/pipeline.ts:261-276），真实用户无法执行管线
+- **[crates/imgcore-tui/src/main.rs:22]** 状态文件路径为相对 cwd 的 "imgcore-state.json"，重启恢复（含预设）依赖启动目录稳定，从不同目录启动应用则此前保存的全部预设/图库/设置不可恢复
+- **[frontend/src/stores/usePipelineStore.ts:358]** loadPipeline 载入预设后仅 set nodes/edges，不触发 previewApi.request 也不 clearPreview，同文件场景下预览区继续显示旧管线的渲染结果，与画布不同步
+- **[frontend/src/components/pipeline/PipelineEditor.tsx:179]** 删除节点走 V1 纯前端 removeNode，不调后端 pipeline_remove_node（该命令+API wrapper 零调用死代码），后端残留节点导致重启复活、Ctrl+S 前执行用含已删节点的图
+- **[frontend/src/stores/usePipelineStore.ts:517]** 参数编辑防抖 flush 后 triggerPreview 被 `if (fileId && pipelineId)` 拦截——pipelineId 仅 loadPipeline 赋值（setPipelineId 零调用），恒 null，参数编辑后预览永不刷新
+- **[crates/imgcore-tui/src/commands/pipeline.rs:643]** pipeline_set_params 成功路径不置 dirty、不调用 save()，后端 auto-save 不触发，纯参数编辑后重启参数丢失
+- **[crates/imgcore-tui/src/commands/pipeline.rs:629]** pipeline_set_params 先写入参数再 schema 校验，校验失败不回滚——非法参数已进内存且前端乐观更新生效，错误返回后状态矛盾并可能被后续 save 落盘
+- **[frontend/src/stores/usePipelineStore.ts:408]** 复制链路断：copyNode 把 CopiedNodeData 写入 clipboard 后全仓无任何读取方（无 Ctrl+V/paste 入口），复制结果无处消费；返回类型声明 PipelineNode 与后端 CopiedNodeData（无 id）不符
+- **[frontend/src/stores/usePipelineStore.ts:610]** preview_updated 的 error/done 状态转换不做 image_id 校验：仅 image_url 应用受守卫（line 605），'error' 分支无条件置 pipelineState='error'。默认流程（无 preset 不触发请求、不取消在途渲染）下 execute 对文件 A 失败后切到文件 B，A 的 error 事件（image_id=A ≠ activeFileId=B）把 B 预览打成'Preview failed'且无后续事件可恢复，错误态持续误导
+- **[crates/imgcore-tui/src/commands/preview.rs:79]** 新 preview_request 静默取消在途 pipeline_execute：preview_start_render→supersede_current_render 读 pipeline_state.execution_id 置位其取消令牌（execute 也注册同一注册表，pipeline.rs:774），execute 完成回调因取消静默（finish_pipeline_run:215-221 不写状态不 emit）——预设流程下切文件/改参数即无声杀死正在执行的 pipeline_execute，用户无任何提示且结果丢失
+- **[frontend/src/App.tsx:205]** 5s 自动重连成功（pingBackend 置 connected）后不重拉 files/systemInfo/graph/settings，后端恢复后图库保持空或旧快照的死状态
+- **[frontend/src/stores/useAppStore.ts:251]** loadSystemInfo 仅 App.tsx:119 启动时调用一次且失败静默吞错（catch 空），5s ping 循环不刷新 → RAM 显示为启动快照，启动时后端未就绪则永久 '—'
+- **[crates/imgcore-gps/src/providers/baidu.rs:71]** Baidu geocode 在 status==0 但 result.location 缺失/非数值时 unwrap_or(0.0) 静默返回 (0,0)——#156 同类缺陷仅修复 google 路径，baidu 经本次 system.rs:145 新接线进入真实链路
+- **[crates/imgcore-gps/src/providers/gaode.rs:24]** Gaode reverse_geocode 既不做 validate_lat_lon 度数域校验（google.rs:25/baidu.rs:25 均有），也不检查高德 status 字段——#158 修复未覆盖 gaode 路径，lat=999 直达 API，失败响应误报 MissingField 而非 Auth
+- **[frontend/src/api/settings.ts:116]** memory_budget_mb 契约不匹配：后端 Settings/SettingsPatch 无此字段，toBackend 发送被 serde 静默丢弃，toFrontend 恒回退 4096，对话框 Memory Budget 控件（SettingsDialog.tsx:368）保存零效果且重启必丢
+- **[frontend/src/api/settings.ts:105]** merge 语义无法清空可选字段：default_output_dir/plugin_directory 清空时 toBackend 发 null，后端 merge 将 null 视为未提供而跳过，已设置的值无法清除（Reset to Defaults 同样失效）
+- **[crates/imgcore-tui/src/state.rs:118]** thumbnail_cache_mb 仅在启动 load() 时应用缓存预算（set_cache_budget_mb），settings_set 保存后不重新应用，对话框改值需重启才生效
+- **[crates/imgcore-tui/src/runtime.rs:10]** worker_threads/raw_engine/default_output_format/log_level/max_log_size_mb/preview_cache_mb/auto_clear_cache/gpu_acceleration/language 九个持久化字段全仓零消费点（装饰性）：tokio 硬编码 2 线程、raw.rs 固定 libraw、output.rs 默认格式硬编码 png、EnvFilter 硬编码 info/warn、LogBuffer 固定 512 条、无 i18n 实现
+- **[frontend/src/stores/usePipelineStore.ts:507]** smart_debounce_ms 保存后从未被消费：预览防抖硬编码 50ms，对话框 General 'Debounce (ms)' 与 Backend 'Smart debounce' 两个控件改值（同时写 debounceMs/smartDebounceMs）对实际防抖零效果
+（共 46 条，其余见完整数据）
+
+### 4.3 low（99 条，典型项）
+
+- **[frontend/e2e/specs/cycle-3-library.spec.ts:43]** 元数据链路 e2e 覆盖近乎为零：仅断言 infoPanel 可见，EXIF 字段值/直方图 canvas 内容/星级色标写入-重载恢复均无 e2e 断言，持久化只靠后端单测与 mock 化前端单测
+- **[frontend/src/components/info/HistogramView.tsx:72]** 后端 files_histogram 计算的 luminance 通道（Rec.709 加权）在前端完全未被消费，drawHistogram 仅绘制 r/g/b 三通道，luminance 为死数据
+- **[crates/imgcore-tui/src/events.rs:50]** AppEvent::ThumbnailReady 事件全仓零发射点：前端 events.ts:41-43、App.tsx:78-80、useFilmstripStore.ts:287-297 消费链路完整但事件永不到达，属死代码（主链路走 invoke 轮询不受影响）；且前后端契约不一致——后端 image_url 为 Option<String>，前端 ThumbnailReadyPayload.image_url 为非空 string
+- **[crates/imgcore-thumb/src/generate.rs:112]** 审计 #175 声称 fixed 实为部分修复：decode_image 注释自认「image 0.25 未提供 JPEG scale-down 解码 API…故为全尺寸解码」，仅把阻塞放入 spawn_blocking；每张缩略图首次生成仍全尺寸解码（50MP 图开销显著）且逐像素 u8→f32 转换（91-103 行）为慢路径
+- **[frontend/src/components/filmstrip/ImageCard.tsx:228]** img onError→removeThumbnailEntry 清条目并清零失败计数（ImageList 30s 定时器据此绕过 MAX_THUMBNAIL_AUTO_RETRIES=3 退避），磁盘缓存文件存在但损坏/不可加载时形成每 30s 一次的无限重拉循环与 console.warn 噪音
+- **[crates/imgcore-thumb/src/generate.rs:63]** 磁盘缓存键控仅 file_id+size，out_path.exists() 即命中不校验源文件 mtime/内容——外部工具编辑后重新导入同一路径（files_add 幂等返回既有条目）缩略图永远显示旧版本，无任何刷新路径（仅手动 removeThumbnailEntry 可破）
+- **[frontend/e2e/specs/02-file-filmstrip.spec.ts:14]** e2e 「verify thumbnail appears」仅断言 image-card 计数（expectCountOf 1）不断言缩略图 img 真实渲染/加载成功——即使缩略图链路完全断裂（Skeleton 永存）测试仍绿；契约回归依赖 imgcore-tui/tests/thumbnails_test.rs 与 ImageList.test.tsx（均真实覆盖）
+- **[crates/imgcore-ops-builtin/src/ops/metadata.rs:92]** metadata 节点前端仍渲染可编辑 tag/value 文本控件，但任何非空值执行必然 InvalidParam 失败且前端无任何提示/禁用——UI 邀请必然失败的输入（#244 只修了后端明确拒绝，前端契约未同步）
+- **[crates/imgcore-ops-builtin/src/ops/crop_rotate_flip.rs:104]** angle 取整到最近 90° 倍数（45° 输入实际旋转 90°），而 schema（[0,360] 连续值）与 UI 滑块（step 0.01）允许任意角度——量化语义未在契约层表达，用户输入 45° 得到 90° 旋转
+- **[crates/imgcore-tui/src/commands/pipeline.rs:629]** pipeline_set_params 先写参数后校验，校验失败返回错误但非法参数已写入内存（前端 setNodeParams 乐观更新同样不回滚）——非法参数可经后续任意 save 命令落盘，且本地 UI 与后端均停留非法值
+- **[frontend/src/components/filmstrip/ImageCard.tsx:242]** file.image_info/has_override 后端永不提供：卡片尺寸信息永久显示 Loading...，override 圆点永不显示
+- **[frontend/src/api/events.ts:41]** thumbnail_ready 事件前端监听接线完整但后端零发射端，onThumbnailReady 路径是死代码
+- **[crates/imgcore-tui/src/main.rs:181]** files_read 命令已注册但前端 filesApi.read 零生产调用点，整条 read 链路为死代码
+- **[crates/imgcore-tui/src/commands/files.rs:639]** files_open_dialog 循环内 add_path_to_library 用 ? 提前返回：任一路径失败时已入库条目只改内存不落盘也不返回，UI 与后端内存状态脱节
+- **[crates/imgcore-tui/src/commands/files.rs:91]** 重启后后端恢复的 active_file_id 前端永不读取，且 Escape 清空选择不同步后端，前后端活动文件状态可长期不一致
+- **[frontend/src/components/filmstrip/SortBar.tsx:25]** rating 排序在 ImageList 有实现但 SortBar 无该选项（UI 不可达），且工具栏 Sort 按钮只写 V2 状态使 SortBar 方向图标脱同步
+- **[frontend/src/components/filmstrip/EmptyState.tsx:35]** FilmstripEmptyState 生产零引用（仅测试用），空态文案承诺 drag files here 但全应用无文件拖拽实现
+- **[crates/imgcore-tasks/src/execution.rs:99]** 管线含 image.output 节点时批处理双写：图中 FileOutput 写节点参数里的固定 destination（多文件并发互相覆盖、可绕过 src≠dst 防护直接覆盖源图），再叠加 BatchTask 写 output_dir
+- **[crates/imgcore-tui/src/commands/batch.rs:650]** batch_retry 手动重试上限硬编码 3，与生效参数 params.retry_count 脱钩（retry_count=0 时仍可手动重试 3 次，=5 时 3 次即拒）
+- **[crates/imgcore-tasks/src/batch.rs:386]** on_error='pause' 自动暂停不补发 paused 事件：若失败发生在最后一批在途文件（无后续文件完成消息），前端 isPaused 不变，用户需手动再点 Pause 才看到 Resume 按钮
+- **[crates/imgcore-tui/src/commands/batch.rs:499]** batch_status 状态推导写回（running→paused）不置 dirty：持久化状态与内存漂移，崩溃/重启后旧批次按 running 恢复显示（实际无活动批次），Start 按钮被锁定直到手动 Stop
+- **[crates/imgcore-tasks/src/batch.rs:171]** send_state_event 基于 last_progress 快照补发：pause() 与 run 终点之间调用时快照可能已是终态消息，会把 completed/cancelled 事件改写成 paused 发给前端（5s 轮询后恢复）
+- **[frontend/src/api/batch.ts:17]** batch_params 命令前端零调用点（死 API）：上次批次的生效参数永不恢复，页面重开/重启后 UI 参数重置为默认值
+- **[frontend/src/api/batch.ts:15]** batch_retry 前端声明返回 void，后端实际返回新 batch_id（Uuid）：retryItems 拿不到重试批次标识（当前无消费，不影响功能）
+- **[crates/imgcore-tui/src/commands/batch.rs:424]** derive_stages 依赖 recent(64) 日志窗口：大文件批次/并发 preview 日志多时早期 decode_done 证据被挤出窗口，运行中阶段状态回退 pending（视觉抖动）
+（共 99 条，其余见完整数据）
+
+## 五、遗留事项与修复优先级建议
+
+| 优先级 | 事项 | 说明 |
+|---|---|---|
+| P0 | 预览链路 pipelineId 守卫 | usePipelineStore.ts:517：默认新建管线参数变更永不发 preview_request；preset 流程渲染陈旧图。修复：pipelineId 可为 null 时后端按 active_pipeline 渲染 |
+| P0 | set_params 持久化回归 | pipeline.rs:612 删除 dirty/save，调参后关闭应用参数静默丢失（本次变更引入） |
+| P0 | release.yml 必败 | tauri.conf.json beforeBuildCommand=npm run build 在无 package.json 的 crates/imgcore-tui 执行 |
+| P0 | files_set_rating 契约 | rating=0 被拒/colorLabel 全量覆盖清空，色标功能不可用 |
+| P1 | 插件子系统接线 | 7 条 skipped 0/7：loader/lifecycle/registry/permissions/host_api 无生产调用，需先定权限与错误隔离策略 |
+| P1 | 四级覆盖系统 | SP4 spec 第 7 部分：层级切换/继承/表达式/多选覆盖未实现（当前单级 per-image 覆盖链真实可用） |
+| P1 | 库层日志 execution_id | #88/#119：pipeline_logs by_execution 过滤对库层发射点无效，面板近空 |
+| P1 | 设置字段消费点 | worker_threads/raw_engine/default_output_format/smart_debounce_ms 等 9+ 字段持久化但零消费；memory_budget_mb 后端无字段 |
+| P2 | 事件死监听 | thumbnail_ready/log_error 零发射点（删监听或接发射源） |
+| P2 | 前端未消费命令 | geocode/diagnostics/status/logs/get_params/copy_node/batch_params/presets 三命令等 |
+| P2 | Widgets 缺口 | 19/29 未实现（widgets.md 设计 vs 实际 7 类）；schemasToWidget.ts 死代码 |
+| P2 | 窗口规格 | 1920×1440 vs 设计 1500×920，无 min/center/位置持久化 |
+
+---
+
+*报告生成：2026-08-03。完整数据：链路审查 152 条发现（review1_findings.json）+ 功能核对 794 条（review2_checked.json）。*

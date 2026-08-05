@@ -1,4 +1,5 @@
 name: Release
+# 由 scripts/release.sh 打出的 v* tag 触发（版本号语义：patch/minor/major）。
 on:
   push:
     tags: ['v*']
@@ -9,27 +10,35 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Install deps
-        run: sudo apt-get update && sudo apt-get install -y lcms2-dev libraw-dev libjxl-dev libheif-dev libdav1d-dev libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - name: Install system deps
+        run: sudo apt-get update && sudo apt-get install -y lcms2-dev libraw-dev libjxl-dev libheif-dev libdav1d-dev libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libxkbcommon-dev
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Build frontend
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+      - name: Build frontend (frontendDist)
+        # tauri 构建需要 frontend/dist（tauri.conf.json frontendDist 指向 ../../frontend/dist）
         working-directory: ./frontend
         run: |
           npm ci
           npm run build
-      - name: Build Tauri release
-        run: cargo tauri build
+      - name: Install tauri-cli
+        # tauri.conf.json 位于 crates/imgcore-tui/，无 src-tauri/ 目录，
+        # 构建需在该目录执行；产物落在 workspace 根 target/。
+        run: cargo install tauri-cli --locked
+      - name: Build Tauri release bundle
+        working-directory: ./crates/imgcore-tui
+        run: cargo tauri build --features tauri-backend
       - name: Upload release artifacts
         uses: actions/upload-artifact@v4
         with:
           name: imgcore-${{ runner.os }}
           path: |
-            crates/imgcore-tui/target/release/bundle/*/
+            target/release/bundle/*
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            crates/imgcore-tui/target/release/bundle/appimage/*.AppImage
-            crates/imgcore-tui/target/release/bundle/deb/*.deb
+            target/release/bundle/appimage/*.AppImage
+            target/release/bundle/deb/*.deb

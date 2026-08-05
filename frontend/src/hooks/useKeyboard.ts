@@ -11,7 +11,9 @@ export interface KeyBinding {
 }
 
 function matchEvent(e: KeyboardEvent, binding: KeyBinding): boolean {
-  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  // F07：非单字符键（如 F6）也统一小写比较——旧实现只对单字符键 toLowerCase，
+  // binding.key='F6' 时 targetKey='f6' 与 e.key='F6' 恒不匹配
+  const key = e.key.toLowerCase();
   const targetKey = binding.key.toLowerCase();
   const ctrl = binding.ctrl ?? false;
   const shift = binding.shift ?? false;

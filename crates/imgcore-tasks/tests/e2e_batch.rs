@@ -5,9 +5,13 @@
 //! decode–apply–encode pipeline is exercised without external fixture files.
 //! The final test uses the real `sample.jpg` fixture and skips gracefully if
 //! it is absent.
+//!
+//! 注：run 需要显式参数——失败文件测试统一用 on_error="continue"
+//!（默认 'pause' 策略会在文件失败后暂停批次等待恢复，故意用于测试挂起语义）。
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::Value;
@@ -18,8 +22,16 @@ use imgcore_buffer::SharedImage;
 use imgcore_dag::persistence::PersistedGraph;
 use imgcore_io::{CodecRegistry, ImageReader, ImageWriter, IoResult};
 use imgcore_meta::MetaDataBag;
+use imgcore_state::batch::BatchProcessParams;
 use imgcore_state::Preset;
 use imgcore_tasks::{BatchError, BatchScheduler};
+
+/// 继续执行的参数（失败文件不暂停批次；默认 'pause' 策略留待专用测试）。
+fn continue_params() -> BatchProcessParams {
+    let mut p = BatchProcessParams::default();
+    p.on_error = "continue".into();
+    p
+}
 
 // ---------------------------------------------------------------------------
 // Mock JPEG codec – no real I/O, returns a 2×2 synthetic image
@@ -127,7 +139,9 @@ fn default_preset() -> Arc<Preset> {
 #[tokio::test]
 async fn e2e_batch_empty_paths() {
     let sched = BatchScheduler::new(mock_registry());
-    let result = sched.run(Uuid::new_v4(), default_preset(), vec![]).await;
+    let result = sched
+        .run(Uuid::new_v4(), default_preset(), vec![], &continue_params())
+        .await;
     assert!(result.is_ok(), "empty path list should succeed");
 }
 
@@ -140,7 +154,9 @@ async fn e2e_batch_empty_preset() {
     let sched = BatchScheduler::new(mock_registry());
     let dir = tempdir().unwrap();
     let files = make_file_list(&dir, 3);
-    let result = sched.run(Uuid::new_v4(), default_preset(), files).await;
+    let result = sched
+        .run(Uuid::new_v4(), default_preset(), files, &continue_params())
+        .await;
     assert!(
         result.is_ok(),
         "empty preset should not block batch execution"
@@ -156,7 +172,9 @@ async fn e2e_batch_single_file_success() {
     let sched = BatchScheduler::new(mock_registry());
     let dir = tempdir().unwrap();
     let files = make_file_list(&dir, 1);
-    let result = sched.run(Uuid::new_v4(), default_preset(), files).await;
+    let result = sched
+        .run(Uuid::new_v4(), default_preset(), files, &continue_params())
+        .await;
     assert!(result.is_ok(), "single file batch should succeed");
 }
 
@@ -172,11 +190,16 @@ async fn e2e_batch_single_file_not_found() {
     let src = dir.path().join("nonexistent.jpg");
     let dst = dir.path().join("out.jpg");
     let files = vec![(Uuid::new_v4(), src, dst)];
-    let result = sched.run(Uuid::new_v4(), default_preset(), files).await;
+    let result = sched
+        .run(Uuid::new_v4(), default_preset(), files, &continue_params())
+        .await;
     assert!(
         result.is_ok(),
         "file-not-found error should be isolated and not propagate"
     );
+    let outcome = result.unwrap();
+    assert!(!outcome.cancelled);
+    assert_eq!(outcome.failed.len(), 1, "失败文件应被如实返回");
 }
 
 // ===================================================================
@@ -188,8 +211,13 @@ async fn e2e_batch_multiple_files_success() {
     let sched = BatchScheduler::new(mock_registry());
     let dir = tempdir().unwrap();
     let files = make_file_list(&dir, 5);
-    let result = sched.run(Uuid::new_v4(), default_preset(), files).await;
+    let result = sched
+        .run(Uuid::new_v4(), default_preset(), files, &continue_params())
+        .await;
     assert!(result.is_ok(), "batch with 5 valid files should succeed");
+    let outcome = result.unwrap();
+    assert!(outcome.failed.is_empty());
+    assert!(!outcome.cancelled);
 }
 
 // ===================================================================
@@ -207,11 +235,16 @@ async fn e2e_batch_mixed_success_failure() {
         let dst = dir.path().join(format!("out_missing_{i}.jpg"));
         files.push((Uuid::new_v4(), src, dst));
     }
-    let result = sched.run(Uuid::new_v4(), default_preset(), files).await;
+    let result = sched
+        .run(Uuid::new_v4(), default_preset(), files, &continue_params())
+        .await;
     assert!(
         result.is_ok(),
         "mixed success/failure should still return Ok (errors isolated)"
     );
+    let outcome = result.unwrap();
+    assert_eq!(outcome.failed.len(), 2, "2 个缺失文件应失败");
+    assert_eq!(outcome.done.len(), 3, "3 个有效文件应完成");
 }
 
 // ===================================================================
@@ -229,11 +262,16 @@ async fn e2e_batch_all_files_fail() {
             (Uuid::new_v4(), src, dst)
         })
         .collect();
-    let result = sched.run(Uuid::new_v4(), default_preset(), files).await;
+    let result = sched
+        .run(Uuid::new_v4(), default_preset(), files, &continue_params())
+        .await;
     assert!(
         result.is_ok(),
         "all-fail batch should still return Ok (errors are isolated per-file)"
     );
+    let outcome = result.unwrap();
+    assert_eq!(outcome.failed.len(), 5);
+    assert!(outcome.done.is_empty());
 }
 
 // ===================================================================
@@ -246,11 +284,15 @@ async fn e2e_batch_scheduler_reuse() {
     let dir = tempdir().unwrap();
 
     let batch1 = make_file_list(&dir, 3);
-    let r1 = sched.run(Uuid::new_v4(), default_preset(), batch1).await;
+    let r1 = sched
+        .run(Uuid::new_v4(), default_preset(), batch1, &continue_params())
+        .await;
     assert!(r1.is_ok(), "first run should succeed");
 
     let batch2 = make_file_list(&dir, 2);
-    let r2 = sched.run(Uuid::new_v4(), default_preset(), batch2).await;
+    let r2 = sched
+        .run(Uuid::new_v4(), default_preset(), batch2, &continue_params())
+        .await;
     assert!(
         r2.is_ok(),
         "second run on same scheduler should also succeed"
@@ -273,7 +315,9 @@ async fn e2e_batch_duplicate_file_ids() {
     let b_dst = dir.path().join("out_b.jpg");
 
     let files = vec![(dup_id, a_src, a_dst), (dup_id, b_src, b_dst)];
-    let result = sched.run(Uuid::new_v4(), default_preset(), files).await;
+    let result = sched
+        .run(Uuid::new_v4(), default_preset(), files, &continue_params())
+        .await;
     assert!(
         result.is_ok(),
         "duplicate file IDs should not cause a scheduler-level error"
@@ -281,7 +325,7 @@ async fn e2e_batch_duplicate_file_ids() {
 }
 
 // ===================================================================
-// 10.  Cancel before run
+// 10.  Cancel before run（按批次寻址：无活动批次 → no-op，不误杀后续批次）
 // ===================================================================
 
 #[tokio::test]
@@ -290,20 +334,20 @@ async fn e2e_batch_cancel_before_run() {
     let dir = tempdir().unwrap();
     let files = make_file_list(&dir, 5);
 
-    sched.cancel();
-    assert!(sched.cancel.is_cancelled());
+    // 取消令牌按批次实例持有：run 前的 cancel 无活动批次可取消
+    assert!(!sched.cancel(None), "无活动批次时 cancel 应为 no-op");
+    assert!(!sched.cancel(Some(Uuid::new_v4())));
 
-    let result = sched.run(Uuid::new_v4(), default_preset(), files).await;
+    let result = sched
+        .run(Uuid::new_v4(), default_preset(), files, &continue_params())
+        .await;
     assert!(
-        matches!(result, Err(BatchError::Cancelled)),
-        "cancelled batch should return Err(BatchError::Cancelled)"
+        result.is_ok(),
+        "run 前的取消不应误杀本批（无共享残留取消标志）"
     );
-    // 一次性 token 契约：run 取消返回前自动 reset，后续批次不受影响
-    // （修复前 token 保持已取消，所有后续批次立即失败直至应用重启）。
-    assert!(
-        !sched.cancel.is_cancelled(),
-        "run() should reset the cancel token after a cancelled batch"
-    );
+    let outcome = result.unwrap();
+    assert!(!outcome.cancelled);
+    assert!(outcome.failed.is_empty());
 }
 
 // ===================================================================
@@ -316,53 +360,59 @@ async fn e2e_batch_cancel_during_run() {
     let dir = tempdir().unwrap();
     let files = make_file_list(&dir, 100);
 
-    // Clone the cancel token so we can cancel after moving `sched` into the task.
-    let cancel_token = sched.cancel.clone();
+    // scheduler 克隆用于跨任务取消（取消作用于当前活动批次）
+    let cancel_handle = sched.clone();
 
     let handle = tokio::spawn({
+        let sched = sched.clone();
         let preset = default_preset();
-        async move { sched.run(Uuid::new_v4(), preset, files).await }
+        async move { sched.run(Uuid::new_v4(), preset, files, &continue_params()).await }
     });
 
     // Yield once so the spawned task may start before we cancel.
     tokio::task::yield_now().await;
-    cancel_token.cancel();
+    assert!(cancel_handle.cancel(None), "运行中批次应可取消");
 
     let result = handle.await.unwrap();
-    assert!(
-        matches!(result, Err(BatchError::Cancelled)),
-        "cancelled batch should return Err(BatchError::Cancelled)"
-    );
-    // 一次性 token 契约：run 取消返回前自动 reset（见 e2e_batch_cancel_before_run 注释）。
-    assert!(
-        !cancel_token.is_cancelled(),
-        "run() should reset the cancel token after a cancelled batch"
-    );
+    let outcome = result.expect("取消后 run 返回 Ok(outcome.cancelled=true)");
+    assert!(outcome.cancelled, "取消的批次 cancelled 应为 true");
+    // 取消不残留：同一调度器立刻可再跑下一批
+    let again = cancel_handle
+        .run(
+            Uuid::new_v4(),
+            default_preset(),
+            make_file_list(&dir, 3),
+            &continue_params(),
+        )
+        .await
+        .unwrap();
+    assert!(!again.cancelled);
+    assert!(again.failed.is_empty(), "取消后的新批次应正常完成");
 }
 
 // ===================================================================
-// 12.  Cancel, reset, then re-run
+// 12.  Cancel with wrong batch_id（不匹配 → 不影响运行中批次）
 // ===================================================================
 
 #[tokio::test]
-async fn e2e_batch_cancel_reset_and_rerun() {
+async fn e2e_batch_cancel_wrong_batch_id() {
     let sched = BatchScheduler::new(mock_registry());
     let dir = tempdir().unwrap();
-    let files = make_file_list(&dir, 3);
+    let files = make_file_list(&dir, 5);
 
-    // Cancel, verify, reset, verify reset.
-    sched.cancel();
-    assert!(sched.cancel.is_cancelled());
-    sched.cancel.reset();
-    assert!(!sched.cancel.is_cancelled(), "token should be reset");
-
-    // Run after reset – should process normally.
-    let result = sched.run(Uuid::new_v4(), default_preset(), files).await;
-    assert!(result.is_ok(), "run after reset should succeed");
-    assert!(
-        !sched.cancel.is_cancelled(),
-        "run should not set the cancel flag"
-    );
+    let cancel_handle = sched.clone();
+    let running_id = Uuid::new_v4();
+    let handle = tokio::spawn({
+        let sched = sched.clone();
+        let preset = default_preset();
+        async move { sched.run(running_id, preset, files, &continue_params()).await }
+    });
+    tokio::task::yield_now().await;
+    // 错误的 batch_id 不得取消运行中的批次
+    assert!(!cancel_handle.cancel(Some(Uuid::new_v4())));
+    let outcome = handle.await.unwrap().unwrap();
+    assert!(!outcome.cancelled, "错误 batch_id 不应取消运行中批次");
+    assert!(outcome.failed.is_empty());
 }
 
 // ===================================================================
@@ -375,8 +425,13 @@ async fn e2e_batch_large_batch() {
     let dir = tempdir().unwrap();
     let files = make_file_list(&dir, 100);
 
-    let result = sched.run(Uuid::new_v4(), default_preset(), files).await;
+    let result = sched
+        .run(Uuid::new_v4(), default_preset(), files, &continue_params())
+        .await;
     assert!(result.is_ok(), "large batch (100 files) should succeed");
+    let outcome = result.unwrap();
+    assert!(outcome.failed.is_empty());
+    assert_eq!(outcome.done.len(), 100);
 }
 
 // ===================================================================
@@ -392,10 +447,22 @@ async fn e2e_batch_concurrent_schedulers() {
     let files_a = make_file_list(&dir, 5);
     let files_b = make_file_list(&dir, 5);
 
-    let h_a =
-        tokio::spawn(async move { sched_a.run(Uuid::new_v4(), default_preset(), files_a).await });
-    let h_b =
-        tokio::spawn(async move { sched_b.run(Uuid::new_v4(), default_preset(), files_b).await });
+    let h_a = tokio::spawn({
+        let sched = sched_a.clone();
+        async move {
+            sched
+                .run(Uuid::new_v4(), default_preset(), files_a, &continue_params())
+                .await
+        }
+    });
+    let h_b = tokio::spawn({
+        let sched = sched_b.clone();
+        async move {
+            sched
+                .run(Uuid::new_v4(), default_preset(), files_b, &continue_params())
+                .await
+        }
+    });
 
     let r_a = h_a.await.unwrap();
     let r_b = h_b.await.unwrap();
@@ -465,9 +532,74 @@ async fn e2e_batch_with_fixture() {
     let dst = dir.path().join("output.jpg");
 
     let files = vec![(Uuid::new_v4(), fixture_path, dst)];
-    let result = sched.run(Uuid::new_v4(), default_preset(), files).await;
+    let result = sched
+        .run(Uuid::new_v4(), default_preset(), files, &continue_params())
+        .await;
     assert!(
         result.is_ok(),
         "batch with real JPEG fixture should succeed"
     );
+}
+
+// ===================================================================
+// 16.  AlreadyRunning：并发 run 被拒绝（批次实例互斥）
+// ===================================================================
+
+#[tokio::test]
+async fn e2e_batch_already_running_rejected() {
+    let sched = BatchScheduler::new(mock_registry());
+    let dir = tempdir().unwrap();
+    // 文件 1 缺失 → 失败 → on_error='pause' 暂停批次；并发=1 顺序确定：
+    // 暂停在文件 2 启动前落位，run1 挂起在暂停等待（无进度订阅竞态）。
+    let mut params = continue_params();
+    params.concurrency = 1;
+    params.on_error = "pause".into();
+    params.retry_count = 0;
+    let files = vec![
+        (
+            Uuid::new_v4(),
+            dir.path().join("missing.jpg"),
+            dir.path().join("out1.jpg"),
+        ),
+        (
+            Uuid::new_v4(),
+            create_jpeg_tempfile(&dir, "ok.jpg"),
+            dir.path().join("out2.jpg"),
+        ),
+    ];
+    let running_id = Uuid::new_v4();
+    let control = sched.clone();
+    let h1 = tokio::spawn({
+        let sched = sched.clone();
+        let preset = default_preset();
+        async move { sched.run(running_id, preset, files, &params).await }
+    });
+    // 等 run1 因失败自动暂停
+    let mut paused = false;
+    for _ in 0..500 {
+        if control.is_paused(Some(running_id)) {
+            paused = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(paused, "run1 应因 on_error=pause 暂停");
+
+    // 同调度器第二个 run → AlreadyRunning（批次实例互斥）
+    let r2 = control
+        .run(
+            Uuid::new_v4(),
+            default_preset(),
+            make_file_list(&dir, 2),
+            &continue_params(),
+        )
+        .await;
+    assert!(matches!(r2, Err(BatchError::AlreadyRunning(_))));
+
+    // 恢复后 run1 完成：文件 2 成功、文件 1 失败
+    assert!(control.resume(Some(running_id)));
+    let outcome = h1.await.unwrap().unwrap();
+    assert!(!outcome.cancelled);
+    assert_eq!(outcome.failed.len(), 1);
+    assert_eq!(outcome.done.len(), 1);
 }

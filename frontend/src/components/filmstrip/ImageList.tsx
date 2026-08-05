@@ -1,7 +1,8 @@
 import { useRef, useMemo, useCallback, useState, useEffect } from 'react';
 import { makeStyles, Spinner, Button, tokens } from '@fluentui/react-components';
 import { useAppStore } from '../../stores/useAppStore';
-import { useFilmstripStore } from '../../stores/useFilmstripStore';
+import { useFilmstripStore, MAX_THUMBNAIL_AUTO_RETRIES } from '../../stores/useFilmstripStore';
+import { useSettingsStore } from '../../stores/useSettingsStore';
 import { ImageCard } from './ImageCard';
 
 const ITEM_HEIGHT = 52; // 48px card + 4px margin
@@ -61,12 +62,16 @@ export function ImageList() {
   const sortBy = useFilmstripStore((s) => s.sortBy);
   const backendStatus = useAppStore((s) => s.backendStatus);
   const pingBackend = useAppStore((s) => s.pingBackend);
+  const loadFiles = useAppStore((s) => s.loadFiles);
   const sortOrder = useFilmstripStore((s) => s.sortOrder);
   const filterText = useFilmstripStore((s) => s.filterText);
   const filterType = useFilmstripStore((s) => s.filterType);
   const activeGroupId = useFilmstripStore((s) => s.activeGroupId);
   const groups = useFilmstripStore((s) => s.groups);
   const loadThumbnails = useFilmstripStore((s) => s.loadThumbnails);
+  // 审计 F04：thumbnailSize 接线——设置对话框的 Thumbnail size 驱动
+  // 缩略图请求尺寸（此前硬编码 'small'，设置保存后零效果）
+  const thumbnailSize = useSettingsStore((s) => s.settings.thumbnailSize);
   const [scrollTop, setScrollTop] = useState(0);
 
   // Filter + sort files
@@ -106,6 +111,13 @@ export function ImageList() {
         case 'date': cmp = (b.mtime ?? 0) - (a.mtime ?? 0); break;
         case 'rating': cmp = (b.rating ?? 0) - (a.rating ?? 0); break;
         case 'size': cmp = b.size - a.size; break;
+        // F03：Type 排序——按扩展名（主）+ 路径（次级，同类型内稳定有序）
+        case 'type': {
+          const extA = a.path.split('.').pop()?.toLowerCase() ?? '';
+          const extB = b.path.split('.').pop()?.toLowerCase() ?? '';
+          cmp = extA.localeCompare(extB) || a.path.localeCompare(b.path);
+          break;
+        }
       }
       return sortOrder === 'asc' ? cmp : -cmp;
     });
@@ -129,23 +141,49 @@ export function ImageList() {
     const missingIds = visibleIds.filter((id) => !store.thumbnailEntries.has(id));
 
     if (missingIds.length > 0) {
-      loadThumbnails(missingIds, 'small');
+      loadThumbnails(missingIds, thumbnailSize);
     }
-  }, [sortedFiles, scrollTop, loadThumbnails]);
+  }, [sortedFiles, scrollTop, loadThumbnails, thumbnailSize]);
+
+  // 审计 F04：缩略图尺寸变更时清除旧尺寸缓存条目，触发按新尺寸重新拉取
+  // （thumbnailEntries 按 size 键控，尺寸不一致的条目视为过期）
+  useEffect(() => {
+    const entries = useFilmstripStore.getState().thumbnailEntries;
+    for (const [id, entry] of entries) {
+      if (entry.size !== thumbnailSize) {
+        useFilmstripStore.getState().removeThumbnailEntry(id);
+      }
+    }
+  }, [thumbnailSize]);
 
   // Retry loading missing thumbnails every 30s
+  // audit F24（重试风暴）：①仅重试可见区（与滚动加载同一窗口），不再把整个
+  // 库的缺失缩略图一次性打包重拉；②失败退避——连续失败达到
+  // MAX_THUMBNAIL_AUTO_RETRIES 的条目（RAW 等永不成功格式）停止自动重试，
+  // 仅手动触发（滚动到可见区 / removeThumbnailEntry 重置计数后可再次请求）。
   useEffect(() => {
     const timer = setInterval(() => {
+      const container = containerRef.current;
       const state = useFilmstripStore.getState();
-      // Get visible file IDs (from current filtered list)
-      const ids = sortedFiles.map(f => f.id);
-      const missingIds = ids.filter(id => !state.thumbnailEntries.has(id));
+      if (!container || sortedFiles.length === 0) return;
+
+      const top = Math.floor(scrollTop / ITEM_HEIGHT);
+      const bottom = Math.min(
+        top + Math.ceil(container.clientHeight / ITEM_HEIGHT) + OVERSCAN,
+        sortedFiles.length,
+      );
+      const visibleIds = sortedFiles.slice(top, bottom).map((f) => f.id);
+      const missingIds = visibleIds.filter(
+        (id) =>
+          !state.thumbnailEntries.has(id) &&
+          (state.thumbnailFailures.get(id) ?? 0) < MAX_THUMBNAIL_AUTO_RETRIES,
+      );
       if (missingIds.length > 0) {
-        state.loadThumbnails(missingIds, 'small');
+        state.loadThumbnails(missingIds, thumbnailSize);
       }
     }, 30000);
     return () => clearInterval(timer);
-  }, [sortedFiles]);
+  }, [sortedFiles, scrollTop, thumbnailSize]);
 
   const containerHeight = containerRef.current?.clientHeight ?? 400;
   const totalHeight = sortedFiles.length * ITEM_HEIGHT;
@@ -176,7 +214,17 @@ export function ImageList() {
         <div className={styles.centerMessage}>
           <span>Cannot connect to backend</span>
           <Button size="small" appearance="primary"
-            onClick={() => pingBackend()}
+            onClick={() => {
+              // F02：断连重试不能只 ping——连接恢复后必须重新拉取文件列表，
+              // 否则图库永久空白。先 ping 确认连通，成功后再 loadFiles
+              // （loadFiles 内部 catch，失败不影响连接状态显示）
+              void (async () => {
+                await pingBackend();
+                if (useAppStore.getState().backendStatus === 'connected') {
+                  await loadFiles();
+                }
+              })();
+            }}
             data-testid="filmstrip-retry">
             Retry
           </Button>

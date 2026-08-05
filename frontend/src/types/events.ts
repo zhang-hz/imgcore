@@ -15,8 +15,9 @@ export interface BackendLogEntry {
 
 export interface BatchProgressPayload {
   kind: 'batch_progress';
-  batch_id: string;
+  // 真实状态（F10：含 completed/cancelled 终态；修复前后端硬编码 running）
   state: 'running' | 'paused' | 'completed' | 'cancelled';
+  batch_id: string;
   done: number;
   total: number;
   success: number;
@@ -25,8 +26,10 @@ export interface BatchProgressPayload {
   stages: { name: string; state: string; progress: number }[];
   elapsed_sec: number;
   eta_sec: number | null;
-  // T4b（spec §16）：进度事件间新落环的后端日志增量
-  logs: BackendLogEntry[];
+  // 逐文件完成状态快照（file_id → done/failed；运行中逐步填充，终态完整）
+  item_statuses?: { file_id: string; status: 'done' | 'failed' }[];
+  // T4b（spec §16）：进度事件间新落环的后端日志增量（空时后端省略字段）
+  logs?: BackendLogEntry[];
 }
 
 export interface PreviewUpdatedPayload {

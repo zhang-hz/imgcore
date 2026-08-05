@@ -102,11 +102,15 @@ impl BatchTask {
         _meta: &mut MetaDataBag,
     ) -> Result<Arc<ImageF32>, BatchError> {
         // 持久化图 → 可执行图 → 真实执行（输出 = sink 结果，非 pass-through）。
-        // 注：图中若含 image.output（FileOutput），其 process 为 NotImplemented——
-        // 前端图不含输出节点，此限制可接受（见 T2a review）。
-        let mut built =
-            build_graph_from_persisted(&preset.graph, Arc::clone(image), &self.op_registry)
-                .map_err(|e| BatchError::Internal(e.to_string()))?;
+        // 注：图中若含 image.output，执行层以持 codec registry 的写盘节点替代
+        // （audit F20 修复，见 execution.rs），destination 未配置时 build 期报错。
+        let mut built = build_graph_from_persisted(
+            &preset.graph,
+            Arc::clone(image),
+            &self.op_registry,
+            Arc::clone(&self.registry),
+        )
+        .map_err(|e| BatchError::Internal(e.to_string()))?;
         let cancel = crate::CancelToken::new();
         execute_built_graph(&mut built, &cancel).map_err(|e| BatchError::Internal(e.to_string()))
     }

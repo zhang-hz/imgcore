@@ -36,10 +36,12 @@ export async function expectLogChain(
   }
 }
 
-/** 断言流中不存在指定 code 的日志；命中 → 抛错 */
-export async function expectNoLogEntry(page: Page, code: string): Promise<void> {
+/** 断言流中不存在指定 code 的日志；命中 → 抛错。
+ * `from`（可选）：只看 [from, …) 窗口——审计 F25：全流断言可被前序 spec 的
+ * 历史条目满足（如 12-watchdog-self 注入的 degraded），调用方应传测试起点。 */
+export async function expectNoLogEntry(page: Page, code: string, from = 0): Promise<void> {
   const stream = await readLogStream(page);
-  const hit = stream.filter((e) => e.code === code);
+  const hit = stream.slice(from).filter((e) => e.code === code);
   if (hit.length > 0) throw new Error(`发现非预期日志 ${code}: ${JSON.stringify(hit)}`);
 }
 

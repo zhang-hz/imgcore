@@ -114,9 +114,12 @@ impl ImageOp for FileOutput {
         let rt = tokio::runtime::Builder::new_current_thread()
             .build()
             .map_err(|e| OpError::internal_msg(e.to_string()))?;
+        // F21：经 write_with_params 透传本节点 params（quality/compression 等）。
+        // 元数据：ImageOp 接口不携带 MetaDataBag，此处保持空 bag（writer 层
+        // 已支持非空 bag 的 EXIF 嵌入，待上游接线）。
         rt.block_on(
             self.registry
-                .write(&self.path, img, &imgcore_meta::MetaDataBag::new()),
+                .write_with_params(&self.path, img, &imgcore_meta::MetaDataBag::new(), &self.params),
         )
         .map_err(|e| OpError::IoError(e.to_string()))?;
         Ok(inputs.to_vec())
