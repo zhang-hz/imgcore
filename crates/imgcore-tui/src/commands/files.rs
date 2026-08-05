@@ -566,8 +566,7 @@ pub async fn files_set_rating(
     let found = {
         let mut state = wrapper.0.state.write();
         if let Some(file) = state.library.file_mut(file_id) {
-            apply_rating(file, rating, color_label)
-                .map_err(|m| api_err!("invalid_rating", m))?;
+            apply_rating(file, rating, color_label).map_err(|m| api_err!("invalid_rating", m))?;
             true
         } else {
             false

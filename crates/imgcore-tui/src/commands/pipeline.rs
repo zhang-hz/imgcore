@@ -819,7 +819,11 @@ pub async fn pipeline_execute(
     // 取消令牌注册（与 preview 共用注册表；条目类型为 Execute——取代逻辑
     // 仅对 Preview 成立，在途 execute 不被新 preview_request 静默取消；
     // 完成回调凭同一令牌的克隆判定取消语义）
-    crate::commands::preview::register_render_cancel(execution_id, cancel.clone(), crate::commands::preview::RenderKind::Execute);
+    crate::commands::preview::register_render_cancel(
+        execution_id,
+        cancel.clone(),
+        crate::commands::preview::RenderKind::Execute,
+    );
 
     // 3. 事件：recomputing（spec §16——事件体附带自上次 preview 事件以来
     //    新落环的日志增量；实现：AppStateHandle::emit_preview_updated 与
@@ -1200,15 +1204,22 @@ mod tests {
         let mut bad = std::collections::HashMap::new();
         bad.insert("ev".to_string(), serde_json::json!(50.0));
         let err = set_params_core(&handle, &node_id, &bad).unwrap_err();
-        assert!(matches!(err, SetParamsError::InvalidParams(_)), "err: {err:?}");
-        let params = handle.state.read().active_pipeline.as_ref().unwrap().nodes[0].params.clone();
+        assert!(
+            matches!(err, SetParamsError::InvalidParams(_)),
+            "err: {err:?}"
+        );
+        let params = handle.state.read().active_pipeline.as_ref().unwrap().nodes[0]
+            .params
+            .clone();
         assert_eq!(params, serde_json::json!({}), "校验失败不得写入内存");
 
         // 合法参数 → 提交成功
         let mut ok = std::collections::HashMap::new();
         ok.insert("ev".to_string(), serde_json::json!(1.0));
         set_params_core(&handle, &node_id, &ok).unwrap();
-        let params = handle.state.read().active_pipeline.as_ref().unwrap().nodes[0].params.clone();
+        let params = handle.state.read().active_pipeline.as_ref().unwrap().nodes[0]
+            .params
+            .clone();
         assert_eq!(params, serde_json::json!({"ev": 1.0}));
 
         // 无活动管线 → NoActivePipeline
