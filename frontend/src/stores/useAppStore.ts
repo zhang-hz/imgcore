@@ -191,16 +191,13 @@ export const useAppStore = create<AppState>()(
       if (id !== prevActive) {
         const pipeline = usePipelineStore.getState();
         pipeline.clearPreview();
-        const pipelineId = pipeline.pipelineId;
-        if (pipelineId) {
-          void (async () => {
-            try {
-              await previewApi.request(id, pipelineId);
-            } catch {
-              // 失败由 ApiClient toast 提示，不影响本地选择状态
-            }
-          })();
-        }
+        void (async () => {
+          try {
+            await previewApi.request(id);
+          } catch {
+            // 失败由 ApiClient toast 提示，不影响本地选择状态
+          }
+        })();
       }
     },
 

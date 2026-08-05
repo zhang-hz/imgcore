@@ -160,8 +160,10 @@ function toPipelineEdge(e: PersistedEdge): PipelineEdge {
 const setParamsDebounceTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const pendingParamsMap = new Map<string, Record<string, unknown>>();
 
-/** Helper to trigger a preview request for the active file */
-async function triggerPreview(fileId: string, pipelineId: string): Promise<void> {
+/** Helper to trigger a preview request for the active file（audit high#3/4/5：
+ *  不传 pipelineId——后端 pipeline_id=None 走 active_pipeline 渲染，
+ *  默认工作流与 preset 流程统一此语义，参数修改必反映到预览） */
+async function triggerPreview(fileId: string, pipelineId?: string): Promise<void> {
   try {
     await previewApi.request(fileId, pipelineId);
     usePipelineStore.getState().onPreviewUpdated({ status: 'recomputing' });
@@ -513,9 +515,8 @@ export const usePipelineStore = create<PipelineState>()(
             // fileId 取 flush 时刻的活动文件（旧实现捕获调用时刻的
             // activeFileId，防抖窗口内切换文件后预览请求发给旧文件）
             const fileId = useAppStore.getState().activeFileId;
-            const pipelineId = _get().pipelineId;
-            if (fileId && pipelineId) {
-              triggerPreview(fileId, pipelineId);
+            if (fileId) {
+              triggerPreview(fileId);
             }
           } catch (e) {
             set((s) => { s.pipelineState = 'error'; });

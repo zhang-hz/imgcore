@@ -469,6 +469,33 @@ describe('usePipelineStore', () => {
     vi.useRealTimers();
   });
 
+  it('setNodeParams flush 后触发预览且不依赖 pipelineId（audit high#3/4/5）', async () => {
+    vi.useFakeTimers();
+    mockPipelineApi.setParams.mockResolvedValue(undefined);
+    useAppStore.setState({ activeFileId: 'file-1' });
+
+    // 默认工作流：pipelineId 为 null
+    usePipelineStore.setState({ pipelineId: null });
+    const id = usePipelineStore.getState().addNode({
+      id: '', opId: 'exposure', x: 0, y: 0, params: {}, enabled: true,
+    });
+    usePipelineStore.getState().setNodeParams(id, { exposure: 2.0 });
+    vi.advanceTimersByTime(60);
+    await Promise.resolve();
+    expect(mockPreviewApi.request).toHaveBeenCalledTimes(1);
+    // 预览请求不带 pipelineId（undefined）→ 后端走 active_pipeline
+    expect(mockPreviewApi.request).toHaveBeenCalledWith('file-1', undefined);
+
+    // preset 流程：pipelineId 非空也不得传给 preview（否则渲染 preset 陈旧图快照）
+    mockPreviewApi.request.mockClear();
+    usePipelineStore.setState({ pipelineId: 'preset-1' });
+    usePipelineStore.getState().setNodeParams(id, { exposure: 1.0 });
+    vi.advanceTimersByTime(60);
+    await Promise.resolve();
+    expect(mockPreviewApi.request).toHaveBeenCalledWith('file-1', undefined);
+    vi.useRealTimers();
+  });
+
   it('setNodeParams 防抖逐节点队列：跨节点变更互不覆盖（审计 F02）', async () => {
     vi.useFakeTimers();
     mockPipelineApi.setParams.mockResolvedValue(undefined);

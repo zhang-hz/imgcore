@@ -16,6 +16,16 @@ describe('A6+B1: Parameter panel', () => {
     await setParam(page, 'ev', 1.5);
     const v = await paramValue(page, 'ev');
     expect(Number(v)).toBeCloseTo(1.5, 2);
+
+    // audit 2026-08-03 high#3/4/5 回归：参数修改 → preview_request 触发，
+    // 且不携带 pipelineId（后端走 active_pipeline）。可观测面：triggerPreview
+    // 本地置 pipelineState='computing'。
+    const ps = await page.evaluate(() => {
+      const s = (window as any).__stores?.usePipelineStore?.getState();
+      return { pipelineState: s?.pipelineState, pipelineId: s?.pipelineId };
+    });
+    expect(ps.pipelineId).toBeNull();
+    expect(ps.pipelineState).toBe('computing');
   });
 
   it('boolean param flip_h toggles via value input', async () => {
