@@ -609,37 +609,84 @@ pub async fn pipeline_disconnect_nodes(
 
 // ===== set_params / get_params =====
 
+#[derive(Debug)]
+pub(crate) enum SetParamsError {
+    NoActivePipeline,
+    NodeNotFound(Uuid),
+    InvalidParams(String),
+}
+
+/// pipeline_set_params 核心（audit 2026-08-03 high#2 修复）：
+/// 先校验后提交——① 在不可变借用下构建候选参数并校验（失败返回 Err，
+/// 内存零改动）；② 校验通过后提交写入。持久化（dirty+save）由命令层负责。
+pub(crate) fn set_params_core(
+    handle: &AppStateHandle,
+    node_id: &Uuid,
+    params: &std::collections::HashMap<String, serde_json::Value>,
+) -> Result<(), SetParamsError> {
+    // 1. 候选参数校验（不可变借用）
+    {
+        let state = handle.state.read();
+        let pipeline = state
+            .active_pipeline
+            .as_ref()
+            .ok_or(SetParamsError::NoActivePipeline)?;
+        let node = pipeline
+            .nodes
+            .iter()
+            .find(|n| n.id == *node_id)
+            .ok_or(SetParamsError::NodeNotFound(*node_id))?;
+        let mut candidate = node.params.clone();
+        if let Some(obj) = candidate.as_object_mut() {
+            for (k, v) in params {
+                obj.insert(k.clone(), v.clone());
+            }
+        }
+        validate_node_params(handle, node_id, pipeline, &candidate)
+            .map_err(SetParamsError::InvalidParams)?;
+    }
+    // 2. 校验通过后提交
+    {
+        let mut state = handle.state.write();
+        let pipeline = state
+            .active_pipeline
+            .as_mut()
+            .ok_or(SetParamsError::NoActivePipeline)?;
+        let node = pipeline
+            .nodes
+            .iter_mut()
+            .find(|n| n.id == *node_id)
+            .ok_or(SetParamsError::NodeNotFound(*node_id))?;
+        if let Some(obj) = node.params.as_object_mut() {
+            for (k, v) in params {
+                obj.insert(k.clone(), v.clone());
+            }
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn pipeline_set_params(
     node_id: Uuid,
     params: std::collections::HashMap<String, serde_json::Value>,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<()> {
-    {
-        let mut state = wrapper.0.state.write();
-        let pipeline = state
-            .active_pipeline
-            .as_mut()
-            .ok_or_else(|| api_err!("no_active_pipeline", "no active pipeline"))?;
-        let node = pipeline
-            .nodes
-            .iter_mut()
-            .find(|n| n.id == node_id)
-            .ok_or_else(|| api_err!("node_not_found", format!("node {} not found", node_id)))?;
-        if let Some(obj) = node.params.as_object_mut() {
-            for (k, v) in params {
-                obj.insert(k, v);
-            }
+    set_params_core(&wrapper.0, &node_id, &params).map_err(|e| match e {
+        SetParamsError::NoActivePipeline => api_err!("no_active_pipeline", "no active pipeline"),
+        SetParamsError::NodeNotFound(id) => {
+            api_err!("node_not_found", format!("node {id} not found"))
         }
-        // 参数快照（结束 node 的可变借用，校验需要不可变借用 pipeline）
-        let params_snapshot = node.params.clone();
-        // audit F19：命令层校验兜底——参数合法性以算子 schema 为准（合并默认值
-        // 后校验，缺省字段由 schema 默认值补齐）。执行层 set_params 也校验；
-        // 此处在 UI 保存路径即拒绝非法参数，避免坏参数落盘。
-        if let Err(msg) = validate_node_params(&wrapper.0, &node_id, pipeline, &params_snapshot) {
-            return Err(api_err!("invalid_params", msg));
-        }
-    }
+        SetParamsError::InvalidParams(m) => api_err!("invalid_params", m),
+    })?;
+    // audit 2026-08-03 high#2：恢复 dirty+save——参数变更持久化，
+    // auto-save 5s 轮询感知（dirty.compare_exchange 唯一触发条件）
+    wrapper.0.dirty.store(true, Ordering::Release);
+    wrapper
+        .0
+        .save()
+        .await
+        .map_err(|e| api_err!("save_error", e.to_string()))?;
     Ok(())
 }
 
@@ -1129,6 +1176,44 @@ mod tests {
         let ghost_id = ghost.id;
         graph.nodes.push(ghost);
         validate_node_params(&handle, &ghost_id, &graph, &serde_json::json!({"x": 1})).unwrap();
+    }
+
+    /// audit 2026-08-03 high#2：set_params 先校验后提交——
+    /// 校验失败不得写入内存；合法参数提交成功。
+    #[test]
+    fn set_params_validates_before_commit() {
+        let handle = test_handle();
+        let mut graph = PersistedGraph::default();
+        graph.nodes.push(imgcore_dag::persistence::PersistedNode {
+            id: Uuid::new_v4(),
+            op_id: "image.exposure".into(),
+            params: serde_json::json!({}),
+            label: None,
+            enabled: true,
+            position: None,
+        });
+        let node_id = graph.nodes[0].id;
+        handle.state.write().active_pipeline = Some(graph);
+
+        // 非法参数（ev 超上限）→ InvalidParams，且内存未被污染
+        let mut bad = std::collections::HashMap::new();
+        bad.insert("ev".to_string(), serde_json::json!(50.0));
+        let err = set_params_core(&handle, &node_id, &bad).unwrap_err();
+        assert!(matches!(err, SetParamsError::InvalidParams(_)), "err: {err:?}");
+        let params = handle.state.read().active_pipeline.as_ref().unwrap().nodes[0].params.clone();
+        assert_eq!(params, serde_json::json!({}), "校验失败不得写入内存");
+
+        // 合法参数 → 提交成功
+        let mut ok = std::collections::HashMap::new();
+        ok.insert("ev".to_string(), serde_json::json!(1.0));
+        set_params_core(&handle, &node_id, &ok).unwrap();
+        let params = handle.state.read().active_pipeline.as_ref().unwrap().nodes[0].params.clone();
+        assert_eq!(params, serde_json::json!({"ev": 1.0}));
+
+        // 无活动管线 → NoActivePipeline
+        handle.state.write().active_pipeline = None;
+        let err = set_params_core(&handle, &node_id, &ok).unwrap_err();
+        assert!(matches!(err, SetParamsError::NoActivePipeline));
     }
 
     /// 命令层端口名校验（audit F20）：连接端口必须在算子声明端口内。
