@@ -6,6 +6,12 @@ Cargo.lock.bak
 /vcpkg_installed/
 .superpowers/sdd/
 docs/.vitepress/dist/
+**/node_modules/
+
+# superpowers brainstorm 运行时状态（content 设计稿保留入库）
+.superpowers/brainstorm/.last-port
+.superpowers/brainstorm/.last-token
+.superpowers/brainstorm/**/state/
 
 # Claude worktrees（独立 git 仓库，绝不应被外层仓库跟踪）
 .claude/worktrees/
