@@ -40,7 +40,7 @@ export const filesApi = {
   histogram: (fileId: string, bins?: number) =>
     api.invoke<HistogramData>('files_histogram', { fileId, bins }),
 
-  setRating: (fileId: string, rating?: number, colorLabel?: string) =>
+  setRating: (fileId: string, rating?: number, colorLabel?: string | null) =>
     api.invoke<void>('files_set_rating', { fileId, rating, colorLabel }),
 
   setTags: (fileId: string, tags: string[]) =>

@@ -63,11 +63,12 @@ export function RatingEditor({ fileId, currentRating, colorLabel }: RatingEditor
   };
 
   const handleColor = async (c: string) => {
-    // 再次点击已选色标 = 清除色标
+    // 再次点击已选色标 = 清除色标。契约：rating 不传（undefined → JSON 省略
+    // → 后端不动评分）；colorLabel 显式 null 清除 / 字符串设置（audit high#1）
     const next = c === localColor ? undefined : c;
     setLocalColor(next);
     try {
-      await filesApi.setRating(fileId, rating, next);
+      await filesApi.setRating(fileId, undefined, next ?? null);
     } catch (e) {
       console.error('[RatingEditor] setRating failed:', e);
       setLocalColor(colorLabel);

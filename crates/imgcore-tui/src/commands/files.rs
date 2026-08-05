@@ -533,23 +533,41 @@ pub async fn files_histogram(
     histogram_for_id(&wrapper, file_id, bins.unwrap_or(256)).await
 }
 
+/// 评星/色标部分更新核心（audit 2026-08-03 high#1 契约修复）：
+/// rating: None=不动；Some(0)=清除评分；Some(1..=5)=设置。
+/// color_label: 外层 None=不动；Some(None)=清除色标；Some(Some(c))=设置。
+/// 先校验后提交——任一校验失败返回 Err 且不修改任何字段。
+pub(crate) fn apply_rating(
+    file: &mut imgcore_state::library::FileEntry,
+    rating: Option<i8>,
+    color_label: Option<Option<String>>,
+) -> Result<(), String> {
+    if let Some(r) = rating {
+        if !(0..=5).contains(&r) {
+            return Err(format!("rating must be 0-5, got {r}"));
+        }
+    }
+    if let Some(r) = rating {
+        file.rating = if r == 0 { None } else { Some(r) };
+    }
+    if let Some(cl) = color_label {
+        file.color_label = cl;
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn files_set_rating(
     file_id: Uuid,
     rating: Option<i8>,
-    color_label: Option<String>,
+    color_label: Option<Option<String>>,
     wrapper: State<'_, AppStateWrapper>,
 ) -> ApiResult<()> {
-    if let Some(r) = rating {
-        if !(1..=5).contains(&r) {
-            return Err(api_err!("invalid_rating", "rating must be 1-5"));
-        }
-    }
     let found = {
         let mut state = wrapper.0.state.write();
         if let Some(file) = state.library.file_mut(file_id) {
-            file.rating = rating;
-            file.color_label = color_label;
+            apply_rating(file, rating, color_label)
+                .map_err(|m| api_err!("invalid_rating", m))?;
             true
         } else {
             false
@@ -654,4 +672,65 @@ pub async fn files_open_dialog(
         "file dialog opened"
     );
     Ok(added)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::apply_rating;
+    use imgcore_state::library::FileEntry;
+    use std::path::PathBuf;
+    use uuid::Uuid;
+
+    fn entry() -> FileEntry {
+        FileEntry {
+            id: Uuid::new_v4(),
+            path: PathBuf::from("/tmp/f.jpg"),
+            size: 1,
+            mtime: 0,
+            rating: Some(3),
+            color_label: Some("red".into()),
+            tags: vec![],
+        }
+    }
+
+    #[test]
+    fn apply_rating_sets_rating_and_color() {
+        let mut e = entry();
+        apply_rating(&mut e, Some(4), Some(Some("blue".into()))).unwrap();
+        assert_eq!(e.rating, Some(4));
+        assert_eq!(e.color_label, Some("blue".into()));
+    }
+
+    #[test]
+    fn apply_rating_zero_clears_rating_only() {
+        let mut e = entry();
+        apply_rating(&mut e, Some(0), None).unwrap();
+        assert_eq!(e.rating, None);
+        assert_eq!(e.color_label, Some("red".into()), "未传色标不得改动");
+    }
+
+    #[test]
+    fn apply_rating_color_only_keeps_rating() {
+        let mut e = entry();
+        apply_rating(&mut e, None, Some(Some("green".into()))).unwrap();
+        assert_eq!(e.rating, Some(3), "未传 rating 不得改动");
+        assert_eq!(e.color_label, Some("green".into()));
+    }
+
+    #[test]
+    fn apply_rating_explicit_null_clears_color() {
+        let mut e = entry();
+        apply_rating(&mut e, None, Some(None)).unwrap();
+        assert_eq!(e.rating, Some(3));
+        assert_eq!(e.color_label, None);
+    }
+
+    #[test]
+    fn apply_rating_rejects_out_of_range_without_mutation() {
+        let mut e = entry();
+        let err = apply_rating(&mut e, Some(6), None).unwrap_err();
+        assert!(err.contains("0-5"), "err: {err}");
+        assert_eq!(e.rating, Some(3), "校验失败不得修改任何字段");
+        assert_eq!(e.color_label, Some("red".into()));
+    }
 }

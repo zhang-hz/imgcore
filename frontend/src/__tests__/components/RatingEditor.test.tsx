@@ -47,13 +47,14 @@ describe('RatingEditor（审计 F04/F05）', () => {
     expect(red).toHaveAttribute('data-active', 'false');
 
     fireEvent.click(red);
-    expect(mockedSetRating).toHaveBeenCalledWith('f1', 0, 'red');
+    expect(mockedSetRating).toHaveBeenCalledWith('f1', undefined, 'red');
     expect(screen.getByTestId('rating-color-red')).toHaveAttribute('data-active', 'true');
 
     // 再次点击已选色标 = 清除
     fireEvent.click(red);
-    expect(mockedSetRating).toHaveBeenLastCalledWith('f1', 0, undefined);
+    expect(mockedSetRating).toHaveBeenLastCalledWith('f1', undefined, null);
     expect(screen.getByTestId('rating-color-red')).toHaveAttribute('data-active', 'false');
+    // audit high#1：色标路径不再携带 rating（undefined），清除显式传 null
   });
 
   it('色标请求失败时报错并回滚高亮', async () => {
