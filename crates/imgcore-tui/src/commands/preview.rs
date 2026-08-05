@@ -93,7 +93,8 @@ fn is_supersedable(
 }
 
 /// 取代旧渲染：置位旧 Preview 渲染（若在注册表中）的取消信号。
-/// 在途 pipeline_execute 不被取代——完成回调正常写状态并 emit。
+/// 在途 pipeline_execute 不被取消（audit medium）；其完成回调在已被新
+/// preview 取代时只 emit 完成事件、不覆写状态槽（final review ①）。
 fn supersede_current_render(handle: &AppStateHandle) {
     let old_id = handle.pipeline_state.read().execution_id;
     if let Some(old_id) = old_id {
@@ -279,6 +280,7 @@ pub async fn preview_request(
             file_id,
             rid,
             cancel.clone(),
+            RenderKind::Preview,
             result,
             |h, fid, status, url| {
                 h.emit_preview_updated(&app, Uuid::nil(), fid, status, url);
@@ -390,6 +392,7 @@ mod tests {
             Uuid::new_v4(),
             rid,
             cancel,
+            RenderKind::Preview,
             ok_result("/tmp/x.png"),
             emit,
         );
@@ -440,6 +443,7 @@ mod tests {
             Uuid::new_v4(),
             rid,
             cancel,
+            RenderKind::Preview,
             ok_result("/tmp/x.png"),
             emit,
         );
@@ -475,6 +479,7 @@ mod tests {
             Uuid::new_v4(),
             old_id,
             CancelToken::new(),
+            RenderKind::Preview,
             ok_result("/tmp/stale.png"),
             emit,
         );
@@ -494,6 +499,7 @@ mod tests {
             Uuid::new_v4(),
             new_id,
             CancelToken::new(),
+            RenderKind::Preview,
             ok_result("/tmp/new.png"),
             emit2,
         );

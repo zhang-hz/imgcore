@@ -203,11 +203,17 @@ pub(crate) fn begin_pipeline_execution(
 /// - 有效：写终态（done/error）并调用 emit 回调。
 /// 校验 + 状态写入 + emit 在 pipeline_state 写锁内原子完成——与 preview_cancel /
 /// 新请求启动互斥，杜绝"取消后仍 emit 完成事件"的竞态窗口。
+///
+/// final review ①：按 `kind` 区分取代语义——Execute 类型被新 preview_request
+/// 取代（execution_id 失配）且未被取消时，其完成产物真实落盘，前端必须得知
+/// 结果：仅 emit 完成事件、不覆写 pipeline_state（槽位属于在途 preview）；
+/// Preview 类型被取代时仍静默；取消始终优先静默。
 pub(crate) fn finish_pipeline_run(
     handle: Arc<AppStateHandle>,
     file_id: Uuid,
     execution_id: Uuid,
     cancel: CancelToken,
+    kind: crate::commands::preview::RenderKind,
     result: ApiResult<(Uuid, String)>,
     emit: impl Fn(&AppStateHandle, Uuid, &str, Option<String>),
 ) {
@@ -233,11 +239,26 @@ pub(crate) fn finish_pipeline_run(
     // 2. 校验 + 状态写入 + emit 在同一写锁内原子完成
     {
         let mut ps = handle.pipeline_state.write();
-        if ps.execution_id != Some(execution_id) || cancel.is_cancelled() {
-            tracing::debug!(
-                execution_id = %execution_id,
-                "stale completion ignored (superseded or cancelled), state not overwritten"
-            );
+        if cancel.is_cancelled() {
+            // 取消优先于取代规则：静默（final review ①）
+            return;
+        }
+        if ps.execution_id != Some(execution_id) {
+            // final review ①：被新 preview 取代但未被取消——Execute 的完成
+            // 产物真实落盘，前端必须得知结果：仅 emit 完成事件、不覆写
+            // pipeline_state（槽位属于在途 preview）；Preview 被取代 → 静默。
+            if kind == crate::commands::preview::RenderKind::Execute {
+                tracing::debug!(
+                    execution_id = %execution_id,
+                    "superseded execute completion: emit result, state slot untouched"
+                );
+                emit(&handle, file_id, status, image_url);
+            } else {
+                tracing::debug!(
+                    execution_id = %execution_id,
+                    "stale completion ignored (superseded preview), no emit"
+                );
+            }
             return;
         }
         ps.state = internal_state.into();
@@ -817,8 +838,9 @@ pub async fn pipeline_execute(
     begin_pipeline_execution(&wrapper.0, execution_id)
         .map_err(|m| api_err!("pipeline_busy", m))?;
     // 取消令牌注册（与 preview 共用注册表；条目类型为 Execute——取代逻辑
-    // 仅对 Preview 成立，在途 execute 不被新 preview_request 静默取消；
-    // 完成回调凭同一令牌的克隆判定取消语义）
+    // 仅对 Preview 成立，在途 execute 不被新 preview_request 静默取消
+    // （audit medium）；其完成回调在已被新 preview 取代时只 emit 完成事件、
+    // 不覆写状态槽（final review ①）——完成回调凭同一令牌克隆判定取消语义）
     crate::commands::preview::register_render_cancel(
         execution_id,
         cancel.clone(),
@@ -850,12 +872,15 @@ pub async fn pipeline_execute(
             cache_dir,
         )
         .await;
-        // 完成回调：取消 → 静默；过期 → 不覆写状态、不 emit（audit P0-E-3/4）
+        // 完成回调：取消 → 静默；过期（execution_id 被新 preview 取代）→
+        // Execute 仅 emit 完成事件、不覆写状态槽；Preview 静默
+        // （audit P0-E-3/4 + final review ①）
         finish_pipeline_run(
             handle.clone(),
             file_id,
             execution_id,
             cancel.clone(),
+            crate::commands::preview::RenderKind::Execute,
             result,
             |h, fid, status, url| {
                 h.emit_preview_updated(&app, Uuid::nil(), fid, status, url);
@@ -1274,6 +1299,7 @@ mod tests {
             Uuid::new_v4(),
             eid,
             CancelToken::new(),
+            crate::commands::preview::RenderKind::Execute,
             Err(api_err!("decode_error", "boom")),
             move |_h, fid, status, url| {
                 events2.lock().unwrap().push((fid, status.to_string(), url));
@@ -1286,6 +1312,111 @@ mod tests {
         assert_eq!(ev.len(), 1);
         assert_eq!(ev[0].1, "error");
         assert!(ev[0].2.is_none());
+    }
+
+    /// final review ①：被新 preview 取代（execution_id 失配）但未被取消的
+    /// Execute 完成回调——emit 完成事件、不覆写 pipeline_state 槽。
+    #[test]
+    fn finish_pipeline_run_execute_emits_when_superseded() {
+        let handle = test_handle();
+        let eid = Uuid::new_v4();
+        // 模拟 preview 占据状态槽（execution_id 为另一 id、state 为 running）
+        let other_id = Uuid::new_v4();
+        {
+            let mut ps = handle.pipeline_state.write();
+            ps.state = "running".into();
+            ps.execution_id = Some(other_id);
+        }
+        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let events2 = Arc::clone(&events);
+        finish_pipeline_run(
+            Arc::clone(&handle),
+            Uuid::new_v4(),
+            eid,
+            CancelToken::new(),
+            crate::commands::preview::RenderKind::Execute,
+            Ok((eid, "/tmp/out.jpg".to_string())),
+            move |_h, fid, status, url| {
+                events2.lock().unwrap().push((fid, status.to_string(), url));
+            },
+        );
+        // emit 恰好一次：status "ok"、url 为产物路径
+        let ev = events.lock().unwrap();
+        assert_eq!(ev.len(), 1, "取代的 Execute 必须 emit 完成事件");
+        assert_eq!(ev[0].1, "ok");
+        assert_eq!(ev[0].2.as_deref(), Some("/tmp/out.jpg"));
+        drop(ev);
+        // pipeline_state 不被覆写：execution_id 仍是 preview 的 other_id，
+        // state 仍为 running（未置 done）
+        let ps = handle.pipeline_state.read();
+        assert_eq!(ps.execution_id, Some(other_id), "状态槽不得被覆写");
+        assert_eq!(ps.state, "running", "不得置 done");
+    }
+
+    /// final review ①：被取代的 Preview 完成回调保持静默（不 emit、不覆写）。
+    #[test]
+    fn finish_pipeline_run_preview_superseded_stays_silent() {
+        let handle = test_handle();
+        let pid = Uuid::new_v4();
+        let other_id = Uuid::new_v4();
+        {
+            let mut ps = handle.pipeline_state.write();
+            ps.state = "running".into();
+            ps.execution_id = Some(other_id);
+        }
+        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let events2 = Arc::clone(&events);
+        finish_pipeline_run(
+            Arc::clone(&handle),
+            Uuid::new_v4(),
+            pid,
+            CancelToken::new(),
+            crate::commands::preview::RenderKind::Preview,
+            Ok((pid, "/tmp/out.jpg".to_string())),
+            move |_h, fid, status, url| {
+                events2.lock().unwrap().push((fid, status.to_string(), url));
+            },
+        );
+        assert!(events.lock().unwrap().is_empty(), "Preview 被取代不得 emit");
+        let ps = handle.pipeline_state.read();
+        assert_eq!(ps.execution_id, Some(other_id));
+        assert_eq!(ps.state, "running");
+    }
+
+    /// final review ①：取消优先于取代 emit 规则——Execute 被取代但令牌已
+    /// 置位 → 静默（不 emit、不覆写）。
+    #[test]
+    fn finish_pipeline_run_execute_cancelled_stays_silent() {
+        let handle = test_handle();
+        let eid = Uuid::new_v4();
+        let other_id = Uuid::new_v4();
+        {
+            let mut ps = handle.pipeline_state.write();
+            ps.state = "running".into();
+            ps.execution_id = Some(other_id);
+        }
+        let cancel = CancelToken::new();
+        cancel.cancel();
+        let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let events2 = Arc::clone(&events);
+        finish_pipeline_run(
+            Arc::clone(&handle),
+            Uuid::new_v4(),
+            eid,
+            cancel,
+            crate::commands::preview::RenderKind::Execute,
+            Ok((eid, "/tmp/out.jpg".to_string())),
+            move |_h, fid, status, url| {
+                events2.lock().unwrap().push((fid, status.to_string(), url));
+            },
+        );
+        assert!(
+            events.lock().unwrap().is_empty(),
+            "取消的 Execute 即使被取代也不得 emit"
+        );
+        let ps = handle.pipeline_state.read();
+        assert_eq!(ps.execution_id, Some(other_id));
+        assert_eq!(ps.state, "running");
     }
 
     /// 构造两节点图（id 由调用方指定 op_id）。
